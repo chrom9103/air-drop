@@ -1,0 +1,75 @@
+# 管理 API 仕様 (`/v1/admin`)
+
+本ドキュメントは、運営が通報に対応し、Dropを削除するための API 仕様です（F1）。
+`profiles.role = 'admin'` の利用者だけが使えます。それ以外は403 `forbidden` を返します。
+
+---
+
+## GET `/v1/admin/reports`
+
+通報の一覧を取得します。
+
+* **認可レベル**: `Admin`
+* **クエリパラメータ**:
+  | パラメータ | 型 | 必須 | 説明 |
+  | :--- | :--- | :---: | :--- |
+  | `status` | string | × | `open`、`dismissed`、`actioned` |
+
+### レスポンス (200 OK)
+```json
+// GET /v1/admin/reports?status=open
+{
+  "items": [
+    {
+      "id": 42,
+      "reason": "targets_person",
+      "detail": "特定の人の服装を書いている",
+      "created_at": "2026-10-27T02:00:00Z",
+      "drop": { "id": "0b7e...", "display_name": "昼寝したい人", "body_text": "...", "image_url": null, "audio_url": null, "status": "active", "report_count": 3 }
+    }
+  ]
+}
+```
+
+* `reason` の値は仮の例です（選択肢は未決）。
+
+---
+
+## POST `/v1/admin/reports/{id}/resolve`
+
+通報に対応します（問題なし／非表示）。
+
+* **認可レベル**: `Admin`
+
+### リクエストボディ
+```json
+{ "action": "hide" }
+```
+
+* `action` の値: `"hide"`, `"dismiss"`
+* `hide` でDropを非表示にし、同じDropへの未対応の通報をまとめて `actioned` にする。
+* `reviewed_by` と `reviewed_at` に、対応した運営メンバーと時刻を記録する。
+* **レスポンス**: 未定
+
+---
+
+## DELETE `/v1/admin/drops/{id}`
+
+通報がなくてもDropを削除します。
+
+* **認可レベル**: `Admin`
+* **リクエストボディ**: なし
+* **レスポンス**: 未定
+
+---
+
+## POST `/v1/admin/users/{id}/suspend`（第2段階）
+
+F2（投稿停止）用。第2段階で追加します。
+
+---
+
+## 未決事項
+
+- [ ] 通報の理由の選択肢と、自動で非表示にする件数
+- [ ] 非表示のDropも期限切れで削除してよいか（通報の記録も連鎖で消える）

@@ -1,0 +1,347 @@
+# DB 設計（PostgreSQL / Supabase）
+
+本ドキュメントは、**AirDrop** で使用するデータベーススキーマ（テーブル、RLS、Realtime、主な処理）の公式仕様です。
+マイグレーションの管理方法（Supabase CLIかgooseか）はDEC-03で決め、決まったら本書に追記します。
+
+---
+
+## 1. 方針
+
+Dropの中身と正確な位置は `drops` テーブルにだけ置き、Go以外からは読めないようにします。地図に出す光の粒は、ぼかした位置と寿命だけを持つ別のテーブル `drop_markers` に写し、これだけをRealtimeで配信します。
+
+- Supabase Realtime（Postgres Changes）はビューを配信できないため、公開用の情報を別テーブルに分ける。`drop_markers` は `drops` のトリガーで自動更新する。
+- 投稿者のID（`author_id`）は、自分のDrop（D1）の一覧と運営対応にだけ使い、APIの応答には含めない。画面に出すのは、投稿時に決まる表示名（`display_name`）だけ。
+- O2タンクは「最後にO2を送った時刻」だけを持ち、満タンかどうかは計算で求める。定期的にタンクを貯める処理は不要。
+- 光の粒の大きさ（4段階）は、フロントが `expires_at` から計算する。O2の回数はどこにも表示しない。
+- 位置は `geography(Point, 4326)` で持ち、距離をメートルで判定する。sqlcは `geography` 型をそのまま扱えないので、取り出すときは `ST_Y()` と `ST_X()` で緯度と経度に分ける。
+- アカウントを削除すると、`auth.users` からの連鎖削除で、その人のデータがすべて消える。
+
+---
+
+## 2. テーブル定義
+
+テーブルは9つです。すべて `public` スキーマに置き、ユーザーはSupabaseの `auth.users` を起点にします。
+
+### テーブルの関係
+
+```mermaid
+erDiagram
+  auth_users ||--|| profiles : "id"
+  profiles ||--o{ drops : "author_id"
+  profiles ||--o{ catches : "user_id"
+  profiles ||--o{ o2_events : "user_id"
+  profiles ||--o{ reports : "reporter_id"
+  profiles ||--o{ reports : "reviewed_by"
+  profiles ||--o| user_last_positions : "user_id"
+  drops ||--o| drop_markers : "drop_id"
+  drops ||--o{ catches : "drop_id"
+  drops ||--o{ o2_events : "drop_id"
+  drops ||--o{ reports : "drop_id"
+  campus {
+    smallint id PK
+    text name
+    geography boundary
+  }
+  storage_cleanup {
+    bigint id PK
+    text path
+    timestamptz enqueued_at
+  }
+```
+
+`auth_users` はSupabaseの `auth.users` です。`campus` と `storage_cleanup` は他のテーブルと外部キーでつながりません。`drops` を削除すると、ぶら下がるテーブルの行は連鎖で消え、画像と音声のパスだけが `storage_cleanup` に残ります。
+
+### profiles（利用者）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `id` | uuid | PK。`auth.users(id)` を参照し、削除時は連鎖削除 |
+| `role` | text | `user` または `admin`。既定値 `user` |
+| `nickname` | text | ニックネーム。前後の空白を除いて1〜20字（文字数は未決）。他の人と同じ名前も許す。NULL＝未設定 |
+| `o2_last_used_at` | timestamptz | 最後にO2を送った時刻。NULL＝未使用（満タン） |
+| `guidelines_agreed_at` | timestamptz | A4でガイドラインに同意した時刻。NULLならA4を表示する |
+| `suspended_at` | timestamptz | 投稿停止にした時刻（F2、第2段階）。NULL＝通常 |
+| `created_at` | timestamptz | 既定値 `now()` |
+
+タンクの水位は `LEAST(1, (now() - o2_last_used_at) / 1時間)` で計算し、100%のときだけ送れます。ログイン時に行がなければ、Goが作成します。作成直後のニックネームは空で、A4で設定するまではDropを置けません。
+
+### drops（Drop本体。Goだけが読み書き）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `id` | uuid | PK。既定値 `gen_random_uuid()` |
+| `author_id` | uuid | `profiles(id)` を参照。削除時は連鎖削除。**APIの応答には出さない** |
+| `display_name` | text | 画面に出す表示名。投稿時にハンドルネームが入力されていればそれを、なければその時点の `profiles.nickname` を写す。NOT NULL。後からニックネームを変えても書き換えない |
+| `location` | geography(Point, 4326) | 正確な位置。NOT NULL。GiSTインデックス |
+| `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する。NOT NULL |
+| `body_text` | text | 140字以内（`char_length(body_text) <= 140`） |
+| `image_path` | text | Storage上の画像のパス |
+| `audio_path` | text | Storage上の音声のパス |
+| `audio_duration_ms` | integer | 15000以下。`audio_path` があるときは必須 |
+| `status` | text | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active` |
+| `hidden_at` | timestamptz | 非表示にした時刻 |
+| `created_at` | timestamptz | 既定値 `now()` |
+| `expires_at` | timestamptz | 寿命が尽きる時刻。既定値 `now() + 24時間`。NOT NULL |
+
+- 制約：`body_text`、`image_path`、`audio_path` のうち少なくとも1つはNULLでない。
+- インデックス：`location`（GiST）、`author_id`、`expires_at`。
+- 寿命の上限（残り7日）は列の制約ではなく、O2を送る処理の中で `LEAST()` を使って守る（[§4.3](#43-o2を送る1トランザクション)）。
+
+### drop\_markers（地図の光の粒。Realtimeで配信）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `drop_id` | uuid | PK。`drops(id)` を参照し、削除時は連鎖削除 |
+| `lat` | double precision | ぼかした位置の緯度 |
+| `lng` | double precision | ぼかした位置の経度 |
+| `expires_at` | timestamptz | 光の粒の大きさを決めるために使う |
+
+- `drops` のトリガーで管理する。投稿時に追加、O2で `expires_at` が変わったら更新、`hidden` になったら削除する。
+- リアルタイム配信を素直にするため、位置は `geography` ではなく数値で持つ。
+
+### catches（拾った記録。D2の元）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `user_id` | uuid | `profiles(id)` を参照。連鎖削除 |
+| `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
+| `caught_at` | timestamptz | 既定値 `now()` |
+
+- PKは `(user_id, drop_id)`。同じDropを何度拾っても1件だけ。
+- Dropが削除されると拾った記録も消えるので、D2から自動で消える。
+
+### o2\_events（O2を送った記録）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `id` | bigint | PK（identity） |
+| `user_id` | uuid | `profiles(id)` を参照。連鎖削除 |
+| `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
+| `added_seconds` | integer | 実際に延びた秒数。7日の上限で切り捨てたときは10800未満になる |
+| `sent_at` | timestamptz | 既定値 `now()` |
+
+画面には使いません。不正の調査や利用状況の分析のために残します。同じDropに何度送ってもよいので、一意制約は付けません。
+
+### reports（通報）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `id` | bigint | PK（identity） |
+| `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
+| `reporter_id` | uuid | `profiles(id)` を参照。連鎖削除 |
+| `reason` | text | 理由の選択肢（中身は未決） |
+| `detail` | text | 任意の補足。500字以内 |
+| `status` | text | `open`、`dismissed`（問題なし）、`actioned`（非表示にした）。既定値 `open` |
+| `reviewed_by` | uuid | 対応した運営メンバー。`profiles(id)` を参照 |
+| `reviewed_at` | timestamptz | 対応した時刻 |
+| `created_at` | timestamptz | 既定値 `now()` |
+
+`(drop_id, reporter_id)` に一意制約を付け、同じ人が同じDropを何度も通報できないようにします。
+
+### user\_last\_positions（直前の位置。偽装の検知用）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `user_id` | uuid | PK。`profiles(id)` を参照。連鎖削除 |
+| `location` | geography(Point, 4326) | 直前に置く・拾う・O2を送った位置 |
+| `accuracy_m` | real | そのときの位置の誤差（m） |
+| `recorded_at` | timestamptz | 記録した時刻 |
+
+1人1行だけで、履歴は残しません（行動の追跡に使われないようにするため）。前回との距離と時間から移動速度を計算し、不自然に速いときは操作を断ります。
+
+### campus（キャンパスの範囲）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `id` | smallint | PK |
+| `name` | text | 例：青山学院大学 相模原キャンパス |
+| `boundary` | geography(MultiPolygon, 4326) | キャンパスの境界。OpenStreetMapのポリゴンを元に作る |
+
+1行だけ登録します。置く・拾う・O2を送る前に、利用者の位置がこの範囲内かを `ST_Covers()` で確認します。
+
+### storage\_cleanup（削除待ちのファイル）
+
+| 列 | 型 | 制約・説明 |
+| :--- | :--- | :--- |
+| `id` | bigint | PK（identity） |
+| `path` | text | Storage上のパス |
+| `enqueued_at` | timestamptz | 既定値 `now()` |
+
+DBの行を消してもStorageのファイルは残るため、`drops` を削除するときにトリガーで画像と音声のパスをここに入れます。GoのバッチがStorage APIでファイルを消し、行を削除します。
+
+---
+
+## 3. RLSとRealtime
+
+すべてのテーブルでRLSを有効にし、クライアント（supabase-js）から読めるのは3つのテーブルだけにします。それ以外はポリシーを作らず、Goだけがサービス権限で読み書きします。
+
+| テーブル | クライアントからの参照 | 書き込み | Realtime |
+| :--- | :--- | :--- | :--- |
+| `drop_markers` | ログイン済みなら全件（`expires_at > now()`） | 不可（トリガーのみ） | 配信する |
+| `profiles` | 自分の行だけ（タンクの表示用） | 不可（Goのみ） | 配信しない |
+| `campus` | 全件（境界の表示用） | 不可 | 配信しない |
+| `drops` | **不可** | Goのみ | 配信しない |
+| `catches`、`o2_events`、`reports` | 不可 | Goのみ | 配信しない |
+| `user_last_positions`、`storage_cleanup` | 不可 | Goのみ | 配信しない |
+
+```sql
+-- drops はRLSを有効にするだけでポリシーは作らない（＝クライアントからは全件拒否）
+alter table drops enable row level security;
+
+-- 光の粒はログイン済みの利用者に全件見せる
+alter table drop_markers enable row level security;
+create policy markers_select on drop_markers
+  for select to authenticated
+  using (expires_at > now());
+
+-- 自分のprofilesだけ読める
+alter table profiles enable row level security;
+create policy profiles_select_own on profiles
+  for select to authenticated
+  using (id = auth.uid());
+
+-- Realtimeで配信するのは drop_markers だけ
+alter publication supabase_realtime add table drop_markers;
+```
+
+- Goはサービス権限で接続してRLSを素通りするので、「自分のDropだけ削除できる」などの権限チェックは必ずGo側で行う。
+- `drop_markers` の削除（非表示や期限切れ）もRealtimeで届くので、フロントは受け取ったら光の粒を消す。寿命が尽きたときに削除が届くまでの数分の遅れは、フロントが `expires_at` を見て先に消すことで補う。
+- ログイン前・ログイン後の利用者から `drops` などが読めないことは、CIの自動テストで確かめる（DB-11）。
+
+---
+
+## 4. 主な処理
+
+置く・拾う・O2を送るの3つは、どれも「位置の確認」を先に通してからDBを更新します。以下のSQLはsqlcで使う想定の参考実装です。
+
+### 4.1. 位置の確認（共通、Go側）
+
+1. 位置の誤差（`accuracy_m`）が上限（案：50m）以下か。超えていれば断る（422 `low_accuracy`）。
+2. `campus.boundary` の範囲内か（`ST_Covers()`）。外なら断る（422 `out_of_campus`）。
+3. `user_last_positions` と比べて、移動速度が不自然でないか（しきい値は未決）。不自然なら断る（422 `position_rejected`）。通ったら位置を更新する。
+4. Dropとの距離が `25m ＋ 誤差` 以内か（`ST_DWithin()`）。誤差の円がDropの25m圏と重なる、というUI仕様の判定をそのまま式にしたもの（遠ければ422 `out_of_range`）。
+
+しきい値は設定値にし、当面は仮の値（誤差50m）で作ります。値はQA-01の実測結果からDEC-06で決めます。
+
+### 4.2. 拾う
+
+```sql
+-- name: CatchDrop :one
+-- $1 user_id, $2 drop_id, $3 経度, $4 緯度, $5 誤差(m)
+insert into catches (user_id, drop_id)
+select $1, d.id
+from drops d
+where d.id = $2
+  and d.status = 'active'
+  and d.expires_at > now()
+  and st_dwithin(d.location, st_setsrid(st_makepoint($3, $4), 4326)::geography, 25 + $5)
+on conflict (user_id, drop_id) do update set caught_at = catches.caught_at
+returning drop_id;
+```
+
+行が返らなければ「範囲外または期限切れ」です。すでに拾っている場合も行が返るように、競合時は何も変えない更新をしています。行が返ったら、中身と署名付きURLを返します。
+
+### 4.3. O2を送る（1トランザクション）
+
+```sql
+-- 1. タンクが満タンか確認する。同時に2回送れないよう行ロックを取る
+-- name: LockFullTank :one
+select id from profiles
+where id = $1
+  and (o2_last_used_at is null or o2_last_used_at <= now() - interval '1 hour')
+for update;
+-- 行が返らなければ「タンクが満タンではない」で終了
+
+-- 2. 25m以内の有効なDropの寿命を+3時間。残り7日で頭打ち
+-- name: AddO2 :one
+with target as (
+  select id, expires_at as old_expires
+  from drops
+  where id = $1
+    and status = 'active'
+    and expires_at > now()
+    and st_dwithin(location, st_setsrid(st_makepoint($2, $3), 4326)::geography, 25 + $4)
+  for update
+)
+update drops d
+set expires_at = least(t.old_expires + interval '3 hours', now() + interval '7 days')
+from target t
+where d.id = t.id
+returning d.expires_at,
+          extract(epoch from d.expires_at - t.old_expires)::int as added_seconds;
+-- 行が返らなければ「範囲外または期限切れ」でロールバック
+
+-- 3. タンクを空にして記録する
+-- name: UseTank :exec
+update profiles set o2_last_used_at = now() where id = $1;
+
+-- name: InsertO2Event :exec
+insert into o2_events (user_id, drop_id, added_seconds) values ($1, $2, $3);
+```
+
+自分のDropにも送れるので、`author_id` の確認はしません。拾っていないDropにも、地図から直接送れるかは未決です（[§5](#5-未決事項)）。
+
+### 4.4. 光の粒の同期（トリガー）
+
+```sql
+create function sync_drop_marker() returns trigger
+language plpgsql security definer as $$
+begin
+  if tg_op = 'INSERT' and new.status = 'active' then
+    insert into drop_markers (drop_id, lat, lng, expires_at)
+    values (new.id,
+            st_y(new.display_location::geometry),
+            st_x(new.display_location::geometry),
+            new.expires_at);
+  elsif tg_op = 'UPDATE' then
+    if new.status <> 'active' then
+      delete from drop_markers where drop_id = new.id;
+    elsif new.expires_at <> old.expires_at then
+      update drop_markers set expires_at = new.expires_at where drop_id = new.id;
+    end if;
+  end if;
+  return new;
+end $$;
+
+create trigger drops_sync_marker
+after insert or update on drops
+for each row execute function sync_drop_marker();
+```
+
+### 4.5. 期限切れの削除
+
+```sql
+-- Storageのファイルを削除待ちに入れる
+create function enqueue_storage_cleanup() returns trigger
+language plpgsql as $$
+begin
+  insert into storage_cleanup (path)
+  select p from unnest(array[old.image_path, old.audio_path]) as p
+  where p is not null;
+  return old;
+end $$;
+
+create trigger drops_enqueue_cleanup
+after delete on drops
+for each row execute function enqueue_storage_cleanup();
+
+-- 5分ごとに期限切れを削除する（drop_markers、catches、o2_events、reportsは連鎖で消える）
+select cron.schedule('expire-drops', '*/5 * * * *',
+  $$delete from drops where expires_at <= now()$$);
+```
+
+`storage_cleanup` の処理はGoの管理用エンドポイント（`POST /internal/storage-cleanup`）で行います。Cloud Runは最小インスタンス数0で常駐しないため、GitHub Actionsの定期実行から呼び出します（Supabaseの停止防止pingと同じ仕組み）。
+
+---
+
+## 5. 未決事項
+
+- [ ] `display_location` のぼかし方（ランダムにずらす幅、またはH3の解像度）
+- [ ] 地図への表示を遅らせるか。遅らせるなら `drops` に `visible_at` 列を足し、トリガーではなくpg\_cronで `drop_markers` に写す
+- [ ] 位置の誤差の上限値（案：50m）と、移動速度のしきい値
+- [ ] 通報の理由の選択肢（`reports.reason`）と、自動で非表示にする件数
+- [ ] 非表示のDropも期限切れで削除してよいか。今の設計だと、通報の記録も連鎖で消える。運営の記録として残すなら、`reports` に中身の写しを持たせるなどの対応が必要
+- [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
+- [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
+- [ ] Storageのバケット構成（非公開バケットにするのは前提。パスの命名規則が未決）
+- [ ] マイグレーションの管理方法（Supabase CLIのマイグレーションか、Go側のgooseなどか）

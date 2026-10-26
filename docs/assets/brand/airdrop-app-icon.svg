@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="AirDrop">
+  <rect width="512" height="512" rx="112" fill="#141B31"/>
+  <g transform="translate(85.33 85.33) scale(2.8444)">
+    <path d="M60 10 C60 10 30 46 30 68 A30 30 0 0 0 90 68 C90 46 60 10 60 10 Z" fill="none" stroke="#7DF9FF" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+</svg>

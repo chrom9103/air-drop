@@ -1,0 +1,62 @@
+# Frontend 要件定義・開発ガイド
+
+## 1. 概要
+Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・運営向けのWebフロントエンドです（`frontend/`）。
+スマホのブラウザで使うことを前提にし、地図を常に表示して、それ以外の画面は地図の上に重ねるシートやモーダルで出します。
+
+> [!TIP]
+> - 各画面の個別仕様: [docs/pages/README.md](./pages/README.md)
+> - API 仕様: [docs/api/README.md](./api/README.md)
+> - 全体のルールと技術スタックの選定理由: [docs/requirements.md](./requirements.md)
+
+---
+
+## 2. 主要機能
+
+1. **認証（A2、`/auth/callback`）**:
+   - Supabase Auth ＋ `@supabase/ssr` によるDiscordログイン。middlewareと `auth/callback` はAuthWebAppから流用する（FE-01）。
+2. **APIクライアント**:
+   - Humaが出力するOpenAPIから、openapi-typescriptで型を生成する。手書きの型は作らない。
+   - Goを**ブラウザから直接**呼び、Supabaseのアクセストークンを `Authorization: Bearer` で付ける。
+   - エラーの `code` から画面の文言への対応表を持つ（[api/README.md](./api/README.md#5-エラーコードと画面表示)）。
+3. **位置情報**:
+   - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
+4. **地図（B1）**:
+   - MapLibre GL JS ＋ OpenFreeMap。`next/dynamic` の `ssr: false` で読み込む。
+   - キャンパス外の暗転、現在地・誤差の円・25mの円。
+   - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
+5. **投稿（C1、C2）**:
+   - 画像はWebPの約1080px・150KB前後に、音声は15秒のOpusに、アップロード前にブラウザで圧縮する。
+   - 署名付きURLへ直接アップロードする。
+6. **管理画面（`/admin`）**:
+   - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。
+
+---
+
+## 3. 非機能要件・守るべき決まり
+- **Next.jsのAPIルート（`/api/...`）は作らない**。Next.jsのサーバーでGoへの通信を中継しない（リクエストが倍になり、無料枠を早く使い切るため）。
+- **Dropの中身をsupabase-jsで読まない**。supabase-jsで読むのは `drop_markers`・`campus`・自分の `profiles` だけ。
+- **戻るボタン**：シートを開くときにクエリを変え、Androidの戻るボタンやスワイプでシートだけを閉じられるようにする。
+- **アニメーション**：motion を使う。演出は最初は簡易版で作り、仕上げは別のタスクとして後から足す。
+- **HTTPS**：スマホの位置情報はHTTPSでないと使えないので、開発環境もHTTPSで用意する（OPS-02）。
+- APIの `detail` は利用者に見せない。エラーの詳細を `console` に出さない（[logging-and-errors.md](./logging-and-errors.md)）。
+- 配信はCloudflare（OpenNext）。OpenNextでのデプロイは未検証なので、早めに試す。
+
+---
+
+## 4. 必要な環境変数（Frontend）
+
+環境変数の名前と一覧は、OPS-05で `.env.example` と `docs/` に記録します。現時点で必要と分かっている設定は次のとおりです（名前は未定）。
+
+| 設定 | 説明 |
+| :--- | :--- |
+| SupabaseのプロジェクトURL | supabase-js・`@supabase/ssr` の接続先 |
+| Supabaseの公開キー | クライアントから使うキー |
+| APIのURL | `api.<ドメイン>`（ローカルではGoのURL） |
+| サイトのURL | OAuthの戻り先（`/auth/callback`）の組み立てに使う |
+
+---
+
+## 5. 開発・検証コマンド
+
+フロントの雛形（S-05）とCI（S-08）を作ったときに追記します。CIでは Lint、型チェック、ビルドを行います。

@@ -1,0 +1,72 @@
+# Backend 要件定義・アーキテクチャ (Go)
+
+## 1. 概要
+Go ＋ chi ＋ Huma を採用した、Dropの中身と位置を扱うバックエンドです（`backend/`）。Cloud Run（REST専用、最小インスタンス数0）で動かし、`api.<ドメイン>/v1` で公開します。
+Dropの中身と正確な位置は、位置を検証したこのAPI経由でのみ返します。
+
+> [!TIP]
+> **API 仕様書・DB スキーマ**:
+> - API エンドポイント詳細仕様: [docs/api/README.md](./api/README.md)
+> - データベーススキーマ仕様: [docs/db.md](./db.md)
+
+### ディレクトリ構成
+
+```text
+backend/
+├─ cmd/api/      エントリーポイント
+├─ internal/     ハンドラー、認証、位置の確認など
+└─ queries/      sqlc用のSQL
+```
+
+AuthWebAppと共有する認証などの共通モジュールは、まず `backend/internal/` に作り、形が固まってから切り出します。
+
+---
+
+## 2. 主要責務
+
+1. **DBアクセス**:
+   - pgxの接続プールでSupabaseに接続する。Cloud RunからはSupavisor（トランザクションモード）を使うため、プリペアドステートメントのキャッシュを無効にする。
+   - SQLはsqlcで生成する。`geography` 型は `ST_Y()`・`ST_X()` で緯度と経度に分けて取り出す。CIで生成漏れを検査する。
+2. **認証・認可**:
+   - SupabaseのJWKSでJWTの署名と有効期限を検証し、`sub` を利用者IDとして使う（lestrrat-go/jwx。AuthWebAppと同じ検証方式）。
+   - `profiles` に行がなければ作成する。
+   - サービス権限で接続しRLSを素通りするので、**権限チェックは必ずGo側で行う**（ガイドラインへの同意、ニックネーム、投稿停止、自分のDropか、管理者か）。
+3. **位置の確認**:
+   - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
+   - しきい値は設定値にし、当面は仮の値（誤差50m）で作る。
+   - `display_location`（ぼかした位置）を計算する（方法はDEC-05で決める）。
+4. **Storage**:
+   - アップロード用・読み取り用の署名付きURLの発行と、ファイルの削除。画像をGo経由で返さない。
+   - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
+5. **エラー・OpenAPI**:
+   - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
+   - Humaから `openapi.json` を出力し、フロントの型を生成する。CIで差分を検査する。
+6. **CORS・レート制限**:
+   - CORSはフロントのドメインだけ許可する。利用者ごとに総リクエスト数の上限をかける。
+
+### 守るべき決まり
+- **WebSocketを持たない**。リアルタイムはすべてSupabase Realtimeに任せる。
+- **投稿者のIDと正確な位置をレスポンスに含めない**。
+- ロガーは個人情報を出さない（[logging-and-errors.md](./logging-and-errors.md)）。
+- 各エンドポイントのPRには、統合テストとフロント用の型の再生成を含める。
+
+---
+
+## 3. 必要な環境変数（Backend）
+
+環境変数の名前と一覧は、OPS-05で `.env.example` と `docs/` に記録します。現時点で必要と分かっている設定は次のとおりです（名前は未定）。
+
+| 設定 | 説明 |
+| :--- | :--- |
+| DBの接続文字列 | Supavisor（トランザクションモード）経由 |
+| SupabaseのプロジェクトURL | JWKSの取得、Storage・管理APIの呼び出し |
+| Supabaseのサービス権限のキー | Storageの署名付きURL、利用者の削除 |
+| 内部APIの共有の秘密鍵 | `/internal/...` の認証 |
+| CORSで許可するオリジン | フロントのドメイン |
+| 位置の確認のしきい値 | 誤差の上限（仮：50m）、移動速度 |
+
+---
+
+## 4. 開発・検証コマンド
+
+バックエンドの雛形（S-06）とCI（S-09）を作ったときに追記します。CIでは `go vet`、テスト、ビルドを行います。テストはローカルのSupabaseに対する統合テストと humatest を使います（BE-07）。
