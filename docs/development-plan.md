@@ -203,7 +203,7 @@ flowchart LR
 
 | ID | タスク | 内容 | PR | 依存 | M | 状態 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| S-01 | リポジトリを初期化する | ディレクトリ構成、README、`.gitignore`、AGENTS.md、PR・Issueテンプレート、mainの保護 | 1 | — | M0 | 未着手 |
+| S-01 | リポジトリを初期化する | ディレクトリ構成、README、`.gitignore`、AGENTS.md、PR・Issueテンプレート、mainの保護 | 1 | — | M0 | 完了 |
 | S-02 | SupabaseとDiscordを準備する | 開発用プロジェクトの作成、Discord OAuthアプリの作成、Supabase AuthのDiscord設定。無料枠（2プロジェクト）のため、作成するアカウントを先に決める | 0 | — | M0 | 未着手 |
 | S-03 | GCPを準備する | プロジェクト作成、Cloud RunとArtifact Registryの有効化、予算アラート | 0 | — | M0 | 未着手 |
 | S-04 | Cloudflareを準備する | アカウント、ドメインのDNS設定 | 0 | DEC-02 | M0 | 未着手 |
