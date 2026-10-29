@@ -18,9 +18,14 @@ const (
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
 func New() http.Handler {
 	router := chi.NewRouter()
-	api := humachi.New(router, huma.DefaultConfig(apiTitle, apiVersion))
+	api := humachi.New(router, apiConfig())
 	Register(api)
 	return router
+}
+
+// apiConfig は Huma の設定を返す。テストでも同じ設定を使い、本番と同じレスポンスを検査する。
+func apiConfig() huma.Config {
+	return huma.DefaultConfig(apiTitle, apiVersion)
 }
 
 // Register は、api にエンドポイントを登録する。テストでは humatest の API を渡す。

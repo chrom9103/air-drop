@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,16 +10,11 @@ import (
 )
 
 func TestHealth(t *testing.T) {
-	_, api := humatest.New(t)
+	_, api := humatest.New(t, apiConfig())
 	Register(api)
 
 	resp := api.Get("/health")
-	if resp.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", resp.Code, http.StatusOK)
-	}
-	if got, want := resp.Body.String(), `{"status":"ok"}`+"\n"; got != want {
-		t.Errorf("body = %q, want %q", got, want)
-	}
+	assertHealthOK(t, resp)
 }
 
 func TestNew_ServesHealth(t *testing.T) {
@@ -26,7 +22,23 @@ func TestNew_ServesHealth(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	assertHealthOK(t, rec)
+}
+
+// assertHealthOK は、/health が 200 と "status":"ok" を返したことを確かめる。
+// $schema を付けるかは BE-06 で決めるので、ここでは見ない。
+func assertHealthOK(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	var body struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if body.Status != "ok" {
+		t.Errorf("body.status = %q, want %q", body.Status, "ok")
 	}
 }
