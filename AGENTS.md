@@ -4,7 +4,7 @@
 コミット前に、変更したディレクトリの検証をすべて実行し、パスすることを確認する。各ディレクトリの雛形（S-05、S-06、S-07）ができたら、実際のコマンドに合わせて本節を更新する。
 
 - Frontend（`cd frontend`）: 型チェック `npx tsc --noEmit`、Lint `npm run lint`、ビルド `npm run build`
-- Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`
+- Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
 - OpenAPI: APIを変えたら `openapi.json` とフロントの型（openapi-typescript）を生成し直し、同じコミットに含める。
 - 動作確認: ローカルのSupabase（Supabase CLI）を起動して行う。位置情報を使う画面は、HTTPSの開発環境とスマホの実機で確認する。

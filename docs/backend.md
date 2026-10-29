@@ -95,6 +95,6 @@ Goは1.27.3を使います（`go.mod` で指定）。手元のGoが古くても�
 | ビルド | `go build ./...` |
 | コンテナのビルド | `docker build -t airdrop-api .` |
 
-CI（S-09）でも `go vet`、テスト、ビルドを行います。テストはローカルのSupabaseに対する統合テストと humatest を使います（BE-07）。
+CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、テスト、ビルドを行います。Goの版は `go.mod` から読みます。今のCIは単体テストだけで、ローカルのSupabaseに対する統合テストと humatest はBE-07で加えます。
 
 ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（ロガーは `internal/logging`、アクセスログは `internal/middleware`）。
