@@ -1,8 +1,7 @@
-package logging_test
+package middleware_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -10,11 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/logging"
+	"github.com/chrom9103/air-drop/backend/internal/middleware"
 )
 
 func decodeLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
@@ -30,43 +28,19 @@ func decodeLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return lines
 }
 
-type accessLogTestOutput struct {
-	Body struct {
-		OK bool `json:"ok"`
-	}
-}
-
-// newTestRouter は、本番と同じく chi に Huma を載せ、アクセスログを付ける。
-// ルートのパターンが Huma 経由でも取れることを確かめるため、/empty 以外は Huma の操作として登録する。
-// Huma の設定は結果に影響しないので、server に依存しないよう既定の設定を使う。
+// newTestRouter は、chi のルーターにアクセスログを付ける。
+// Huma を載せた実際の組み立てでの動きは、internal/server のテストで確かめる。
 func newTestRouter(logger *slog.Logger) http.Handler {
 	router := chi.NewRouter()
-	router.Use(logging.AccessLog(logger))
-	api := humachi.New(router, huma.DefaultConfig("Access Log Test", "1.0.0"))
-	huma.Register(api, huma.Operation{
-		OperationID: "test-catch",
-		Method:      http.MethodPost,
-		Path:        "/v1/drops/{id}/catch",
-	}, func(_ context.Context, _ *struct {
-		ID string `path:"id"`
-	}) (*struct{}, error) {
-		return nil, huma.Error404NotFound("drop not found")
+	router.Use(middleware.AccessLog(logger))
+	router.Post("/v1/drops/{id}/catch", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
 	})
-	huma.Register(api, huma.Operation{
-		OperationID: "test-ok",
-		Method:      http.MethodGet,
-		Path:        "/ok",
-	}, func(_ context.Context, _ *struct{}) (*accessLogTestOutput, error) {
-		out := &accessLogTestOutput{}
-		out.Body.OK = true
-		return out, nil
+	router.Get("/ok", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
 	})
-	huma.Register(api, huma.Operation{
-		OperationID: "test-fail",
-		Method:      http.MethodGet,
-		Path:        "/fail",
-	}, func(_ context.Context, _ *struct{}) (*struct{}, error) {
-		return nil, huma.Error500InternalServerError("test failure")
+	router.Get("/fail", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
 	})
 	// 何も書かないハンドラー。net/http は 200 を返すが、ResponseWriter からはステータスが取れない。
 	router.Get("/empty", func(http.ResponseWriter, *http.Request) {})

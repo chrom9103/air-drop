@@ -22,15 +22,18 @@ import (
 const shutdownTimeout = 8 * time.Second
 
 func main() {
-	cfg, err := config.Load(os.Getenv)
-	if err != nil {
-		logging.New(os.Stdout, slog.LevelInfo).Error("failed to load config", "error", err)
-		os.Exit(1)
-	}
-
-	logger := logging.New(os.Stdout, cfg.LogLevel)
+	// 設定を読む前に作り、設定の読み込みに失敗したときも JSON で出す。レベルは設定を読んでから変える。
+	var level slog.LevelVar
+	logger := logging.New(os.Stdout, &level)
 	// 自前のコードはロガーを引数で受け取る。SetDefault は、外部のライブラリが slog の既定のロガーに出すログの受け皿にする。
 	slog.SetDefault(logger)
+
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		logger.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+	level.Set(cfg.LogLevel)
 
 	if err := run(cfg, logger); err != nil {
 		logger.Error("server stopped with error", "error", err)
