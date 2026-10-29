@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/health"
-	"github.com/chrom9103/air-drop/backend/internal/logging"
+	"github.com/chrom9103/air-drop/backend/internal/middleware"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 func New(logger *slog.Logger) http.Handler {
 	router := chi.NewRouter()
-	router.Use(logging.AccessLog(logger))
+	router.Use(middleware.AccessLog(logger))
 	api := humachi.New(router, APIConfig())
 	health.Register(api)
 	return router

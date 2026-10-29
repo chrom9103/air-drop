@@ -1,4 +1,6 @@
-package logging
+// Package middleware は、ルーター全体に付ける HTTP のミドルウェアを用意する。
+// どのミドルウェアを付けるかは internal/server が決める。
+package middleware
 
 import (
 	"log/slog"
@@ -6,7 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 )
 
 // AccessLog は、リクエストごとにメソッド、ルートのパターン、ステータス、所要時間を出す chi のミドルウェアを返す。
@@ -17,7 +19,7 @@ func AccessLog(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			ww := chimiddleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
 			next.ServeHTTP(ww, r)
 

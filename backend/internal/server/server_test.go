@@ -11,23 +11,48 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 )
 
-// TestNew_ServesHealth は、New が組み立てたハンドラーに /health が登録され、アクセスログが付いていることを確かめる。
-// レスポンスの中身は internal/health のテストで、アクセスログの中身は internal/logging のテストで確かめる。
+// TestNew_ServesHealth は、New が組み立てたハンドラーに /health が登録されていることを確かめる。
+// レスポンスの中身は internal/health のテストで確かめる。
 func TestNew_ServesHealth(t *testing.T) {
-	var buf bytes.Buffer
-	h := New(logging.New(&buf, slog.LevelInfo))
+	h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
+}
 
-	var log map[string]any
-	if err := json.Unmarshal(buf.Bytes(), &log); err != nil {
-		t.Fatalf("access log is not a single JSON line: %q", buf.String())
+// TestNew_AccessLog は、アクセスログが chi の層に付いていることを確かめる。
+// Huma に登録したルートではパターンが出て、どのルートにも当たらないリクエストも記録される。
+// アクセスログで出してよい項目は internal/middleware のテストで確かめる。
+func TestNew_AccessLog(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		wantRoute  string
+		wantStatus int
+	}{
+		{"Huma に登録したルート", "/health", "/health", http.StatusOK},
+		{"どのルートにも当たらない", "/no-such-path", "", http.StatusNotFound},
 	}
-	if log["route"] != "/health" {
-		t.Errorf("access log route = %v, want /health", log["route"])
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			h := New(logging.New(&buf, slog.LevelInfo))
+
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, tt.path, nil))
+
+			var got map[string]any
+			if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+				t.Fatalf("access log is not a single JSON line: %q", buf.String())
+			}
+			if got["route"] != tt.wantRoute {
+				t.Errorf("route = %v, want %q", got["route"], tt.wantRoute)
+			}
+			if got["status"] != float64(tt.wantStatus) {
+				t.Errorf("status = %v, want %d", got["status"], tt.wantStatus)
+			}
+		})
 	}
 }

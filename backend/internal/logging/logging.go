@@ -1,4 +1,4 @@
-// Package logging は、個人情報を出さないロガーとアクセスログを用意する。
+// Package logging は、個人情報を出さないロガーを用意する。
 //
 // 何を出してよいかは docs/logging-and-errors.md に従う。
 package logging
