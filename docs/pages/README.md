@@ -18,7 +18,7 @@
 
 - **戻るボタン**：シートを開くときにクエリを変える（例：`/?drop=xxx`、`/?sheet=picked`）。Androidの戻るボタンやスワイプで、アプリを終了させずにシートだけを閉じるため。
 - **共有リンクは作らない**：Dropは現地でしか開けないので、Drop専用のURLは用意しない。上のクエリも戻るボタンのためだけに使い、別の端末で開いても中身は見られない。
-- このドメインにはAPIを置きません（Next.jsのAPIルート `/api/...` も作らない）。GoのAPIは別のサブドメインの `/v1` に置きます（[api/README.md](../api/README.md#1-urlの方針)）。
+- フロントは独自ドメインを使わず、Cloudflare Workersの標準URL（`*.workers.dev`）で公開します。このURLにはAPIを置きません（Next.jsのAPIルート `/api/...` も作らない）。GoのAPIは、Cloud Runの標準URL（`*.run.app`）の `/v1` に置きます（[api/README.md](../api/README.md#1-urlの方針)）。
 
 ### ルーティング構造ツリー
 

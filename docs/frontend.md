@@ -40,7 +40,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 - **アニメーション**：motion を使う。演出は最初は簡易版で作り、仕上げは別のタスクとして後から足す。
 - **HTTPS**：スマホの位置情報はHTTPSでないと使えないので、開発環境もHTTPSで用意する（OPS-02）。
 - APIの `detail` は利用者に見せない。エラーの詳細を `console` に出さない（[logging-and-errors.md](./logging-and-errors.md)）。
-- 配信はCloudflare（OpenNext）。OpenNextでのデプロイは未検証なので、早めに試す。
+- 配信はCloudflare Workers（OpenNext）で、標準URL（`*.workers.dev`）で公開する。OpenNextでのデプロイは未検証なので、早めに試す。
 
 ---
 
@@ -52,8 +52,10 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 | :--- | :--- |
 | SupabaseのプロジェクトURL | supabase-js・`@supabase/ssr` の接続先 |
 | Supabaseの公開キー | クライアントから使うキー |
-| APIのURL | `api.<ドメイン>`（ローカルではGoのURL） |
-| サイトのURL | OAuthの戻り先（`/auth/callback`）の組み立てに使う |
+| APIのURL | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
+| サイトのURL | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
+
+独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
 ---
 

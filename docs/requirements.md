@@ -89,10 +89,10 @@ Dropをタップして、25m以内なら中身を開き、遠ければ距離と�
 ```mermaid
 flowchart LR
   subgraph Browser["ブラウザ（スマホ）"]
-    FE["Next.js<br/>（Cloudflare から配信）"]
+    FE["Next.js<br/>（Cloudflare Workers から配信<br/>*.workers.dev）"]
   end
   subgraph CR["Cloud Run"]
-    API["Go API<br/>api.＜ドメイン＞/v1"]
+    API["Go API<br/>*.run.app/v1"]
   end
   subgraph SB["Supabase"]
     Auth["Auth<br/>（Discordログイン）"]
@@ -169,7 +169,8 @@ flowchart LR
 | 残り寿命の上限は7日 | 「作成から最長7日」ではなく「残り寿命が最大7日」。O2が送られ続ける限り、Dropはずっと残る |
 | ニックネーム＋任意のハンドルネーム | 当初は追跡を防ぐため完全匿名としたが、依頼者の判断でニックネームを表示する方式に変更。Dropごとのハンドルネームで、同じ人のDropが結び付くのを利用者自身が避けられる |
 | O2の数を見せない | 数字による承認欲求から離れる。人気は光の粒の大きさと濃さだけで伝える |
-| APIを別サブドメインに置く | 同じドメインで `/v1` を振り分けるとCloudflare Workersの無料枠を消費するため（[api/README.md](./api/README.md#1-urlの方針)） |
+| 独自ドメインを取らない | 当初は独自ドメインを取り、APIを `api.<ドメイン>` に置く予定だった。費用とDNSの管理をなくすため、本番も含めて各サービスの標準URL（フロントは `*.workers.dev`、APIは `*.run.app`）で公開することにした。一般公開しないので、覚えやすいURLは不要 |
+| フロントとAPIを別のURLに置く | 同じURLで `/v1` を振り分けるとCloudflare Workersの無料枠を消費するため（[api/README.md](./api/README.md#1-urlの方針)） |
 
 ### 6.2. リスク
 

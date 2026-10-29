@@ -1,7 +1,7 @@
 # Backend 要件定義・アーキテクチャ (Go)
 
 ## 1. 概要
-Go ＋ chi ＋ Huma を採用した、Dropの中身と位置を扱うバックエンドです（`backend/`）。Cloud Run（REST専用、最小インスタンス数0）で動かし、`api.<ドメイン>/v1` で公開します。
+Go ＋ chi ＋ Huma を採用した、Dropの中身と位置を扱うバックエンドです（`backend/`）。Cloud Run（REST専用、最小インスタンス数0）で動かし、Cloud Runの標準URL（`*.run.app`）の `/v1` で公開します（独自ドメインは使いません）。
 Dropの中身と正確な位置は、位置を検証したこのAPI経由でのみ返します。
 
 > [!TIP]
@@ -42,7 +42,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
    - Humaから `openapi.json` を出力し、フロントの型を生成する。CIで差分を検査する。
 6. **CORS・レート制限**:
-   - CORSはフロントのドメインだけ許可する。利用者ごとに総リクエスト数の上限をかける。
+   - CORSはフロントのURL（`*.workers.dev` のオリジン）だけ許可する。ワイルドカード（`*.workers.dev` 全体）は許可しない。利用者ごとに総リクエスト数の上限をかける。
 
 ### 守るべき決まり
 - **WebSocketを持たない**。リアルタイムはすべてSupabase Realtimeに任せる。
@@ -62,7 +62,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | SupabaseのプロジェクトURL | JWKSの取得、Storage・管理APIの呼び出し |
 | Supabaseのサービス権限のキー | Storageの署名付きURL、利用者の削除 |
 | 内部APIの共有の秘密鍵 | `/internal/...` の認証 |
-| CORSで許可するオリジン | フロントのドメイン |
+| CORSで許可するオリジン | フロントの標準URL（`*.workers.dev`）。開発環境と本番環境で異なる |
 | 位置の確認のしきい値 | 誤差の上限（仮：50m）、移動速度 |
 
 ---
