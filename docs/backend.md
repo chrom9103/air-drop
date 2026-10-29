@@ -21,6 +21,8 @@ backend/
 `internal/` のパッケージは、次のように分けます。
 
 - `internal/server` は組み立てだけを行います（chiのルーター、ルーター全体のミドルウェア、Humaの設定、各リソースの登録）。エンドポイントは定義しません。
+- ルーター全体に付けるミドルウェア（アクセスログなど）は `internal/middleware` で定義し、`internal/server` で付けます。
+- `internal/logging` はロガーの作成だけを行い、HTTPやchiには依存しません。
 - エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
 - リソースのテストは、`humatest.New(t, server.APIConfig())` で本番と同じHumaの設定を使います。
 - Humaは型名からOpenAPIのスキーマ名を作り、パッケージ名を含めません。名前が重なると起動時に失敗するので、入出力の型名にはリソース名を含めます（例：`healthOutput`）。
@@ -95,4 +97,4 @@ Goは1.27.3を使います（`go.mod` で指定）。手元のGoが古くても�
 
 CI（S-09）でも `go vet`、テスト、ビルドを行います。テストはローカルのSupabaseに対する統合テストと humatest を使います（BE-07）。
 
-ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（`internal/logging`）。
+ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（ロガーは `internal/logging`、アクセスログは `internal/middleware`）。
