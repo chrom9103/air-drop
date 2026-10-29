@@ -208,7 +208,7 @@ flowchart LR
 | S-03 | GCPを準備する | プロジェクト作成、Cloud RunとArtifact Registryの有効化、予算アラート | 0 | — | M0 |
 | S-04 | Cloudflareを準備する | アカウントの作成、workers.devのサブドメイン（`<アカウント>.workers.dev`）の設定 | 0 | — | M0 |
 | S-05 | フロントの雛形を作る | Next.js（App Router）、TypeScript、Tailwind v4、ESLint、Prettier | 1 | S-01 | M0 |
-| S-06 | バックエンドの雛形を作る | Goモジュール、chi＋Huma、`/healthz`、設定の読み込み、個人情報を出さないロガー、Dockerfile | 2 | S-01 | M0 |
+| S-06 | バックエンドの雛形を作る | Goモジュール、chi＋Huma、`/health`、設定の読み込み、個人情報を出さないロガー、Dockerfile | 2 | S-01 | M0 |
 | S-07 | ローカル開発環境を作る | Supabase CLIでローカルのSupabaseを起動、`.env.example`、起動手順 | 1 | S-05, S-06, DEC-03 | M0 |
 | S-08 | フロントのCIを作る | Lint、型チェック、ビルド | 1 | S-05 | M0 |
 | S-09 | バックエンドのCIを作る | `go vet`、テスト、ビルド | 1 | S-06 | M0 |

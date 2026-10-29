@@ -126,7 +126,7 @@ GoのAPIは18本です（管理用と内部用を含む）。
 | **アップロード** | `/v1/uploads` | 画像・音声のアップロード用の署名付きURL | [v1/uploads.md](./v1/uploads.md) |
 | **Drop** | `/v1/drops` | 置く、拾う、読む、O2、通報、削除 | [v1/drops.md](./v1/drops.md) |
 | **管理** | `/v1/admin` | 通報の一覧と対応、Dropの削除 | [v1/admin.md](./v1/admin.md) |
-| **内部・死活監視** | `/internal`、`/healthz` | ファイルの掃除、死活監視 | [v1/internal.md](./v1/internal.md) |
+| **内部・死活監視** | `/internal`、`/health` | ファイルの掃除、死活監視 | [v1/internal.md](./v1/internal.md) |
 
 | メソッド | パス | 内容 | 認可 | 位置 | 画面 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -147,7 +147,7 @@ GoのAPIは18本です（管理用と内部用を含む）。
 | POST | `/v1/admin/reports/{id}/resolve` | 通報に対応する（問題なし／非表示） | Admin | — | F1 |
 | DELETE | `/v1/admin/drops/{id}` | 通報がなくてもDropを削除する | Admin | — | F1 |
 | POST | `/internal/storage-cleanup` | 削除待ちのファイルを消す（GitHub Actionsから） | Internal | — | — |
-| GET | `/healthz` | 死活監視 | Public | — | — |
+| GET | `/health` | 死活監視 | Public | — | — |
 
 - 「認可」列は、[§2](#認可レベル) の条件から導いたものです。Activeは第2段階で効くようになります。
 - F2（投稿停止）用の `POST /v1/admin/users/{id}/suspend` は第2段階で追加します。
