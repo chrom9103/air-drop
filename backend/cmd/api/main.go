@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chrom9103/air-drop/backend/internal/config"
+	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/server"
 )
 
@@ -23,23 +24,27 @@ const shutdownTimeout = 8 * time.Second
 func main() {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
-		slog.Error("failed to load config", "error", err)
+		logging.New(os.Stdout, slog.LevelInfo).Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
-	slog.SetLogLoggerLevel(cfg.LogLevel)
 
-	if err := run(cfg); err != nil {
-		slog.Error("server stopped with error", "error", err)
+	logger := logging.New(os.Stdout, cfg.LogLevel)
+	// 自前のコードはロガーを引数で受け取る。SetDefault は、外部のライブラリが slog の既定のロガーに出すログの受け皿にする。
+	slog.SetDefault(logger)
+
+	if err := run(cfg, logger); err != nil {
+		logger.Error("server stopped with error", "error", err)
 		os.Exit(1)
 	}
 }
 
 // run は、サーバーを起動し、停止の合図を受けたら処理中のリクエストを待って止める。
-func run(cfg config.Config) error {
+func run(cfg config.Config, logger *slog.Logger) error {
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
-		Handler:           server.New(),
+		Handler:           server.New(logger),
 		ReadHeaderTimeout: 10 * time.Second,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -47,7 +52,7 @@ func run(cfg config.Config) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("server started", "port", cfg.Port)
+		logger.Info("server started", "port", cfg.Port)
 		errCh <- srv.ListenAndServe()
 	}()
 
@@ -57,7 +62,7 @@ func run(cfg config.Config) error {
 	case <-ctx.Done():
 	}
 
-	slog.Info("shutting down")
+	logger.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {

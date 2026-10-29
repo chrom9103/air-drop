@@ -3,6 +3,7 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/health"
+	"github.com/chrom9103/air-drop/backend/internal/logging"
 )
 
 const (
@@ -18,8 +20,10 @@ const (
 )
 
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
-func New() http.Handler {
+// アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
+func New(logger *slog.Logger) http.Handler {
 	router := chi.NewRouter()
+	router.Use(logging.AccessLog(logger))
 	api := humachi.New(router, APIConfig())
 	health.Register(api)
 	return router

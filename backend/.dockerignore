@@ -1,0 +1,8 @@
+# ビルドに不要なもの・秘密情報をイメージに入れない
+.env*
+!.env.example
+*.test
+*.out
+bin/
+Dockerfile
+.dockerignore
