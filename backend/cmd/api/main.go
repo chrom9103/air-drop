@@ -21,19 +21,21 @@ import (
 const shutdownTimeout = 8 * time.Second
 
 func main() {
-	if err := run(); err != nil {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		slog.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+	slog.SetLogLoggerLevel(cfg.LogLevel)
+
+	if err := run(cfg); err != nil {
 		slog.Error("server stopped with error", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	cfg, err := config.Load(os.Getenv)
-	if err != nil {
-		return err
-	}
-	slog.SetLogLoggerLevel(cfg.LogLevel)
-
+// run は、サーバーを起動し、停止の合図を受けたら処理中のリクエストを待って止める。
+func run(cfg config.Config) error {
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
 		Handler:           server.New(),
