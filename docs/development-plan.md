@@ -24,7 +24,7 @@
 ```
 
 - フロント、バックエンド、DBを同じリポジトリに置き、APIを変えるときは型の再生成まで同じPRで行う（AuthWebAppのAGENTS.mdと同じルール）。
-- `supabase/` を置くのは、マイグレーションをSupabase CLIで管理する場合の構成です（DEC-03で決定）。
+- マイグレーションはSupabase CLIで管理し、`supabase/migrations/` に置く（DEC-03。[db.md](./db.md#5-マイグレーション)）。
 - 共通のGoモジュール（AuthWebAppと共有する認証など）は、まず `backend/internal/` に作り、形が固まってから切り出す。
 
 ### 1.2. タスクの読み方
