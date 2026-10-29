@@ -10,19 +10,24 @@
 
 ## 1. URLの方針
 
-GoのAPIは `/v1` の下に置き、**フロントとは別のサブドメイン（`api.<ドメイン>/v1/...`）で公開します。フロントのドメインにはAPIを一切置きません**（依頼者と合意済み）。
+**独自ドメインは取得せず、各サービスの標準URLで公開します**（本番も同じ。依頼者と合意済み）。GoのAPIは `/v1` の下に置き、**フロントとは別のURL（Cloud Runの標準URL）で公開します。フロントのURLにはAPIを一切置きません**。
 
-| ドメイン | 置くもの | 動かす場所 |
+| URL | 置くもの | 動かす場所 |
 | :--- | :--- | :--- |
-| `<ドメイン>/` | 画面（`/`、`/auth/callback`、`/admin`、`/guidelines`） | Cloudflare（Next.js） |
-| `api.<ドメイン>/v1/...` | GoのAPI | Cloud Run |
+| `<ワーカー名>.<アカウント>.workers.dev/` | 画面（`/`、`/auth/callback`、`/admin`、`/guidelines`） | Cloudflare Workers（Next.js、OpenNext） |
+| `<サービス名>-….<リージョン>.run.app/v1/...` | GoのAPI | Cloud Run |
 | `<プロジェクト>.supabase.co` | 認証、光の粒の取得とRealtime、Storage | Supabase（supabase-jsが直接呼ぶ） |
 
-この構成にした理由は3つです。
+- 開発環境と本番環境は、それぞれ別のワーカー・別のCloud Runサービスにするので、URLも別になります。
+- URLはコードに書かず、環境変数で指定します（フロントはAPIのURL、GoはCORSで許可するフロントのURL）。フロントの本番URLは、Supabase AuthのRedirect URLにも登録します。
+
+独自ドメインを取らない理由は、ドメインの取得・更新の費用と、DNSの管理の手間をなくすためです。一般公開はしないので、URLが覚えにくくても困りません。標準URLもHTTPSなので、スマホの位置情報も使えます。
+
+フロントとAPIを別のURLにした理由は3つです。
 
 - **「フロントから叩くAPI」はルートにも存在しない**：Supabaseの認証やRealtimeは、supabase-jsがSupabaseのドメインを直接呼ぶので、自分たちのドメインのURLには現れません。ルートにあるのは画面だけです（`/auth/callback` も、ログイン後に戻ってくるためのページです）。そのため、Next.jsのAPIルート（`/api/...`）は作らないことにします。
-- **同じドメインで `/v1` をGoに振り分けると、無料枠を削る**：フロントはCloudflare、GoはCloud Runで別の場所にあるので、同じドメインに揃えるにはCloudflareのWorkerで中継する必要があります。APIのリクエストがすべてWorkersの無料枠（1日10万リクエスト）を消費します。AuthWebAppがingressで `/api/v1` を振り分けられるのは、k8sでフロントとバックエンドが同じ場所にあるからです。
-- **別ドメインでも困らない**：認証はCookieではなく `Authorization: Bearer` で送るので、CORSでフロントのドメインを許可するだけで済みます。Cookieを使わないのでCSRF対策も不要です。
+- **同じURLで `/v1` をGoに振り分けると、無料枠を削る**：フロントはCloudflare、GoはCloud Runで別の場所にあるので、同じURLに揃えるにはCloudflareのWorkerで中継する必要があります。APIのリクエストがすべてWorkersの無料枠（1日10万リクエスト）を消費します。AuthWebAppがingressで `/api/v1` を振り分けられるのは、k8sでフロントとバックエンドが同じ場所にあるからです。
+- **別のURLでも困らない**：認証はCookieではなく `Authorization: Bearer` で送るので、CORSでフロントのURL（オリジン）を許可するだけで済みます。Cookieを使わないのでCSRF対策も不要です。
 
 補足：GitHub Actionsから呼ぶ管理用の処理（Storageのファイル削除）は、利用者向けのAPIとは別に `/internal/...` に置き、OpenAPIの仕様書にも載せません。認証も利用者のJWTではなく、共有の秘密鍵で行います。
 
@@ -178,7 +183,7 @@ GoのAPIは18本です（管理用と内部用を含む）。
 
 ## 6. 未決事項
 
-- [ ] ドメイン名（フロントを `<ドメイン>`、APIを `api.<ドメイン>` にすることは決定済み）
+- [x] ドメイン：独自ドメインは取得せず、フロントは `*.workers.dev`、APIは `*.run.app` の標準URLで公開する（本番も同じ）
 - [ ] 画像・音声の形式とサイズの上限（案：画像はWebPで1MB、音声はOpus）
 - [ ] アップロードしたのに投稿されなかったファイルの掃除（一定時間後に `/internal/storage-cleanup` で消すなど）
 - [ ] 署名付きURLの有効期限（案：10分）

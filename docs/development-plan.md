@@ -73,10 +73,10 @@ flowchart LR
   S06 --> S09["S-09 バックエンドCI"]
   S02["S-02 Supabase・Discord準備"] & S03["S-03 GCP準備"] --> OPS05["OPS-05 環境変数の整理"]
   S03 & S06 & S09 --> OPS01["OPS-01 Cloud Runデプロイ"]
-  S04["S-04 Cloudflare準備<br/>＋DEC-02"] & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]
+  S04["S-04 Cloudflare準備"] & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]
   S02 --> OPS03["OPS-03 マイグレーション自動適用<br/>＋DEC-03, DB-01"]
   OPS01 --> OPS04["OPS-04 定期実行<br/>＋API-11"]
-  OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境<br/>＋DEC-02"]
+  OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境"]
   OPS02 --> QA01["QA-01 GPS実測<br/>＋FE-03"]
   QA01 --> DEC06["DEC-06 誤差・速度のしきい値"]
   OPS06 & QA02["QA-02 総合テスト<br/>＋M4のすべて"] & QA03["QA-03 セキュリティ確認<br/>＋DB-11, API-09"] --> REL01["REL-01 公開"]
@@ -187,7 +187,7 @@ flowchart LR
 | ID | タスク | 内容 | PR | 依存 | M | 状態 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | DEC-01 | アプリ名を決める | 「AirDrop」のままとする（一般公開しないため） | 0 | — | M0 | 完了 |
-| DEC-02 | ドメインを決めて取得する | フロントは `<ドメイン>`、APIは `api.<ドメイン>` | 0 | DEC-01 | M0 | 未着手 |
+| DEC-02 | 公開するURLを決める | 独自ドメインは取得せず、フロントは `*.workers.dev`、APIは `*.run.app` の標準URLで公開する（本番も同じ） | 0 | DEC-01 | M0 | 完了 |
 | DEC-03 | マイグレーションの管理方法を決める | Supabase CLIかgooseか。結論を `docs/` に記録 | 1 | — | M0 | 未着手 |
 | DEC-04 | ビジュアルデザインを決める | 配色、ロゴ、光の粒とO2タンクの見た目 | 0〜1 | DEC-01 | M1 | 未着手 |
 | DEC-05 | 位置のぼかし方を決める | `display_location` の計算方法と、表示を遅らせるか | 1 | — | M1 | 未着手 |
@@ -206,7 +206,7 @@ flowchart LR
 | S-01 | リポジトリを初期化する | ディレクトリ構成、README、`.gitignore`、AGENTS.md、PR・Issueテンプレート、mainの保護 | 1 | — | M0 | 完了 |
 | S-02 | SupabaseとDiscordを準備する | 開発用プロジェクトの作成、Discord OAuthアプリの作成、Supabase AuthのDiscord設定。無料枠（2プロジェクト）のため、作成するアカウントを先に決める | 0 | — | M0 | 未着手 |
 | S-03 | GCPを準備する | プロジェクト作成、Cloud RunとArtifact Registryの有効化、予算アラート | 0 | — | M0 | 未着手 |
-| S-04 | Cloudflareを準備する | アカウント、ドメインのDNS設定 | 0 | DEC-02 | M0 | 未着手 |
+| S-04 | Cloudflareを準備する | アカウントの作成、workers.devのサブドメイン（`<アカウント>.workers.dev`）の設定 | 0 | — | M0 | 未着手 |
 | S-05 | フロントの雛形を作る | Next.js（App Router）、TypeScript、Tailwind v4、ESLint、Prettier | 1 | S-01 | M0 | 未着手 |
 | S-06 | バックエンドの雛形を作る | Goモジュール、chi＋Huma、`/healthz`、設定の読み込み、個人情報を出さないロガー、Dockerfile | 2 | S-01 | M0 | 未着手 |
 | S-07 | ローカル開発環境を作る | Supabase CLIでローカルのSupabaseを起動、`.env.example`、起動手順 | 1 | S-05, S-06, DEC-03 | M0 | 未着手 |
@@ -218,7 +218,7 @@ flowchart LR
 | OPS-03 | マイグレーションの適用を自動化する | mainへのマージで開発用Supabaseに適用 | 1 | DEC-03, S-02, DB-01 | M1 | 未着手 |
 | OPS-04 | 定期実行を設定する | GitHub ActionsでSupabaseの停止防止pingと、`/internal/storage-cleanup` の呼び出し | 1 | API-11, OPS-01 | M4 | 未着手 |
 | OPS-05 | 環境変数とシークレットを整理する | `.env.example` とGitHub Secretsの一覧を `docs/` に記録 | 1 | S-02, S-03 | M0 | 未着手 |
-| OPS-06 | 本番環境を作る | 本番用Supabase、本番のCloud RunとCloudflare、ドメインの接続 | 1〜2 | OPS-01, OPS-02, OPS-03, DEC-02 | M5 | 未着手 |
+| OPS-06 | 本番環境を作る | 本番用Supabase、本番のCloud RunとCloudflare。本番のURLを、CORSで許可するオリジンとSupabase AuthのRedirect URLに登録する | 1〜2 | OPS-01, OPS-02, OPS-03 | M5 | 未着手 |
 
 ### 4.3. DBタスク
 
@@ -251,7 +251,7 @@ flowchart LR
 | BE-02 | sqlcを導入する | `sqlc.yaml`、生成コード、CIで生成漏れを検査 | 1 | BE-01, DB-02 | M1 | 未着手 |
 | BE-03 | エラーの形式を作る | RFC 9457＋ `code`、エラーコードの定義 | 1 | S-06 | M1 | 未着手 |
 | BE-04 | 認証ミドルウェアを作る | JWKSでのJWT検証、`sub` の取り出し、profilesの自動作成 | 2 | BE-02, BE-03, S-02 | M1 | 未着手 |
-| BE-05 | CORSとレート制限を入れる | フロントのドメインだけ許可、利用者ごとの上限 | 1 | S-06 | M1 | 未着手 |
+| BE-05 | CORSとレート制限を入れる | フロントのURL（オリジン）だけ許可、利用者ごとの上限 | 1 | S-06 | M1 | 未着手 |
 | BE-06 | OpenAPIと型の生成をつなぐ | `openapi.json` を出力し、openapi-typescriptでフロントの型を生成。CIで差分を検査 | 1〜2 | S-05, S-06 | M1 | 未着手 |
 | BE-07 | テストの基盤を作る | ローカルのSupabaseに対する統合テスト、humatest、テスト用のJWT | 1〜2 | BE-02 | M1 | 未着手 |
 | BE-08 | 位置の確認を作る | 誤差の上限、キャンパスの範囲、移動速度、user\_last\_positionsの更新。しきい値は設定値にし、当面は仮の値（誤差50m） | 2〜3 | BE-02, BE-07, DB-03, DB-08 | M1 | 未着手 |
