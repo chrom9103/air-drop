@@ -1,4 +1,4 @@
-# ビルド用
+# ビルド用。Go の版は go.mod の go ディレクティブに合わせる（片方だけ上げない）
 FROM golang:1.27.3 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
