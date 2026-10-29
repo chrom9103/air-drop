@@ -29,6 +29,7 @@ func main() {
 	}
 
 	logger := logging.New(os.Stdout, cfg.LogLevel)
+	// 自前のコードはロガーを引数で受け取る。SetDefault は、外部のライブラリが slog の既定のロガーに出すログの受け皿にする。
 	slog.SetDefault(logger)
 
 	if err := run(cfg, logger); err != nil {

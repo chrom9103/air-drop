@@ -21,7 +21,7 @@ backend/
 `internal/` のパッケージは、次のように分けます。
 
 - `internal/server` は組み立てだけを行います（chiのルーター、ルーター全体のミドルウェア、Humaの設定、各リソースの登録）。エンドポイントは定義しません。
-- エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証など）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
+- エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
 - リソースのテストは、`humatest.New(t, server.APIConfig())` で本番と同じHumaの設定を使います。
 - Humaは型名からOpenAPIのスキーマ名を作り、パッケージ名を含めません。名前が重なると起動時に失敗するので、入出力の型名にはリソース名を含めます（例：`healthOutput`）。
 
