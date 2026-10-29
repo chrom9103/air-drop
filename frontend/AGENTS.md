@@ -1,3 +1,7 @@
+# フロントエンド
+
+プロジェクト共通の開発ルールは[rootのAGENTS.md](../AGENTS.md)を参照してください。
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
