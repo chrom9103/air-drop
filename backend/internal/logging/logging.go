@@ -10,7 +10,8 @@ import (
 
 // New は、Cloud Logging が読める JSON 形式でログを出すロガーを返す。
 // レベルは severity、本文は message というキーで出す。
-func New(w io.Writer, level slog.Level) *slog.Logger {
+// level に *slog.LevelVar を渡すと、ロガーを作ったあとで出力するレベルを変えられる。
+func New(w io.Writer, level slog.Leveler) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{
 		Level:       level,
 		ReplaceAttr: replaceAttr,
