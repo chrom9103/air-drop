@@ -1,4 +1,4 @@
-# 内部 API・死活監視 仕様 (`/internal`, `/healthz`)
+# 内部 API・死活監視 仕様 (`/internal`, `/health`)
 
 本ドキュメントは、利用者向けではないエンドポイントの仕様です。`/internal/...` はOpenAPIの仕様書に載せません。
 
@@ -18,7 +18,7 @@
 
 ---
 
-## GET `/healthz`
+## GET `/health`
 
 死活監視用です。
 

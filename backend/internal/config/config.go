@@ -1,0 +1,64 @@
+// Package config は、環境変数からサーバーの設定を読み込む。
+package config
+
+import (
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+)
+
+// Config はサーバーの設定。
+type Config struct {
+	// Port は待ち受けるポート番号。Cloud Run は PORT 環境変数で指定する。
+	Port int
+	// LogLevel は出力するログの最低レベル。
+	LogLevel slog.Level
+}
+
+const (
+	defaultPort     = 8080
+	defaultLogLevel = slog.LevelInfo
+)
+
+// Load は環境変数から設定を読み込む。getenv には os.Getenv を渡す（テストでは差し替える）。
+// 値が不正なときはエラーを返す。エラーには環境変数の名前だけを含め、値は含めない。
+func Load(getenv func(string) string) (Config, error) {
+	cfg := Config{
+		Port:     defaultPort,
+		LogLevel: defaultLogLevel,
+	}
+
+	if v := getenv("PORT"); v != "" {
+		port, err := strconv.Atoi(v)
+		if err != nil || port < 1 || port > 65535 {
+			return Config{}, fmt.Errorf("config: PORT must be an integer between 1 and 65535")
+		}
+		cfg.Port = port
+	}
+
+	if v := getenv("LOG_LEVEL"); v != "" {
+		level, err := parseLogLevel(v)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.LogLevel = level
+	}
+
+	return cfg, nil
+}
+
+func parseLogLevel(v string) (slog.Level, error) {
+	switch strings.ToLower(v) {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "info":
+		return slog.LevelInfo, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	default:
+		return 0, fmt.Errorf("config: LOG_LEVEL must be one of debug, info, warn, error")
+	}
+}
