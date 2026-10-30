@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 )
 
@@ -20,6 +22,44 @@ func TestNew_ServesHealth(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+}
+
+// TestNew_ErrorsOutsideHuma は、Huma のルートの外で起きたエラーも、Huma と同じ RFC 9457 の形式で返すことを確かめる。
+func TestNew_ErrorsOutsideHuma(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		wantStatus int
+	}{
+		{"どのルートにも当たらない", "/no-such-path", http.StatusNotFound},
+		{"ハンドラーが panic した", "/panic", http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
+			// panic するルートは本番にないので、テストで足す。
+			h.(chi.Router).Get("/panic", func(http.ResponseWriter, *http.Request) { panic("test") })
+
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
+				t.Errorf("Content-Type = %q, want application/problem+json", ct)
+			}
+			var body struct {
+				Status int `json:"status"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("body is not JSON: %q", rec.Body.String())
+			}
+			if body.Status != tt.wantStatus {
+				t.Errorf("body.status = %d, want %d", body.Status, tt.wantStatus)
+			}
+		})
 	}
 }
 
