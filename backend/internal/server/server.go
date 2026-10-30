@@ -32,11 +32,14 @@ func New(logger *slog.Logger) http.Handler {
 		writeError(api, w, r, http.StatusInternalServerError, "internal server error")
 	}))
 	api = humachi.New(router, APIConfig())
+	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeError(api, w, r, http.StatusNotFound, "not found")
+	})
 	health.Register(api)
 	return router
 }
 
-// writeError は、Huma のルートの外（panic）で起きたエラーを、
+// writeError は、Huma のルートの外（panic、どのルートにも当たらないリクエスト）で起きたエラーを、
 // Huma のルートと同じエラー形式（RFC 9457）で書く。対応する Operation はないので nil を渡す。
 func writeError(api huma.API, w http.ResponseWriter, r *http.Request, status int, msg string) {
 	_ = huma.WriteErr(api, humachi.NewContext(nil, r, w), status, msg)

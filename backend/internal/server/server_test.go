@@ -32,6 +32,7 @@ func TestNew_ErrorsOutsideHuma(t *testing.T) {
 		path       string
 		wantStatus int
 	}{
+		{"どのルートにも当たらない", "/no-such-path", http.StatusNotFound},
 		{"ハンドラーが panic した", "/panic", http.StatusInternalServerError},
 	}
 	for _, tt := range tests {

@@ -22,7 +22,7 @@ backend/
 
 - `internal/server` は組み立てだけを行います（chiのルーター、ルーター全体のミドルウェア、Humaの設定、各リソースの登録）。エンドポイントは定義しません。
 - ルーター全体に付けるミドルウェア（アクセスログ、panic の受け止めなど）は `internal/middleware` で定義し、`internal/server` で付けます。panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録します。
-- Huma のルートの外で起きたエラー（panic）も、`internal/server` で Huma と同じエラー形式（RFC 9457）にして返します。
+- Huma のルートの外で起きたエラー（panic、どのルートにも当たらないリクエスト）も、`internal/server` で Huma と同じエラー形式（RFC 9457）にして返します。405 は、`Allow` ヘッダーを付けるため chi の既定のまま返します（chi は、独自の 405 のハンドラーには許可するメソッドを渡さない）。
 - `internal/logging` はロガーの作成だけを行い、HTTPやchiには依存しません。
 - エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
 - リソースのテストは、`humatest.New(t, server.APIConfig())` で本番と同じHumaの設定を使います。
