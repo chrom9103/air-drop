@@ -61,4 +61,16 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 
 ## 5. 開発・検証コマンド
 
-フロントの雛形（S-05）とCI（S-08）を作ったときに追記します。CIでは Lint、型チェック、ビルドを行います。
+Node.jsは24を使います。コマンドは `frontend/` で実行します。
+
+| 目的 | コマンド |
+| :--- | :--- |
+| 依存のインストール | `npm ci` |
+| 起動 | `npm run dev` |
+| 型チェック | `npm run typecheck` |
+| Lint | `npm run lint` |
+| 整形チェック | `npm run format:check` |
+| ビルド | `npm run build` |
+| Workers ランタイムでの preview | `npm run preview` |
+
+CI（`.github/workflows/frontend.yaml`）でも、`frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。Node.jsの版はワークフローで指定します（`package.json` の `engines` は範囲指定のため）。
