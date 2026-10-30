@@ -1,7 +1,7 @@
 # DB 設計（PostgreSQL / Supabase）
 
 本ドキュメントは、**AirDrop** で使用するデータベーススキーマ（テーブル、RLS、Realtime、主な処理）の公式仕様です。
-マイグレーションの管理方法（Supabase CLIかgooseか）はDEC-03で決め、決まったら本書に追記します。
+マイグレーションはSupabase CLIで管理します（DEC-03。[5. マイグレーション](#5-マイグレーション)）。
 
 ---
 
@@ -334,7 +334,19 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 
 ---
 
-## 5. 未決事項
+## 5. マイグレーション
+
+マイグレーションはSupabase CLIで管理します（DEC-03）。スキーマが `auth.users`、`supabase_realtime`、pg\_cron、Storageなど、Supabaseにしかない機能に頼っているため、Supabaseと別の仕組み（gooseなど）にする利点が小さいからです。
+
+- **ファイル**：`supabase/migrations/<timestamp>_<name>.sql`。`supabase migration new <name>` で作る。開発用のシードは `supabase/seed.sql` に置く。
+- **前進だけ**：戻すためのマイグレーションは書かない。誤りは、直すマイグレーションを新しく足して直す。適用済みのファイルは書き換えない。
+- **ローカル**：`supabase db reset` で、ローカルのDBを作り直し、マイグレーションとシードを適用する。
+- **開発用Supabase**：mainへのマージで、GitHub Actionsから `supabase db push` で適用する（OPS-03）。
+- **sqlc**：スキーマとして `supabase/migrations/` を読む。マイグレーションを足したら、同じPRで `sqlc generate` をやり直し、生成コードの差分を含める。
+
+---
+
+## 6. 未決事項
 
 - [ ] `display_location` のぼかし方（ランダムにずらす幅、またはH3の解像度）
 - [ ] 地図への表示を遅らせるか。遅らせるなら `drops` に `visible_at` 列を足し、トリガーではなくpg\_cronで `drop_markers` に写す
@@ -344,4 +356,6 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
 - [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
 - [ ] Storageのバケット構成（非公開バケットにするのは前提。パスの命名規則が未決）
-- [ ] マイグレーションの管理方法（Supabase CLIのマイグレーションか、Go側のgooseなどか）
+- [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。S-07またはDB-02で確かめる）
+- [ ] Supabase CLIのバージョンの固定方法（S-07で決める）
+- [ ] 本番のSupabaseへの適用方法（mainで自動か、手動の承認を挟むか。OPS-06で決める）
