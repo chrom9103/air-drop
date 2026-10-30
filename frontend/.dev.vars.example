@@ -1,0 +1,2 @@
+# OpenNext が Next.js の開発環境向け設定を読み込むために使う
+NEXTJS_ENV=development
