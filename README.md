@@ -48,7 +48,15 @@
 
 ## 開発の始め方
 
-ローカル開発環境（Supabase CLIによるローカルのSupabase、`.env.example`、起動手順）はS-07で用意し、ここに追記します。
+フロントエンドの初期画面は次の手順で起動できます。
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Supabase CLIによるローカル環境、`.env.example`、バックエンドを含む起動手順はS-07で用意します。
 
 ---
 
