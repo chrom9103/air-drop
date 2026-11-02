@@ -341,6 +341,7 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - **ファイル**：`supabase/migrations/<timestamp>_<name>.sql`。`supabase migration new <name>` で作る。開発用のシードは `supabase/seed.sql` に置く。
 - **前進だけ**：戻すためのマイグレーションは書かない。誤りは、直すマイグレーションを新しく足して直す。適用済みのファイルは書き換えない。
 - **ローカル**：`supabase db reset` で、ローカルのDBを作り直し、マイグレーションとシードを適用する。
+- **CLIの版**：リポジトリ直下の `package.json` の devDependencies（npmの `supabase`）で、版を `^` なしで固定する。リポジトリ直下で `npm ci` のあと、`npx supabase ...` か `npm run supabase -- ...` で使う。
 - **開発用Supabase**：mainへのマージで、GitHub Actionsから `supabase db push` で適用する（OPS-03）。
 - **sqlc**：スキーマとして `supabase/migrations/` を読む。マイグレーションを足したら、同じPRで `sqlc generate` をやり直し、生成コードの差分を含める。
 
@@ -357,5 +358,5 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
 - [ ] Storageのバケット構成（非公開バケットにするのは前提。パスの命名規則が未決）
 - [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。S-07またはDB-02で確かめる）
-- [ ] Supabase CLIのバージョンの固定方法（S-07で決める）
+- [x] Supabase CLIのバージョンの固定方法：リポジトリ直下の `package.json` で固定する（S-07。[5. マイグレーション](#5-マイグレーション)）
 - [ ] 本番のSupabaseへの適用方法（mainで自動か、手動の承認を挟むか。OPS-06で決める）
