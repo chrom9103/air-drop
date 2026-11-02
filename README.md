@@ -17,7 +17,7 @@
 │   ├─ cmd/api/      エントリーポイント
 │   ├─ internal/     ハンドラー、認証、位置の確認など
 │   └─ queries/      sqlc用のSQL
-├─ supabase/        マイグレーション、シード、ローカル設定
+├─ supabase/        マイグレーション、シードのSQL
 ├─ docs/            要件定義書、決定の記録など
 └─ .github/         CI、PR・Issueテンプレート
 ```
@@ -51,30 +51,28 @@
 ### 前提
 
 - Docker（Docker Compose v2 を含む）
-- Node.js 24
+- 開発用Supabase（クラウド）の接続情報。ローカルにはSupabaseを立てません
 
-### 一括起動（Supabase・backend・frontend）
+### 一括起動（backend・frontend）
 
-ローカルのSupabaseはSupabase CLI（`supabase start`）で、backendとfrontendは `docker-compose.yaml` で起動します。起動中は、frontendのソースの変更はコンテナに同期され、backendのソースやfrontendの依存（`package.json`・`package-lock.json`）を変えるとイメージが作り直されます（`docker compose up --watch`）。Supabase CLIの版は、リポジトリ直下の `package.json` で固定しています。
+backendとfrontendを `docker-compose.yaml` で起動し、開発用Supabaseに `.env` の値でつなぎます。
 
 ```sh
-cp .env.example .env   # 必要に応じて値を入れる（.env はコミットしない）
-npm ci
-npm run dev
+cp .env.example .env   # 開発用Supabaseの値を入れる（.env はコミットしない）
+docker compose up --build
 ```
 
 | 対象 | URL |
 | :--- | :--- |
 | フロント | http://localhost:3000 |
 | API | http://localhost:8080（死活監視は `/health`） |
-| Supabase API | http://127.0.0.1:54321 |
-| Supabase Studio | http://127.0.0.1:54323 |
 
 | 目的 | コマンド |
 | :--- | :--- |
-| 停止 | `npm run stop` |
-| DBの作り直し（マイグレーションとシードを適用） | `npm run db:reset` |
-| SupabaseのURL・キーの確認 | `npm run supabase -- status` |
+| 停止 | `docker compose down` |
+| ソースの変更を自動で反映して起動 | `docker compose up --build --watch`（frontendのソースはコンテナへ同期し、backendのソースやfrontendの依存を変えるとイメージを作り直す） |
+
+マイグレーションとシードは、開発用Supabaseのダッシュボードで手動で適用します（[docs/db.md](docs/db.md#5-マイグレーション)）。
 
 ### 個別に起動する
 

@@ -66,7 +66,7 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | 目的 | コマンド |
 | :--- | :--- |
 | 依存のインストール | `npm ci` |
-| 起動 | `npm run dev`。Supabase・backend とまとめて起動するときは、リポジトリ直下で `npm run dev`（README参照） |
+| 起動 | `npm run dev`。backend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
 | 型チェック | `npm run typecheck` |
 | Lint | `npm run lint` |
 | 整形チェック | `npm run format:check` |

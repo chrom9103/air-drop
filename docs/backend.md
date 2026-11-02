@@ -90,12 +90,12 @@ Goは1.27.3を使います（`go.mod` で指定）。手元のGoが古くても�
 
 | 目的 | コマンド |
 | :--- | :--- |
-| 起動 | `go run ./cmd/api`（死活監視は `GET /health`）。Supabase・frontend とまとめて起動するときは、リポジトリ直下で `npm run dev`（README参照） |
+| 起動 | `go run ./cmd/api`（死活監視は `GET /health`）。frontend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
 | 静的検査 | `go vet ./...` |
 | テスト | `go test ./...` |
 | ビルド | `go build ./...` |
 | コンテナのビルド | `docker build -t airdrop-api .` |
 
-CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、テスト、ビルドを行います。Goの版は `go.mod` から読みます。今のCIは単体テストだけで、ローカルのSupabaseに対する統合テストと humatest はBE-07で加えます。
+CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、テスト、ビルドを行います。Goの版は `go.mod` から読みます。今のCIは単体テストだけで、開発用Supabaseに対する統合テストと humatest はBE-07で加えます。
 
 ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（ロガーは `internal/logging`、アクセスログは `internal/middleware`）。
