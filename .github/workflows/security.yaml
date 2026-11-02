@@ -1,0 +1,54 @@
+name: Security
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # 毎週月曜 午前9:00 JST (0:00 UTC) に定期実行
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# リポジトリを読むだけなので、書き込み権限は与えない
+permissions:
+  contents: read
+
+jobs:
+  # ==========================================
+  # Gitleaks: 秘密情報の検出（設定は .gitleaks.toml）
+  # ==========================================
+  gitleaks:
+    name: Secret Detection (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 履歴を走査するので、全コミットを取得する
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        run: |
+          GITLEAKS_VERSION="8.24.0"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/
+
+      # 検出した値はログに出さない（--redact）
+      - name: Run Gitleaks
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "Scanning PR changes against origin/${BASE_REF}..."
+            gitleaks detect --log-opts="origin/${BASE_REF}..HEAD" --verbose --redact
+          else
+            echo "Scanning branch/commits..."
+            gitleaks detect --verbose --redact
+          fi
