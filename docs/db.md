@@ -1,7 +1,7 @@
 # DB 設計（PostgreSQL / Supabase）
 
 本ドキュメントは、**AirDrop** で使用するデータベーススキーマ（テーブル、RLS、Realtime、主な処理）の公式仕様です。
-マイグレーションはSupabase CLIで管理します（DEC-03。[5. マイグレーション](#5-マイグレーション)）。
+マイグレーションはSQLファイルで管理し、開発用Supabaseのダッシュボードで手動で適用します（DEC-03。[5. マイグレーション](#5-マイグレーション)）。
 
 ---
 
@@ -336,12 +336,11 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 
 ## 5. マイグレーション
 
-マイグレーションはSupabase CLIで管理します（DEC-03）。スキーマが `auth.users`、`supabase_realtime`、pg\_cron、Storageなど、Supabaseにしかない機能に頼っているため、Supabaseと別の仕組み（gooseなど）にする利点が小さいからです。
+マイグレーションはSQLファイルで管理し、開発用Supabaseのダッシュボード（SQLエディタ）で手動で適用します（DEC-03）。AuthWebAppと同じく、ローカルにはSupabaseを立てず、開発用Supabaseに直接つなぐためです。Supabase CLIは使いません。
 
-- **ファイル**：`supabase/migrations/<timestamp>_<name>.sql`。`supabase migration new <name>` で作る。開発用のシードは `supabase/seed.sql` に置く。
+- **ファイル**：`supabase/migrations/<timestamp>_<name>.sql` に手で作る。開発用のシードは `supabase/seed.sql` に置く。
 - **前進だけ**：戻すためのマイグレーションは書かない。誤りは、直すマイグレーションを新しく足して直す。適用済みのファイルは書き換えない。
-- **ローカル**：`supabase db reset` で、ローカルのDBを作り直し、マイグレーションとシードを適用する。
-- **開発用Supabase**：mainへのマージで、GitHub Actionsから `supabase db push` で適用する（OPS-03）。
+- **開発用Supabase**：ダッシュボードのSQLエディタで、ファイルを古い順に手で流す。シードも同じく手で流す。マイグレーションの確認、統合テスト（BE-07）、RLSのテスト（DB-11）も開発用Supabaseで行う。
 - **sqlc**：スキーマとして `supabase/migrations/` を読む。マイグレーションを足したら、同じPRで `sqlc generate` をやり直し、生成コードの差分を含める。
 
 ---
@@ -356,6 +355,6 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
 - [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
 - [ ] Storageのバケット構成（非公開バケットにするのは前提。パスの命名規則が未決）
-- [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。S-07またはDB-02で確かめる）
-- [ ] Supabase CLIのバージョンの固定方法（S-07で決める）
+- [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。DB-02で確かめる）
+- [ ] どのマイグレーションを開発用Supabaseに適用済みかの記録方法（CLIを使わないため、自動では記録されない）
 - [ ] 本番のSupabaseへの適用方法（mainで自動か、手動の承認を挟むか。OPS-06で決める）

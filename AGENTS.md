@@ -8,12 +8,12 @@
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
 - OpenAPI: APIを変えたら `openapi.json` とフロントの型（openapi-typescript）を生成し直し、同じコミットに含める。
 - 秘密情報の検出: CI（`.github/workflows/security.yaml`）で Gitleaks を実行する（設定は `.gitleaks.toml`）。手元では `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.0 detect --source /repo --redact -v` で確認できる。
-- 動作確認: ローカルのSupabase（Supabase CLI）を起動して行う。位置情報を使う画面は、HTTPSの開発環境とスマホの実機で確認する。
+- 動作確認: `.env` を開発用Supabaseに向け、リポジトリ直下で `docker compose up --build` を実行し、backend・frontend を起動して行う（停止は `docker compose down`）。ローカルにはSupabaseを立てない。位置情報を使う画面は、HTTPSの開発環境とスマホの実機で確認する。
 
 ## Architecture
 - `frontend/`: Next.js（App Router / TypeScript / Tailwind v4）。ブラウザからGoのAPIを直接呼ぶ。Next.jsのAPIルート（`/api/...`）は作らない。
 - `backend/`: Go（chi ＋ Huma ＋ pgx ＋ sqlc）。Dropの中身と位置を扱い、権限チェックをすべて行う。WebSocketは持たない。
-- `supabase/`: マイグレーション、シード、ローカル設定。クライアントから読めるテーブルは `drop_markers`・`profiles`（自分の行）・`campus` だけ。
+- `supabase/`: マイグレーション、シードのSQL（開発用Supabaseのダッシュボードで手動で適用する）。クライアントから読めるテーブルは `drop_markers`・`profiles`（自分の行）・`campus` だけ。
 - API を変更するときは、フロントの型・実装・テストを同じ PR 内で更新する。
 - 要件定義書: `docs/`（索引は [`docs/README.md`](docs/README.md)。更新規約もここに書いてある）
 - タスクとその依存: [`docs/development-plan.md`](docs/development-plan.md)

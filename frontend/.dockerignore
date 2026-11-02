@@ -1,0 +1,10 @@
+# ビルドに不要なもの・秘密情報をイメージに入れない（依存はイメージの中で入れ直す）
+.env*
+!.env.example
+.dev.vars*
+node_modules/
+.next/
+.open-next/
+.wrangler/
+Dockerfile.dev
+.dockerignore

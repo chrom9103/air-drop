@@ -46,14 +46,14 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 
 ## 4. 必要な環境変数（Frontend）
 
-環境変数の名前と一覧は、OPS-05で `.env.example` と `docs/` に記録します。現時点で必要と分かっている設定は次のとおりです（名前は未定）。
+環境変数の名前と一覧は、OPS-05で `.env.example` と `docs/` に記録します。現時点で必要と分かっている設定は次のとおりです。名前は仮で、ローカル用の例はリポジトリ直下の `.env.example` にあります。
 
 | 設定 | 説明 |
 | :--- | :--- |
-| SupabaseのプロジェクトURL | supabase-js・`@supabase/ssr` の接続先 |
-| Supabaseの公開キー | クライアントから使うキー |
-| APIのURL | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
-| サイトのURL | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
+| SupabaseのプロジェクトURL（仮：`NEXT_PUBLIC_SUPABASE_URL`） | supabase-js・`@supabase/ssr` の接続先 |
+| Supabaseの公開キー（仮：`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`） | クライアントから使うキー |
+| APIのURL（仮：`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
+| サイトのURL（仮：`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
 
 独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
@@ -66,7 +66,7 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | 目的 | コマンド |
 | :--- | :--- |
 | 依存のインストール | `npm ci` |
-| 起動 | `npm run dev` |
+| 起動 | `npm run dev`。backend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
 | 型チェック | `npm run typecheck` |
 | Lint | `npm run lint` |
 | 整形チェック | `npm run format:check` |

@@ -18,13 +18,13 @@
 │   ├─ cmd/api/      エントリーポイント
 │   ├─ internal/     ハンドラー、認証、位置の確認など
 │   └─ queries/      sqlc用のSQL
-├─ supabase/        マイグレーション、シード、ローカル設定
+├─ supabase/        マイグレーション、シードのSQL
 ├─ docs/            要件定義書、決定の記録など
 └─ .github/         CI、PR・Issueテンプレート
 ```
 
 - フロント、バックエンド、DBを同じリポジトリに置き、APIを変えるときは型の再生成まで同じPRで行う（AuthWebAppのAGENTS.mdと同じルール）。
-- マイグレーションはSupabase CLIで管理し、`supabase/migrations/` に置く（DEC-03。[db.md](./db.md#5-マイグレーション)）。
+- マイグレーションはSQLファイルで `supabase/migrations/` に置き、開発用Supabaseのダッシュボードで手動で適用する（DEC-03。[db.md](./db.md#5-マイグレーション)）。
 - 共通のGoモジュール（AuthWebAppと共有する認証など）は、まず `backend/internal/` に作り、形が固まってから切り出す。
 
 ### 1.2. タスクの読み方
@@ -42,7 +42,7 @@
 
 | M | 完了の条件 |
 | :--- | :--- |
-| M0 開発の土台 | ローカルでフロント・バックエンド・Supabaseが動き、PRごとにCIが通る |
+| M0 開発の土台 | ローカルでフロント・バックエンドが動いて開発用Supabaseにつながり、PRごとにCIが通る |
 | M1 DB・APIの土台 | 全テーブルとRLSができ、認証付きのAPIが開発環境（HTTPS）で動く |
 | M2 置いて拾える | キャンパスでテキストのDropを置き、別の人が25m以内で拾って読める |
 | M3 O2と一覧 | O2で寿命が延び、写真・音声を投稿でき、D1とD2が使える |
@@ -68,13 +68,13 @@
 flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
   S01["S-01 リポジトリ初期化"]:::crit --> S05["S-05 フロント雛形"] & S06["S-06 バックエンド雛形"]:::crit & S10["S-10 Gitleaks"]
-  S05 & S06 --> S07["S-07 ローカル開発環境<br/>＋DEC-03"]:::crit
+  S05 & S06 --> S07["S-07 ローカル開発環境<br/>＋S-02"]:::crit
   S05 --> S08["S-08 フロントCI"]
   S06 --> S09["S-09 バックエンドCI"]
   S02["S-02 Supabase・Discord準備"] & S03["S-03 GCP準備"] --> OPS05["OPS-05 環境変数の整理"]
   S03 & S06 & S09 --> OPS01["OPS-01 Cloud Runデプロイ"]
   S04["S-04 Cloudflare準備"] & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]
-  S02 --> OPS03["OPS-03 マイグレーション自動適用<br/>＋DEC-03, DB-01"]
+  S02 --> OPS03["OPS-03 マイグレーション自動適用<br/>（取りやめ）"]
   OPS01 --> OPS04["OPS-04 定期実行<br/>＋API-11"]
   OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境"]
   OPS02 --> QA01["QA-01 GPS実測<br/>＋FE-03"]
@@ -188,7 +188,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | DEC-01 | アプリ名を決める | 「AirDrop」のままとする（一般公開しないため） | 0 | — | M0 |
 | DEC-02 | 公開するURLを決める | 独自ドメインは取得せず、フロントは `*.workers.dev`、APIは `*.run.app` の標準URLで公開する（本番も同じ） | 0 | DEC-01 | M0 |
-| DEC-03 | マイグレーションの管理方法を決める | Supabase CLIかgooseか。結論を `docs/` に記録 | 1 | — | M0 |
+| DEC-03 | マイグレーションの管理方法を決める | SQLファイルで管理し、開発用Supabaseのダッシュボードで手動適用する（当初はSupabase CLIとしたが、S-07で変更）。結論を `docs/` に記録 | 1 | — | M0 |
 | DEC-04 | ビジュアルデザインを決める | 配色、ロゴ、光の粒とO2タンクの見た目 | 0〜1 | DEC-01 | M1 |
 | DEC-05 | 位置のぼかし方を決める | `display_location` の計算方法と、表示を遅らせるか | 1 | — | M1 |
 | DEC-06 | 誤差の上限と速度のしきい値を決める | QA-01の実測結果から決め、設定値を更新する | 1 | QA-01 | M3 |
@@ -209,13 +209,13 @@ flowchart LR
 | S-04 | Cloudflareを準備する | アカウントの作成、workers.devのサブドメイン（`<アカウント>.workers.dev`）の設定 | 0 | — | M0 |
 | S-05 | フロントの雛形を作る | Next.js（App Router）、TypeScript、Tailwind v4、ESLint、Prettier | 1 | S-01 | M0 |
 | S-06 | バックエンドの雛形を作る | Goモジュール、chi＋Huma、`/health`、設定の読み込み、個人情報を出さないロガー、Dockerfile | 2 | S-01 | M0 |
-| S-07 | ローカル開発環境を作る | Supabase CLIでローカルのSupabaseを起動、`.env.example`、起動手順 | 1 | S-05, S-06, DEC-03 | M0 |
+| S-07 | ローカル開発環境を作る | docker composeでフロント・バックエンドを起動し、開発用Supabaseに接続、`.env.example`、起動手順 | 1 | S-05, S-06, S-02 | M0 |
 | S-08 | フロントのCIを作る | Lint、型チェック、ビルド | 1 | S-05 | M0 |
 | S-09 | バックエンドのCIを作る | `go vet`、テスト、ビルド | 1 | S-06 | M0 |
 | S-10 | 秘密情報の検出を入れる | Gitleaks（AuthWebAppと同じ設定） | 1 | S-01 | M0 |
 | OPS-01 | APIをCloud Runにデプロイする | GitHub Actionsでイメージをビルドし、Workload Identity連携で開発環境へデプロイ。最小インスタンス数0 | 2 | S-03, S-06, S-09 | M1 |
 | OPS-02 | フロントをCloudflareにデプロイする | OpenNextで開発環境へデプロイ（導入前に公式ドキュメントで確認）。スマホの実機で位置情報を試すにはHTTPSが必要なので、早めに用意する | 1〜2 | S-04, S-05, S-08 | M1 |
-| OPS-03 | マイグレーションの適用を自動化する | mainへのマージで開発用Supabaseに適用 | 1 | DEC-03, S-02, DB-01 | M1 |
+| OPS-03 | マイグレーションの適用を自動化する | **取りやめ**：DEC-03の変更により、開発用Supabaseへはダッシュボードで手動適用する | 0 | DEC-03, S-02, DB-01 | M1 |
 | OPS-04 | 定期実行を設定する | GitHub ActionsでSupabaseの停止防止pingと、`/internal/storage-cleanup` の呼び出し | 1 | API-11, OPS-01 | M4 |
 | OPS-05 | 環境変数とシークレットを整理する | `.env.example` とGitHub Secretsの一覧を `docs/` に記録 | 1 | S-02, S-03 | M0 |
 | OPS-06 | 本番環境を作る | 本番用Supabase、本番のCloud RunとCloudflare。本番のURLを、CORSで許可するオリジンとSupabase AuthのRedirect URLに登録する | 1〜2 | OPS-01, OPS-02, OPS-03 | M5 |
@@ -253,7 +253,7 @@ flowchart LR
 | BE-04 | 認証ミドルウェアを作る | JWKSでのJWT検証、`sub` の取り出し、profilesの自動作成 | 2 | BE-02, BE-03, S-02 | M1 |
 | BE-05 | CORSとレート制限を入れる | フロントのURL（オリジン）だけ許可、利用者ごとの上限 | 1 | S-06 | M1 |
 | BE-06 | OpenAPIと型の生成をつなぐ | `openapi.json` を出力し、openapi-typescriptでフロントの型を生成。CIで差分を検査 | 1〜2 | S-05, S-06 | M1 |
-| BE-07 | テストの基盤を作る | ローカルのSupabaseに対する統合テスト、humatest、テスト用のJWT | 1〜2 | BE-02 | M1 |
+| BE-07 | テストの基盤を作る | 開発用Supabaseに対する統合テスト、humatest、テスト用のJWT | 1〜2 | BE-02 | M1 |
 | BE-08 | 位置の確認を作る | 誤差の上限、キャンパスの範囲、移動速度、user\_last\_positionsの更新。しきい値は設定値にし、当面は仮の値（誤差50m） | 2〜3 | BE-02, BE-07, DB-03, DB-08 | M1 |
 | BE-09 | 位置のぼかしを作る | `display_location` の計算 | 1 | DEC-05 | M1 |
 | BE-10 | Storageを扱う部品を作る | アップロード用・読み取り用の署名付きURL、ファイルの削除 | 1〜2 | BE-01, DB-10 | M1 |
