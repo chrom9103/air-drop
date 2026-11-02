@@ -46,16 +46,16 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 
 ## 4. 必要な環境変数（Frontend）
 
-環境変数の名前と一覧は、OPS-05で `.env.example` と `docs/` に記録します。現時点で必要と分かっている設定は次のとおりです。名前は仮で、ローカル用の例はリポジトリ直下の `.env.example` にあります。
+環境変数の名前は次のとおりです（OPS-05）。環境ごとの設定先と GitHub に登録するものは [environment-variables.md](./environment-variables.md)、ローカル用の例はリポジトリ直下の `.env.example` にあります。
 
 | 設定 | 説明 |
 | :--- | :--- |
-| SupabaseのプロジェクトURL（仮：`NEXT_PUBLIC_SUPABASE_URL`） | supabase-js・`@supabase/ssr` の接続先 |
-| Supabaseの公開キー（仮：`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`） | クライアントから使うキー |
-| APIのURL（仮：`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
-| サイトのURL（仮：`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
+| SupabaseのプロジェクトURL（`NEXT_PUBLIC_SUPABASE_URL`） | supabase-js・`@supabase/ssr` の接続先 |
+| Supabaseの公開キー（`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`） | クライアントから使うキー（publishable key、`sb_publishable_…`） |
+| APIのURL（`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
+| サイトのURL（`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
 
-独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
+`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、開発・本番ではビルド時に渡します。独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
 ---
 

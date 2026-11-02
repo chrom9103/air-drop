@@ -9,7 +9,7 @@ services:
     environment:
       PORT: 8080
       LOG_LEVEL: ${LOG_LEVEL:-debug}
-      # 以下はまだコードが読まない（名前は仮。OPS-05 で確定）
+      # 以下はまだコードが読まない（一覧は docs/environment-variables.md）
       DATABASE_URL: ${DATABASE_URL:-}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
@@ -28,7 +28,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.dev
     environment:
-      # 以下はまだコードが読まない（名前は仮。OPS-05 で確定）
+      # 以下はまだコードが読まない（一覧は docs/environment-variables.md）
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
