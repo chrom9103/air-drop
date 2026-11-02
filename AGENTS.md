@@ -7,7 +7,7 @@
 - Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
 - OpenAPI: APIを変えたら `openapi.json` とフロントの型（openapi-typescript）を生成し直し、同じコミットに含める。
-- 動作確認: ローカルのSupabase（Supabase CLI）を起動して行う。位置情報を使う画面は、HTTPSの開発環境とスマホの実機で確認する。
+- 動作確認: リポジトリ直下で `npm ci` のあと `npm run dev` を実行し、ローカルのSupabase（Supabase CLI）・backend・frontend をまとめて起動して行う（停止は `npm run stop`、DBの作り直しは `npm run db:reset`）。位置情報を使う画面は、HTTPSの開発環境とスマホの実機で確認する。
 
 ## Architecture
 - `frontend/`: Next.js（App Router / TypeScript / Tailwind v4）。ブラウザからGoのAPIを直接呼ぶ。Next.jsのAPIルート（`/api/...`）は作らない。

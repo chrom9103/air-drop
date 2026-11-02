@@ -48,15 +48,41 @@
 
 ## 開発の始め方
 
-フロントエンドの初期画面は次の手順で起動できます。
+### 前提
+
+- Docker（Docker Compose v2 を含む）
+- Node.js 24
+
+### 一括起動（Supabase・backend・frontend）
+
+ローカルのSupabaseはSupabase CLI（`supabase start`）で、backendとfrontendは `docker-compose.yaml` で起動します。Supabase CLIの版は、リポジトリ直下の `package.json` で固定しています。
 
 ```sh
-cd frontend
+cp .env.example .env   # 必要に応じて値を入れる（.env はコミットしない）
 npm ci
 npm run dev
 ```
 
-Supabase CLIによるローカル環境、`.env.example`、バックエンドを含む起動手順はS-07で用意します。
+| 対象 | URL |
+| :--- | :--- |
+| フロント | http://localhost:3000 |
+| API | http://localhost:8080（死活監視は `/health`） |
+| Supabase API | http://127.0.0.1:54321 |
+| Supabase Studio | http://127.0.0.1:54323 |
+
+| 目的 | コマンド |
+| :--- | :--- |
+| 停止 | `npm run stop` |
+| DBの作り直し（マイグレーションとシードを適用） | `npm run db:reset` |
+| SupabaseのURL・キーの確認 | `npm run supabase -- status` |
+| backendの変更を自動で反映 | 起動中に別の端末で `docker compose watch` |
+
+### 個別に起動する
+
+```sh
+cd frontend && npm ci && npm run dev   # フロントだけ
+cd backend && go run ./cmd/api         # APIだけ
+```
 
 ---
 
