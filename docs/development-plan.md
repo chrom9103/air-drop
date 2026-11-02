@@ -58,6 +58,7 @@
 - **矢印**：同じ領域の中の主な依存。矢印の先のタスクは、元のタスクが終わると着手できる。
 - **箱の中の「＋」**：矢印以外に必要なタスク（他の領域のものを含む）。
 - **青い箱**：M2までのクリティカルパス。丸い箱は、その図の起点になる他の領域のタスク。
+- **濃いグレーの箱**：完了したタスク（GitHubのIssueがcompletedでクローズされたもの）。タスクを完了したら、図の箱にも `:::done` を付ける。
 - 依存の正は下の各表の「依存」列です。表を変えたら、図のソースも更新してください。
 
 決定・準備タスクの依存は3つだけなので、図にはしていません（DEC-01 → DEC-02、DEC-01 → DEC-04、DEC-07 → CON-01）。
@@ -67,13 +68,14 @@
 ```mermaid
 flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
-  S01["S-01 リポジトリ初期化"]:::crit --> S05["S-05 フロント雛形"] & S06["S-06 バックエンド雛形"]:::crit & S10["S-10 Gitleaks"]
-  S05 & S06 --> S07["S-07 ローカル開発環境<br/>＋S-02"]:::crit
-  S05 --> S08["S-08 フロントCI"]
-  S06 --> S09["S-09 バックエンドCI"]
-  S02["S-02 Supabase・Discord準備"] & S03["S-03 GCP準備"] --> OPS05["OPS-05 環境変数の整理"]
+  classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
+  S01["S-01 リポジトリ初期化"]:::done --> S05["S-05 フロント雛形"]:::done & S06["S-06 バックエンド雛形"]:::done & S10["S-10 Gitleaks"]:::done
+  S05 & S06 --> S07["S-07 ローカル開発環境<br/>＋S-02"]:::done
+  S05 --> S08["S-08 フロントCI"]:::done
+  S06 --> S09["S-09 バックエンドCI"]:::done
+  S02["S-02 Supabase・Discord準備"]:::done & S03["S-03 GCP準備"]:::done --> OPS05["OPS-05 環境変数の整理"]:::done
   S03 & S06 & S09 --> OPS01["OPS-01 Cloud Runデプロイ"]
-  S04["S-04 Cloudflare準備"] & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]
+  S04["S-04 Cloudflare準備"]:::done & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]
   S02 --> OPS03["OPS-03 マイグレーション自動適用<br/>（取りやめ）"]
   OPS01 --> OPS04["OPS-04 定期実行<br/>＋API-11"]
   OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境"]
@@ -87,6 +89,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
+  classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
   DB01["DB-01 拡張機能"]:::crit
   DB02["DB-02 profiles"]:::crit
   DB03["DB-03 campus<br/>＋CON-02"]
@@ -99,7 +102,7 @@ flowchart LR
   DB10["DB-10 Storageバケット"]
   DB11["DB-11 RLSテスト"]
   DB12["DB-12 シード"]
-  S07(["S-07 ローカル開発環境"]) --> DB01 & DB10
+  S07(["S-07 ローカル開発環境"]):::done --> DB01 & DB10
   DB01 --> DB02 & DB03
   DB02 --> DB04 & DB08
   DB04 --> DB05 & DB06 & DB07 & DB09
@@ -112,6 +115,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
+  classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
   BE01["BE-01 DB接続"]
   BE02["BE-02 sqlc<br/>＋DB-02"]:::crit
   BE03["BE-03 エラー形式"]
@@ -133,7 +137,7 @@ flowchart LR
   API09["API-09 管理API"]
   API10["API-10 アカウント削除"]
   API11["API-11 ファイル掃除<br/>＋DB-09"]
-  S06(["S-06 バックエンド雛形"]) --> BE01 & BE03 & BE05 & BE06
+  S06(["S-06 バックエンド雛形"]):::done --> BE01 & BE03 & BE05 & BE06
   BE01 --> BE02 & BE10
   BE02 & BE03 --> BE04
   BE02 --> BE07
@@ -156,8 +160,9 @@ flowchart LR
 ```mermaid
 flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
+  classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
   classDef later fill:#f8fafc,stroke:#94a3b8
-  S05(["S-05 フロント雛形"]) --> FE01["FE-01 認証<br/>＋S-02"] & FE03["FE-03 位置情報フック"] & FE04["FE-04 UI基盤<br/>＋DEC-04"]
+  S05(["S-05 フロント雛形"]):::done --> FE01["FE-01 認証<br/>＋S-02"] & FE03["FE-03 位置情報フック"] & FE04["FE-04 UI基盤<br/>＋DEC-04"]
   FE01 --> FE02["FE-02 APIクライアント<br/>＋BE-06"]
   FE03 --> FE06["FE-06 地図の土台<br/>＋FE-04, DB-03"]
   FE06 --> FE07["FE-07 光の粒<br/>＋DB-05"]
