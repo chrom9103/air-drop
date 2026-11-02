@@ -7,6 +7,7 @@
 - Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
 - OpenAPI: APIを変えたら `openapi.json` とフロントの型（openapi-typescript）を生成し直し、同じコミットに含める。
+- 秘密情報の検出: CI（`.github/workflows/security.yaml`）で Gitleaks を実行する（設定は `.gitleaks.toml`）。手元では `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.0 detect --source /repo --redact -v` で確認できる。
 - 動作確認: ローカルのSupabase（Supabase CLI）を起動して行う。位置情報を使う画面は、HTTPSの開発環境とスマホの実機で確認する。
 
 ## Architecture

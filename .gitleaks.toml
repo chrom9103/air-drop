@@ -1,0 +1,14 @@
+# Gitleaks の設定（AuthWebApp と同じ構成）。既定のルールに、除外だけを足す。
+title = "Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "ドキュメントと統一ダミー値のスキャン除外"
+paths = [
+  '''docs/''',
+]
+regexes = [
+  '''123456789012345678''',
+]
