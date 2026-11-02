@@ -64,18 +64,18 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 
 ## 3. 必要な環境変数（Backend）
 
-環境変数の名前と一覧は、OPS-05で `.env.example` と `docs/` に記録します。現時点で必要と分かっている設定は次のとおりです。名前は仮で、ローカル用の例はリポジトリ直下の `.env.example` にあります。
+環境変数の名前は次のとおりです（OPS-05）。環境ごとの設定先と GitHub に登録するものは [environment-variables.md](./environment-variables.md)、ローカル用の例はリポジトリ直下の `.env.example` にあります。
 
 | 設定 | 説明 |
 | :--- | :--- |
-| DBの接続文字列（仮：`DATABASE_URL`） | Supavisor（トランザクションモード）経由 |
-| SupabaseのプロジェクトURL（仮：`SUPABASE_URL`） | JWKSの取得、Storage・管理APIの呼び出し |
-| Supabaseのサービス権限のキー（仮：`SUPABASE_SERVICE_ROLE_KEY`） | Storageの署名付きURL、利用者の削除 |
-| 内部APIの共有の秘密鍵（仮：`INTERNAL_API_SECRET`） | `/internal/...` の認証 |
-| CORSで許可するオリジン（仮：`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）。開発環境と本番環境で異なる |
-| 位置の確認のしきい値 | 誤差の上限（仮：50m）、移動速度 |
+| DBの接続文字列（`DATABASE_URL`） | Supavisor（トランザクションモード）経由 |
+| SupabaseのプロジェクトURL（`SUPABASE_URL`） | JWKSの取得、Storage・管理APIの呼び出し |
+| Supabaseのサービス権限のキー（`SUPABASE_SERVICE_ROLE_KEY`） | 新しい形式のsecret key（`sb_secret_…`）を入れる。Storageの署名付きURL、利用者の削除 |
+| 内部APIの共有の秘密鍵（`INTERNAL_API_SECRET`） | `/internal/...` の認証 |
+| CORSで許可するオリジン（`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）。開発環境と本番環境で異なる |
+| 位置の確認のしきい値（名前はBE-08で決める） | 誤差の上限（仮：50m）、移動速度 |
 
-雛形（S-06）では、次の2つだけを読み込みます。名前は仮で、OPS-05で確定します。
+雛形（S-06）では、次の2つだけを読み込みます。
 
 | 環境変数 | 説明 | 省略時 |
 | :--- | :--- | :--- |
