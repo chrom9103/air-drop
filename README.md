@@ -55,7 +55,7 @@
 
 ### 一括起動（Supabase・backend・frontend）
 
-ローカルのSupabaseはSupabase CLI（`supabase start`）で、backendとfrontendは `docker-compose.yaml` で起動します。Supabase CLIの版は、リポジトリ直下の `package.json` で固定しています。
+ローカルのSupabaseはSupabase CLI（`supabase start`）で、backendとfrontendは `docker-compose.yaml` で起動します。起動中は、frontendのソースの変更はコンテナに同期され、backendのソースやfrontendの依存（`package.json`・`package-lock.json`）を変えるとイメージが作り直されます（`docker compose up --watch`）。Supabase CLIの版は、リポジトリ直下の `package.json` で固定しています。
 
 ```sh
 cp .env.example .env   # 必要に応じて値を入れる（.env はコミットしない）
@@ -75,7 +75,6 @@ npm run dev
 | 停止 | `npm run stop` |
 | DBの作り直し（マイグレーションとシードを適用） | `npm run db:reset` |
 | SupabaseのURL・キーの確認 | `npm run supabase -- status` |
-| backendの変更を自動で反映 | 起動中に別の端末で `docker compose watch` |
 
 ### 個別に起動する
 

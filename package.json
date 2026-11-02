@@ -5,7 +5,7 @@
     "node": ">=20.9.0"
   },
   "scripts": {
-    "dev": "supabase start && docker compose up --build",
+    "dev": "supabase start && docker compose up --build --watch",
     "stop": "docker compose down && supabase stop",
     "db:reset": "supabase db reset",
     "supabase": "supabase"

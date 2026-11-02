@@ -21,15 +21,16 @@ services:
     # コンテナから、ホストで動く Supabase（54321・54322）に届くようにする
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # `docker compose watch` で、backend を変えたらイメージを作り直す
+    # `docker compose up --watch` で、backend を変えたらイメージを作り直す
     develop:
       watch:
         - action: rebuild
           path: ./backend
 
   frontend:
-    # Node.js の版は docs/frontend.md に合わせる。OpenNext の開発用 workerd が glibc と CA 証明書を要するので、alpine・slim は使わない
-    image: node:24-bookworm
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
     environment:
       # 以下はまだコードが読まない（名前は仮。OPS-05 で確定）
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-http://127.0.0.1:54321}
@@ -38,17 +39,22 @@ services:
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
     ports:
       - "3000:3000"
-    volumes:
-      - ./frontend:/app
-      # 依存とビルド結果はホストと分ける（ホストの node_modules は OS が違うと動かない）
-      - frontend_node_modules:/app/node_modules
-      - frontend_next:/app/.next
-    working_dir: /app
-    command: sh -c "npm ci && npm run dev -- --hostname 0.0.0.0 --port 3000"
+    # `docker compose up --watch` で、ソースはコンテナへ同期し（next dev が再読み込みする）、
+    # 依存を変えたらイメージを作り直す。node_modules はイメージの中のものを使う
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend
+          target: /app
+          ignore:
+            - node_modules/
+            - .next/
+            - .open-next/
+            - .wrangler/
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
     depends_on:
       backend:
         condition: service_started
-
-volumes:
-  frontend_node_modules:
-  frontend_next:

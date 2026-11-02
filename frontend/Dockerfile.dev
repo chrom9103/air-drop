@@ -1,0 +1,12 @@
+# ローカル開発用（docker-compose.yaml から使う）。本番は OpenNext で Cloudflare に置くので、本番用のイメージは作らない。
+# Node.js の版は docs/frontend.md に合わせる。OpenNext の開発用 workerd が glibc と CA 証明書を要するので、alpine・slim は使わない
+FROM node:24-bookworm
+WORKDIR /app
+
+# 依存だけを先に入れ、package.json・package-lock.json を変えたときだけ作り直す
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+EXPOSE 3000
+CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0", "--port", "3000"]
