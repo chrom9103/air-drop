@@ -1,3 +1,5 @@
+import { LoginButton } from "./login-button";
+
 export default function Home() {
   return (
     <main className="flex min-h-dvh items-center justify-center px-6 py-16">
@@ -7,6 +9,7 @@ export default function Home() {
           Hello World
         </h1>
         <p className="text-base leading-7 text-neutral-600">Hoge</p>
+        <LoginButton />
       </section>
     </main>
   );
