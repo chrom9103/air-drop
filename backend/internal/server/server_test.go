@@ -25,15 +25,17 @@ func TestNew_ServesHealth(t *testing.T) {
 	}
 }
 
-// TestNew_ErrorsOutsideHuma は、Huma のルートの外で起きたエラーも、Huma と同じ RFC 9457 の形式で返すことを確かめる。
+// TestNew_ErrorsOutsideHuma は、Huma のルートの外で起きたエラーも、Huma と同じ RFC 9457 の形式で、
+// code を付けて返すことを確かめる。
 func TestNew_ErrorsOutsideHuma(t *testing.T) {
 	tests := []struct {
 		name       string
 		path       string
 		wantStatus int
+		wantCode   string
 	}{
-		{"どのルートにも当たらない", "/no-such-path", http.StatusNotFound},
-		{"ハンドラーが panic した", "/panic", http.StatusInternalServerError},
+		{"どのルートにも当たらない", "/no-such-path", http.StatusNotFound, "not_found"},
+		{"ハンドラーが panic した", "/panic", http.StatusInternalServerError, "internal_error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,13 +53,17 @@ func TestNew_ErrorsOutsideHuma(t *testing.T) {
 				t.Errorf("Content-Type = %q, want application/problem+json", ct)
 			}
 			var body struct {
-				Status int `json:"status"`
+				Status int    `json:"status"`
+				Code   string `json:"code"`
 			}
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("body is not JSON: %q", rec.Body.String())
 			}
 			if body.Status != tt.wantStatus {
 				t.Errorf("body.status = %d, want %d", body.Status, tt.wantStatus)
+			}
+			if body.Code != tt.wantCode {
+				t.Errorf("body.code = %q, want %q", body.Code, tt.wantCode)
 			}
 		})
 	}
