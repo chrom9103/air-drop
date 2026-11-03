@@ -24,6 +24,7 @@ const (
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
 func New(logger *slog.Logger) http.Handler {
+	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
 	router.Use(middleware.Recover(logger, func(w http.ResponseWriter, _ *http.Request) {

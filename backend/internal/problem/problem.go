@@ -2,10 +2,21 @@ package problem
 
 import (
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 )
+
+// logger は、利用者には返さない 5xx の原因を出すロガー。SetLogger で差し替える。
+var logger = slog.New(slog.DiscardHandler)
+
+// SetLogger は、5xx の原因をログに出すロガーを設定する。
+// 5xx の原因は型名だけを出す。例外の文言には、座標などの値が入りうるため（docs/logging-and-errors.md §3.1）。
+func SetLogger(l *slog.Logger) {
+	logger = l
+}
 
 // Error は、RFC 9457 の形式（huma.ErrorModel）に code を足したエラー。
 // Huma の検証エラーなどは huma.NewError を通るので、init で同じ型に置き換える。
@@ -48,7 +59,17 @@ func Write(w http.ResponseWriter, code Code, msg string) {
 }
 
 // newError は huma.NewError と同じ形でエラーを作り、コードを入れる。
+// 5xx では errs の文言を返さず、型名だけをログに出す（#91）。
+// Huma は、ハンドラーが普通のエラーを返したときも 500 の errs に入れるため、ここで止める。
 func newError(status int, code Code, msg string, errs ...error) *Error {
+	if status >= http.StatusInternalServerError {
+		for _, err := range errs {
+			if err != nil {
+				logger.Error("error response", slog.Int("status", status), slog.String("error_type", fmt.Sprintf("%T", err)))
+			}
+		}
+		errs = nil
+	}
 	details := make([]*huma.ErrorDetail, 0, len(errs))
 	for _, err := range errs {
 		if err == nil {

@@ -1,10 +1,14 @@
 package problem
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -145,6 +149,37 @@ func TestHumaDefaultCode(t *testing.T) {
 				t.Errorf("body.code = %v, want %q", body["code"], tt.wantCode)
 			}
 		})
+	}
+}
+
+// TestHumaInternalError_HidesMessage は、ハンドラーが普通のエラーを返したときに、
+// 500 のレスポンスにエラーの文言が出ず、ログには型名だけが出ることを確かめる（#91）。
+// 文言には座標のような値が入りうるので、レスポンスにもログにも値が出ないことを見る。
+func TestHumaInternalError_HidesMessage(t *testing.T) {
+	var buf bytes.Buffer
+	SetLogger(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { SetLogger(slog.New(slog.DiscardHandler)) })
+
+	rec := serveErr(t, errors.New("pq: duplicate key (lat)=(35.5)"))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+	body := decodeProblem(t, rec)
+	if body["code"] != "internal_error" {
+		t.Errorf("body.code = %v, want %q", body["code"], "internal_error")
+	}
+	if _, ok := body["errors"]; ok {
+		t.Errorf("body has errors %v, want none", body["errors"])
+	}
+	if strings.Contains(rec.Body.String(), "35.5") || strings.Contains(rec.Body.String(), "duplicate") {
+		t.Errorf("body leaks the error message: %q", rec.Body.String())
+	}
+	if !strings.Contains(buf.String(), "*errors.errorString") {
+		t.Errorf("log does not have the error type: %q", buf.String())
+	}
+	if strings.Contains(buf.String(), "35.5") {
+		t.Errorf("log leaks the error message: %q", buf.String())
 	}
 }
 
