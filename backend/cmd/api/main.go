@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/chrom9103/air-drop/backend/internal/config"
+	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/server"
 )
@@ -43,6 +45,12 @@ func main() {
 
 // run は、サーバーを起動し、停止の合図を受けたら処理中のリクエストを待って止める。
 func run(cfg config.Config, logger *slog.Logger) error {
+	pool, err := database.New(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connect to database: %w", err)
+	}
+	defer pool.Close()
+
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
 		Handler:           server.New(logger),

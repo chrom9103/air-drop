@@ -14,6 +14,8 @@ type Config struct {
 	Port int
 	// LogLevel は出力するログの最低レベル。
 	LogLevel slog.Level
+	// DatabaseURL は DB の接続文字列。パスワードを含むため、ログやエラーに出さない。
+	DatabaseURL string
 }
 
 const (
@@ -43,6 +45,11 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, err
 		}
 		cfg.LogLevel = level
+	}
+
+	cfg.DatabaseURL = getenv("DATABASE_URL")
+	if cfg.DatabaseURL == "" {
+		return Config{}, fmt.Errorf("config: DATABASE_URL is required")
 	}
 
 	return cfg, nil
