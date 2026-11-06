@@ -155,7 +155,7 @@ erDiagram
 | :--- | :--- | :--- |
 | `id` | smallint | PK |
 | `name` | text | 例：青山学院大学 相模原キャンパス |
-| `boundary` | geography(MultiPolygon, 4326) | キャンパスの境界。OpenStreetMapのポリゴンを元に作る |
+| `boundary` | geography(MultiPolygon, 4326) | キャンパスの境界。データは `supabase/data/campus-boundary.geojson`（OpenStreetMapのway 72302039を、余白を付けずにそのまま使う） |
 
 1行だけ登録します。置く・拾う・O2を送る前に、利用者の位置がこの範囲内かを `ST_Covers()` で確認します。
 
