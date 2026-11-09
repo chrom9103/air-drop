@@ -16,7 +16,8 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 1. **認証（A2、`/auth/callback`）**:
    - Supabase Auth ＋ `@supabase/ssr` によるDiscordログイン。middlewareと `auth/callback` はAuthWebAppから流用する（FE-01）。
 2. **APIクライアント**:
-   - Humaが出力するOpenAPIから、openapi-typescriptで型を生成する。手書きの型は作らない。
+   - Humaが出力するOpenAPIからOrvalで型とFetch関数を生成する。`NEXT_PUBLIC_API_URL` をAPIベースURLに使う。生成物は `src/lib/api/generated/` に置き、直接編集しない。
+   - APIクライアントの共通認証処理（Bearer）と `code` から画面文言への対応はFE-02で実装し、生成関数を利用する。
    - Goを**ブラウザから直接**呼び、Supabaseのアクセストークンを `Authorization: Bearer` で付ける。
    - エラーの `code` から画面の文言への対応表を持つ（[api/README.md](./api/README.md#5-エラーコードと画面表示)）。
 3. **位置情報**:
