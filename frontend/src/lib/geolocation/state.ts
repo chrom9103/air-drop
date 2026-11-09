@@ -33,9 +33,12 @@ export type GeolocationState =
 export type GeolocationPermission = "granted" | "denied" | "prompt" | "unknown";
 
 // watchPosition に渡すオプション。要件定義書に値がないため仮の値。
+// timeout を指定しないと既定値（Infinity）になり、測位できないときに locating のまま待ち続けるので、
+// 時間を区切って timeout のエラーにする。
 export const WATCH_OPTIONS: PositionOptions = {
   enableHighAccuracy: true,
   maximumAge: 0,
+  timeout: 15_000,
 };
 
 // GeolocationPositionError の code。Node には定数がないので値で持つ。
