@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120" role="img" aria-label="AirDrop">
   <defs>
     <linearGradient id="stroke" x1="0.2" y1="0" x2="0.8" y2="1">
-      <stop offset="0" stop-color="#7DF9FF"/>
-      <stop offset="1" stop-color="#8B5CF6"/>
+      <stop offset="0" stop-color="#0891B2"/>
+      <stop offset="1" stop-color="#6D28D9"/>
     </linearGradient>
   </defs>
   <path d="M60 14 C60 14 34 46 34 66 A26 26 0 0 0 86 66 C86 46 60 14 60 14 Z" fill="none" stroke="url(#stroke)" stroke-width="7" stroke-linejoin="round"/>
-  <line x1="46" y1="108" x2="74" y2="108" stroke="#7DF9FF" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
+  <line x1="46" y1="108" x2="74" y2="108" stroke="#0891B2" stroke-width="4" stroke-linecap="round" opacity="0.35"/>
 </svg>
