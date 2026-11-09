@@ -20,10 +20,10 @@ const (
 	apiVersion = "1.0.0"
 )
 
-// New は、すべてのエンドポイントを登録した http.Handler を返す。
+// New は、すべてのエンドポイントを登録した http.Handler と Huma API を返す。
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
-func New(logger *slog.Logger) http.Handler {
+func New(logger *slog.Logger) (http.Handler, huma.API) {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -35,7 +35,7 @@ func New(logger *slog.Logger) http.Handler {
 		problem.Write(w, problem.NotFound, "not found")
 	})
 	health.Register(api)
-	return router
+	return router, api
 }
 
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。

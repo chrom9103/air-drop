@@ -16,7 +16,10 @@ import (
 // TestNew_ServesHealth は、New が組み立てたハンドラーに /health が登録されていることを確かめる。
 // レスポンスの中身は internal/health のテストで確かめる。
 func TestNew_ServesHealth(t *testing.T) {
-	h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
+	h, api := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
+	if _, ok := api.OpenAPI().Paths["/health"]; !ok {
+		t.Fatal("OpenAPI does not contain /health")
+	}
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
@@ -39,7 +42,7 @@ func TestNew_ErrorsOutsideHuma(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
+			h, _ := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
 			// panic するルートは本番にないので、テストで足す。
 			h.(chi.Router).Get("/panic", func(http.ResponseWriter, *http.Request) { panic("test") })
 
@@ -85,7 +88,7 @@ func TestNew_AccessLog(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			h := New(logging.New(&buf, slog.LevelInfo))
+			h, _ := New(logging.New(&buf, slog.LevelInfo))
 
 			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, tt.path, nil))
 
