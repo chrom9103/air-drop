@@ -18,6 +18,7 @@
 
 ### 主要要件
 - 地図はMapLibre GL JS ＋ OpenFreeMap。Next.jsでは `next/dynamic` の `ssr: false` で読み込む。
+- 地図に `© OpenStreetMap contributors` を表示する（境界データの出典。ODbL）。
 - キャンパスの範囲は、supabase-jsで `campus` を直接読む。
 - 光の粒は、supabase-jsで `drop_markers` を取得し、Realtimeで購読する。追加・更新・削除をそのまま地図に反映する。
 - 寿命が尽きたときに削除が届くまでの数分の遅れは、フロントが `expires_at` を見て先に消すことで補う。
