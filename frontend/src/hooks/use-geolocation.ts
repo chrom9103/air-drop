@@ -5,11 +5,12 @@ import {
   type GeolocationPermission,
   type GeolocationState,
   isGeolocationSupported,
-  toErrorState,
   toPermission,
-  toReadyState,
-  WATCH_OPTIONS,
 } from "@/lib/geolocation/state";
+import {
+  createGeolocationStore,
+  type GeolocationStore,
+} from "@/lib/geolocation/store";
 
 // 位置は個人情報なので、console や localStorage に出さない（docs/logging-and-errors.md）。
 
@@ -29,9 +30,33 @@ function getServerSupportedSnapshot() {
   return null;
 }
 
+// タブの中で 1 つだけ作り、すべての useGeolocation で共有する。
+// navigator に触るので、ブラウザで対応しているときだけ作る。
+let store: GeolocationStore | null = null;
+
+function getStore(): GeolocationStore {
+  store ??= createGeolocationStore(navigator.geolocation);
+  return store;
+}
+
+const LOCATING: GeolocationState = { status: "locating" };
+
+function subscribeWatched(listener: () => void) {
+  return getSupportedSnapshot() ? getStore().subscribe(listener) : () => {};
+}
+
+function getWatchedSnapshot() {
+  return getSupportedSnapshot() ? getStore().getSnapshot() : LOCATING;
+}
+
+function getServerWatchedSnapshot() {
+  return LOCATING;
+}
+
 // 現在地を watchPosition で監視する。
-// enabled が true になるまで監視を始めない。許可のダイアログは監視を始めたときに出るので、
-// 画面は使い道を説明してから（A3）enabled を true にする。
+// 監視は 1 本だけで、複数の画面から呼んでも同じ状態を返す。
+// enabled が true の画面が 1 つ以上あるあいだだけ監視し、なくなったら止める。
+// 許可のダイアログは監視を始めたときに出るので、画面は使い道を説明してから（A3）enabled を true にする。
 // 誤差の上限の判定はしない。使う画面で行う。
 export function useGeolocation(enabled: boolean): GeolocationState {
   const supported = useSyncExternalStore(
@@ -39,24 +64,16 @@ export function useGeolocation(enabled: boolean): GeolocationState {
     getSupportedSnapshot,
     getServerSupportedSnapshot,
   );
-  const [watched, setWatched] = useState<GeolocationState>({
-    status: "locating",
-  });
+  const watched = useSyncExternalStore(
+    subscribeWatched,
+    getWatchedSnapshot,
+    getServerWatchedSnapshot,
+  );
 
   useEffect(() => {
     if (!enabled || !supported) return;
-
-    const id = navigator.geolocation.watchPosition(
-      (pos) => setWatched(toReadyState(pos)),
-      (err) => setWatched((prev) => toErrorState(err, prev)),
-      WATCH_OPTIONS,
-    );
-
-    // 画面を離れたり enabled が false になったりしたら、監視を止める。
-    return () => {
-      navigator.geolocation.clearWatch(id);
-      setWatched({ status: "locating" });
-    };
+    // 画面を離れたり enabled が false になったりしたら、使い終わりを伝える。
+    return getStore().acquire();
   }, [enabled, supported]);
 
   if (!enabled || supported === null) return { status: "idle" };
