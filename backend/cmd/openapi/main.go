@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -20,18 +21,15 @@ func main() {
 		fatal(fmt.Errorf("marshal OpenAPI: %w", err))
 	}
 
-	var formatted json.RawMessage
-	if err := json.Unmarshal(spec, &formatted); err != nil {
-		fatal(fmt.Errorf("validate OpenAPI JSON: %w", err))
-	}
-
-	output, err := json.MarshalIndent(formatted, "", "  ")
-	if err != nil {
+	var output bytes.Buffer
+	if err := json.Indent(&output, spec, "", "  "); err != nil {
 		fatal(fmt.Errorf("format OpenAPI JSON: %w", err))
 	}
-	output = append(output, '\n')
+	if err := output.WriteByte('\n'); err != nil {
+		fatal(fmt.Errorf("format OpenAPI JSON: %w", err))
+	}
 
-	if err := os.WriteFile("openapi.json", output, 0o644); err != nil {
+	if err := os.WriteFile("openapi.json", output.Bytes(), 0o644); err != nil {
 		fatal(fmt.Errorf("write openapi.json: %w", err))
 	}
 }
