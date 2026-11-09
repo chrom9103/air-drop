@@ -74,4 +74,4 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | ビルド | `npm run build` |
 | Workers ランタイムでの preview | `npm run preview` |
 
-CI（`.github/workflows/frontend.yaml`）でも、`frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。Node.jsの版はワークフローで指定します（`package.json` の `engines` は範囲指定のため）。
+Node.js は24系を使います。`frontend/package.json`、開発用 [`Dockerfile.dev`](../frontend/Dockerfile.dev)、`.github/workflows/frontend.yaml` で同じメジャー版に揃えます。CIでは `frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。
