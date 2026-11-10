@@ -21,7 +21,7 @@ AI コーディングエージェントおよび開発者は、タスクの対�
 | **環境変数とシークレット** | [environment-variables.md](./environment-variables.md) | 環境変数の名前、ローカル・開発・本番での設定先、GitHub の Secrets・Variables |
 | **ログ・エラー出力規約** | [logging-and-errors.md](./logging-and-errors.md) | 個人情報・位置情報の範囲、ログ／エラーレスポンス／画面表示に出してよい情報 |
 | **開発計画** | [development-plan.md](./development-plan.md) | 84タスク、マイルストーン（M0〜M5）、依存関係、クリティカルパス |
-| **ビジュアルデザイン** | [design/visual-design.md](./design/visual-design.md) | DEC-04 の決定事項と未決事項（配色、ロゴ、光の粒とO2タンクの見た目） |
+| **ビジュアルデザイン** | [design/visual-design.md](./design/visual-design.md) | DEC-04 の決定事項（配色、ロゴ、光の粒とO2タンクの見た目） |
 | **ロゴ素材** | [assets/brand/](./assets/brand/) | マーク（グラデーション・単色）、アプリアイコンのSVG |
 
 ---
