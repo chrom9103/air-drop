@@ -16,7 +16,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 1. **認証（A2、`/auth/callback`）**:
    - Supabase Auth ＋ `@supabase/ssr` によるDiscordログイン。middlewareと `auth/callback` はAuthWebAppから流用する（FE-01）。
 2. **APIクライアント**:
-   - Humaが出力するOpenAPIからOrvalで型とFetch関数を生成する。`NEXT_PUBLIC_API_URL` をAPIベースURLに使う。生成物は `src/lib/api/generated/` に置き、直接編集しない。
+   - Humaが出力するOpenAPIからOrvalで型とFetch関数を生成する。`NEXT_PUBLIC_API_URL` をAPIベースURLに使い、未設定時は開発用として `http://localhost:8080` を使う。生成物は `src/lib/api/generated/` に置き、直接編集しない。
    - APIクライアントの共通認証処理（Bearer）と `code` から画面文言への対応はFE-02で実装し、生成関数を利用する。
    - Goを**ブラウザから直接**呼び、Supabaseのアクセストークンを `Authorization: Bearer` で付ける。
    - エラーの `code` から画面の文言への対応表を持つ（[api/README.md](./api/README.md#5-エラーコードと画面表示)）。
@@ -56,7 +56,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 | APIのURL（`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
 | サイトのURL（`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
 
-`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、開発・本番ではビルド時に渡します。独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
+`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、開発・本番ではビルド時に渡します。未設定時の `http://localhost:8080` は開発用の既定値です。本番では環境ごとのCloud Run URLを必ずビルド時に設定します。独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
 ---
 

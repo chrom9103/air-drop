@@ -69,7 +69,7 @@ export type getHealthResponse =
   getHealthResponseSuccess | getHealthResponseError;
 
 export const getGetHealthUrl = () => {
-  return `${process.env.NEXT_PUBLIC_API_URL}/health`;
+  return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/health`;
 };
 
 /**
