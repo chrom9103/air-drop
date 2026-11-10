@@ -6,4 +6,4 @@
 | [airdrop-mark-mono.svg](./airdrop-mark-mono.svg) | 単色のマーク。`currentColor` で文字色に合わせる |
 | [airdrop-app-icon-light.svg](./airdrop-app-icon-light.svg) | アプリアイコン（512px、白の角丸背景＋グラデーションのマーク） |
 
-ライト固定のテーマ（DEC-04）に合わせ、マークとアプリアイコンを白背景向けの色にしています。決定事項と未決事項は [design/visual-design.md](../../design/visual-design.md) にまとめています。ロゴの形をそろえるか、必要な書き出し（favicon など）は未決です。
+ライト固定のテーマ（DEC-04）に合わせ、マークとアプリアイコンを白背景向けの色にしています。決定事項と未決事項は [design/visual-design.md](../../design/visual-design.md) にまとめています。マークとアプリアイコンの形は、当面はそろえずに今のまま使います。favicon などの書き出しは、アプリアイコンのしずくをもとに `frontend/src/app/` に置きます（文字のロゴは作りません）。
