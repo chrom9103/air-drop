@@ -51,7 +51,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	handler, _ := server.New(logger)
+	handler := server.New(logger)
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
 		Handler:           handler,

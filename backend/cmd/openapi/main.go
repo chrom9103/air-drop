@@ -6,15 +6,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"os"
+
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/server"
 )
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
-	_, api := server.New(logger)
+	router := chi.NewRouter()
+	api := humachi.New(router, server.APIConfig())
+	server.RegisterAll(api)
 
 	spec, err := api.OpenAPI().MarshalJSON()
 	if err != nil {
