@@ -31,11 +31,16 @@ func New(logger *slog.Logger) http.Handler {
 		problem.Write(w, problem.InternalError, "internal server error")
 	}))
 	api := humachi.New(router, APIConfig())
+	RegisterAll(api)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
 	})
-	health.Register(api)
 	return router
+}
+
+// RegisterAll は、Huma API にすべてのリソースのエンドポイントを登録する。
+func RegisterAll(api huma.API) {
+	health.Register(api)
 }
 
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。

@@ -13,7 +13,8 @@ Dropの中身と正確な位置は、位置を検証したこのAPI経由での�
 
 ```text
 backend/
-├─ cmd/api/      エントリーポイント
+├─ cmd/api/      APIサーバーのエントリーポイント
+├─ cmd/openapi/  OpenAPI仕様書の生成コマンド
 ├─ internal/     ハンドラー、認証、位置の確認など
 └─ queries/      sqlc用のSQL
 ```
@@ -50,7 +51,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
-   - Humaから `openapi.json` を出力し、フロントの型を生成する。CIで差分を検査する。
+   - リポジトリ直下で `go -C backend run ./cmd/openapi` を実行してHumaから `backend/openapi.json` を出力し、Orvalでフロントの型とFetch関数を生成する。`go -C backend` が生成コマンドの作業ディレクトリを `backend/` に固定する。CIで生成差分を検査する。
 6. **CORS・レート制限**:
    - CORSはフロントのURL（`*.workers.dev` のオリジン）だけ許可する。ワイルドカード（`*.workers.dev` 全体）は許可しない。利用者ごとに総リクエスト数の上限をかける。
 

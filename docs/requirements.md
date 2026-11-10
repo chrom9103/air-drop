@@ -123,7 +123,7 @@ flowchart LR
 | 認証 | Supabase Auth ＋ `@supabase/ssr`（Discordログイン） | AuthWebAppの認証まわり（middleware、`auth/callback`）をほぼそのまま流用できる |
 | 地図 | MapLibre GL JS ＋ OpenFreeMap | 表示回数の上限やAPIキーがなく、無料で使える。Next.jsでは `next/dynamic` の `ssr: false` で読み込む |
 | アニメーション | motion | Digitart\_HPと同じライブラリ |
-| APIの型 | openapi-typescript | Humaが出力するOpenAPIから型を自動生成し、手書きの型をなくす |
+| APIクライアント | Orval（Fetch） | Humaが出力するOpenAPIから型とFetch関数を生成し、手書きの型・リクエスト関数をなくす |
 | フロントの配信 | Cloudflare（OpenNext） | Digitart\_HPと同じCloudflareで、無料枠に収まる。OpenNextが `next-on-pages` の後継である点は導入前に公式ドキュメントで確認する |
 | API | Go ＋ chi ＋ Huma | FastAPIに近い書き方で、入力チェックと仕様書が自動で付く |
 | DBアクセス | pgx ＋ sqlc | SQLをスキーマと照らし合わせて検証できる。PostGISの空間クエリも素直に書ける |

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/logging"
@@ -22,6 +23,15 @@ func TestNew_ServesHealth(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+}
+
+// TestRegisterAll_RegistersHealth は、OpenAPI生成で使う共有登録処理に /health が含まれることを確かめる。
+func TestRegisterAll_RegistersHealth(t *testing.T) {
+	api := humachi.New(chi.NewRouter(), APIConfig())
+	RegisterAll(api)
+	if _, ok := api.OpenAPI().Paths["/health"]; !ok {
+		t.Fatal("OpenAPI does not contain /health")
 	}
 }
 

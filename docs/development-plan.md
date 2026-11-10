@@ -257,7 +257,7 @@ flowchart LR
 | BE-03 | エラーの形式を作る | RFC 9457＋ `code`、エラーコードの定義 | 1 | S-06 | M1 |
 | BE-04 | 認証ミドルウェアを作る | JWKSでのJWT検証、`sub` の取り出し、profilesの自動作成 | 2 | BE-02, BE-03, S-02 | M1 |
 | BE-05 | CORSとレート制限を入れる | フロントのURL（オリジン）だけ許可、利用者ごとの上限 | 1 | S-06 | M1 |
-| BE-06 | OpenAPIと型の生成をつなぐ | `openapi.json` を出力し、openapi-typescriptでフロントの型を生成。CIで差分を検査 | 1〜2 | S-05, S-06 | M1 |
+| BE-06 | OpenAPIとFetchクライアントの生成をつなぐ | DB接続なしで `openapi.json` を出力し、OrvalでFetch関数と型を生成。CIで両方の生成差分を検査 | 1〜2 | S-05, S-06 | M1 |
 | BE-07 | テストの基盤を作る | 開発用Supabaseに対する統合テスト、humatest、テスト用のJWT | 1〜2 | BE-02 | M1 |
 | BE-08 | 位置の確認を作る | 誤差の上限、キャンパスの範囲、移動速度、user\_last\_positionsの更新。しきい値は設定値にし、当面は仮の値（誤差50m） | 2〜3 | BE-02, BE-07, DB-03, DB-08 | M1 |
 | BE-09 | 位置のぼかしを作る | `display_location` の計算 | 1 | DEC-05 | M1 |
@@ -286,7 +286,7 @@ flowchart LR
 | ID | タスク | 内容 | PR | 依存 | M |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | FE-01 | Supabaseの認証をつなぐ | Supabaseクライアント、middleware、`/auth/callback`（AuthWebAppから流用） | 2 | S-02, S-05 | M1 |
-| FE-02 | APIクライアントを作る | 生成した型、Bearerの付与、`code` から画面の文言への対応表 | 1〜2 | BE-06, FE-01 | M1 |
+| FE-02 | APIクライアントの共通処理を作る | BE-06で生成したFetch関数を使い、Bearerの付与と `code` から画面の文言への対応表を実装 | 1〜2 | BE-06, FE-01 | M1 |
 | FE-03 | 位置情報のフックを作る | `watchPosition`、誤差、許可の状態 | 1 | S-05 | M1 |
 | FE-04 | UIの基盤を作る | デザイントークン、シートとモーダルの部品、クエリと戻るボタンの連動 | 2〜3 | S-05, DEC-04 | M1 |
 | FE-05 | 初回の画面を作る（A1〜A4） | ようこそ、ログイン、位置情報の説明と許可、ガイドラインへの同意とニックネームの設定 | 2〜3 | FE-01, FE-02, FE-03, FE-04, API-01, CON-01 | M2 |
