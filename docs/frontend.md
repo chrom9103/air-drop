@@ -67,6 +67,7 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | 目的 | コマンド |
 | :--- | :--- |
 | 依存のインストール | `npm ci` |
+| APIの型・Fetch関数の生成 | `npm run generate:api`（先に `backend/` でOpenAPIを生成） |
 | 起動 | `npm run dev`。backend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
 | 型チェック | `npm run typecheck` |
 | Lint | `npm run lint` |
