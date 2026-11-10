@@ -1,5 +1,5 @@
 // Command openapi は、Huma の API 定義から openapi.json を生成する。
-// データベースや環境変数を必要とせず、backend ディレクトリで実行する。
+// データベースや環境変数を必要とせず、リポジトリルートから go -C backend で実行する。
 package main
 
 import (
@@ -29,8 +29,9 @@ func main() {
 		fatal(fmt.Errorf("format OpenAPI JSON: %w", err))
 	}
 
-	if err := os.WriteFile("openapi.json", output.Bytes(), 0o644); err != nil {
-		fatal(fmt.Errorf("write openapi.json: %w", err))
+	const outputPath = "openapi.json"
+	if err := os.WriteFile(outputPath, output.Bytes(), 0o644); err != nil {
+		fatal(fmt.Errorf("write OpenAPI to %s: %w", outputPath, err))
 	}
 }
 

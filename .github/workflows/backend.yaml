@@ -5,19 +5,11 @@ on:
     branches: [ main ]
     paths:
       - 'backend/**'
-      - 'frontend/orval.config.ts'
-      - 'frontend/package.json'
-      - 'frontend/package-lock.json'
-      - 'frontend/src/lib/api/generated/**'
       - '.github/workflows/backend.yaml'
   pull_request:
     branches: [ main ]
     paths:
       - 'backend/**'
-      - 'frontend/orval.config.ts'
-      - 'frontend/package.json'
-      - 'frontend/package-lock.json'
-      - 'frontend/src/lib/api/generated/**'
       - '.github/workflows/backend.yaml'
   workflow_dispatch:
 
@@ -59,26 +51,3 @@ jobs:
 
       - name: Go Build
         run: go build ./...
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: frontend
-
-      - name: Generate OpenAPI
-        run: go run ./cmd/openapi
-
-      - name: Generate frontend API client
-        run: npm run generate:api
-        working-directory: frontend
-
-      - name: Check generated files
-        run: |
-          git -C .. diff --exit-code -- backend/openapi.json frontend/src/lib/api/generated
-          test -z "$(git -C .. ls-files --others --exclude-standard -- backend/openapi.json frontend/src/lib/api/generated)"

@@ -1,0 +1,68 @@
+name: OpenAPI CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - 'frontend/orval.config.ts'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'frontend/src/lib/api/generated/**'
+      - '.github/workflows/openapi.yaml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - 'frontend/orval.config.ts'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'frontend/src/lib/api/generated/**'
+      - '.github/workflows/openapi.yaml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# 生成差分を検査するだけなので、書き込み権限は与えない
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: OpenAPI・フロント生成物
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Generate OpenAPI
+        run: go -C backend run ./cmd/openapi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Generate frontend API client
+        run: npm run generate:api
+        working-directory: frontend
+
+      - name: Check generated files
+        run: |
+          git diff --exit-code -- backend/openapi.json frontend/src/lib/api/generated
+          test -z "$(git ls-files --others --exclude-standard -- backend/openapi.json frontend/src/lib/api/generated)"
