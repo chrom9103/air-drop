@@ -5,5 +5,5 @@
       <stop offset="1" stop-color="#6D28D9"/>
     </linearGradient>
   </defs>
-  <path d="M60 10 C60 10 30 46 30 68 A30 30 0 0 0 90 68 C90 46 60 10 60 10 Z" fill="none" stroke="url(#stroke)" stroke-width="10" stroke-linejoin="round"/>
+  <path transform="translate(0 6)" d="M60 10 C60 10 30 46 30 68 A30 30 0 0 0 90 68 C90 46 60 10 60 10 Z" fill="none" stroke="url(#stroke)" stroke-width="10" stroke-linejoin="round"/>
 </svg>
