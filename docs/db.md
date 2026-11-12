@@ -73,7 +73,7 @@ erDiagram
 | `author_id` | uuid | `profiles(id)` を参照。削除時は連鎖削除。**APIの応答には出さない** |
 | `display_name` | text | 画面に出す表示名。投稿時にハンドルネームが入力されていればそれを、なければその時点の `profiles.nickname` を写す。NOT NULL。後からニックネームを変えても書き換えない |
 | `location` | geography(Point, 4326) | 正確な位置。NOT NULL。GiSTインデックス |
-| `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する。NOT NULL |
+| `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する（[§4.6](#46-ぼかした位置の計算go側)）。NOT NULL |
 | `body_text` | text | 140字以内（`char_length(body_text) <= 140`） |
 | `image_path` | text | Storage上の画像のパス |
 | `audio_path` | text | Storage上の音声のパス |
@@ -332,6 +332,19 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 
 `storage_cleanup` の処理はGoの管理用エンドポイント（`POST /internal/storage-cleanup`）で行います。Cloud Runは最小インスタンス数0で常駐しないため、GitHub Actionsの定期実行から呼び出します（Supabaseの停止防止pingと同じ仕組み）。
 
+### 4.6. ぼかした位置の計算（Go側）
+
+投稿時に、`location`（送られてきた位置）から `display_location` を計算します（BE-09）。
+
+1. 方向 θ を 0〜360° から一様に選ぶ。
+2. 距離 d を、最大の幅 R の円の中で一様になるように選ぶ（`d = R × √u`、u は 0〜1 の一様乱数）。最小は 0m。
+3. `location` から方向 θ に d だけ動かした点を `display_location` にする。
+
+- R は設定値にし、当面は仮の値（5m）で作る。値は QA-01 の実測結果から見直す。
+- 乱数は投稿ごとに選び直す。同じDropの `display_location` は、投稿後に変えない。
+- 地図への表示は遅らせない（MVP）。トリガーで投稿と同時に `drop_markers` に写す（[§4.4](#44-光の粒の同期トリガー)）。
+- 拾う・O2を送るときの距離の判定（[§4.1](#41-位置の確認共通go側)）は、`display_location` ではなく `location` で行う。
+
 ---
 
 ## 5. マイグレーション
@@ -347,8 +360,8 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 
 ## 6. 未決事項
 
-- [ ] `display_location` のぼかし方（ランダムにずらす幅、またはH3の解像度）
-- [ ] 地図への表示を遅らせるか。遅らせるなら `drops` に `visible_at` 列を足し、トリガーではなくpg\_cronで `drop_markers` に写す
+- [x] `display_location` のぼかし方（投稿ごとにランダムな方向と距離にずらす。最大5mで、仮の値。[§4.6](#46-ぼかした位置の計算go側)）
+- [x] 地図への表示を遅らせるか（遅らせない。MVP。リスクは [requirements.md](./requirements.md#62-リスク)）
 - [ ] 位置の誤差の上限値（案：50m）と、移動速度のしきい値
 - [ ] 通報の理由の選択肢（`reports.reason`）と、自動で非表示にする件数
 - [ ] 非表示のDropも期限切れで削除してよいか。今の設計だと、通報の記録も連鎖で消える。運営の記録として残すなら、`reports` に中身の写しを持たせるなどの対応が必要

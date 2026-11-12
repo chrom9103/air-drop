@@ -36,7 +36,7 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `INTERNAL_API_SECRET` | **Secret** | 内部 API（`/internal/...`）の共有の秘密鍵。`openssl rand -base64 32` などで作る | 任意の値 | 環境ごとに別の値 | API-11 |
 | `CORS_ALLOWED_ORIGINS` | Variable | CORS で許可するフロントのオリジン | `http://localhost:3000` | 環境ごとのフロントの URL（`*.workers.dev`） | BE-05 |
 
-位置の確認のしきい値（誤差の上限、移動速度）も設定値にしますが、値が未決のため、名前は BE-08 で決めます。
+位置の確認のしきい値（誤差の上限、移動速度）も設定値にしますが、値が未決のため、名前は BE-08 で決めます。地図の位置をずらす幅の上限（仮の値 5m）も設定値にし、名前は BE-09 で決めます。
 
 ### 2.2. Frontend（Next.js、Cloudflare）
 
