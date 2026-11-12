@@ -36,9 +36,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # ローカルと同じ公式イメージ・同じ版で生成する（Windows では cgo が要り直接入れにくいため）
+           # ローカルと同じ公式イメージ・同じ版で生成する（Windows では cgo が要り直接入れにくいため）
+      # generate は古いファイルを消さないので、先に出力先を空にして、残ったファイルも差分で検出する
       - name: Generate sqlc code
-        run: docker run --rm -v "$PWD:/src" -w /src/backend sqlc/sqlc:1.30.0 generate
+        run: |
+          rm -rf backend/internal/database/sqlcgen
+          docker run --rm -v "$PWD:/src" -w /src/backend sqlc/sqlc:1.30.0 generate
 
       - name: Check generated files
         run: |
