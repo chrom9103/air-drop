@@ -1,0 +1,13 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    # テーブルの定義は Supabase のマイグレーションから読む（DEC-03）
+    schema: "../supabase/migrations"
+    # 自分たちで書く SQL
+    queries: "queries"
+    gen:
+      go:
+        package: "sqlcgen"
+        out: "internal/database/sqlcgen"
+        # BE-01 の pgx v5 で動くコードを生成する
+        sql_package: "pgx/v5"

@@ -18,11 +18,33 @@ func SetLogger(l *slog.Logger) {
 	logger = l
 }
 
-// Error は、RFC 9457 の形式（huma.ErrorModel）に code を足したエラー。
-// Huma の検証エラーなどは huma.NewError を通るので、init で同じ型に置き換える。
-type Error struct {
-	huma.ErrorModel
-	Code Code `json:"code,omitempty" doc:"画面の表示を決めるエラーコード"`
+// ApiError は、RFC 9457 の形式に画面表示用の code を足したエラー。
+// Huma.ErrorModel の errors は入力値などを含みうるため、埋め込まずに定義する。
+// Huma の検証エラーなどは huma.NewError を通るので、init でこの型を使う。
+type ApiError struct {
+	Type     string `json:"type,omitempty" format:"uri" default:"about:blank" doc:"A URI reference to human-readable documentation for the problem type."`
+	Title    string `json:"title,omitempty" doc:"A short, human-readable summary of the problem type."`
+	Status   int    `json:"status,omitempty" doc:"HTTP status code"`
+	Detail   string `json:"detail,omitempty" doc:"A fixed developer-facing explanation specific to this problem occurrence."`
+	Instance string `json:"instance,omitempty" format:"uri" doc:"A URI reference identifying this problem occurrence."`
+	Code     Code   `json:"code,omitempty" doc:"画面の表示を決めるエラーコード"`
+}
+
+// Error は error インターフェースを満たす。
+func (e *ApiError) Error() string { return e.Detail }
+
+// GetStatus は Huma に HTTP ステータスを伝える。
+func (e *ApiError) GetStatus() int { return e.Status }
+
+// ContentType は RFC 9457 のメディアタイプを使う。
+func (e *ApiError) ContentType(ct string) string {
+	if ct == "application/json" {
+		return "application/problem+json"
+	}
+	if ct == "application/cbor" {
+		return "application/problem+cbor"
+	}
+	return ct
 }
 
 // defaultCodes は、コードを指定せずに作られたエラーに付けるコード。
@@ -58,36 +80,20 @@ func Write(w http.ResponseWriter, code Code, msg string) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// newError は huma.NewError と同じ形でエラーを作り、コードを入れる。
-// 5xx では errs の文言を返さず、型名だけをログに出す（#91）。
-// Huma は、ハンドラーが普通のエラーを返したときも 500 の errs に入れるため、ここで止める。
-func newError(status int, code Code, msg string, errs ...error) *Error {
+// newError は Huma のエラー生成関数の差し替え先として、RFC 9457 形式のエラーを作る。
+// errs はどのステータスでもレスポンスに含めず、5xx のときだけ型名をログに出す（#91、#112）。
+func newError(status int, code Code, msg string, errs ...error) *ApiError {
 	if status >= http.StatusInternalServerError {
 		for _, err := range errs {
 			if err != nil {
 				logger.Error("error response", slog.Int("status", status), slog.String("error_type", fmt.Sprintf("%T", err)))
 			}
 		}
-		errs = nil
 	}
-	details := make([]*huma.ErrorDetail, 0, len(errs))
-	for _, err := range errs {
-		if err == nil {
-			continue
-		}
-		if d, ok := err.(huma.ErrorDetailer); ok {
-			details = append(details, d.ErrorDetail())
-		} else {
-			details = append(details, &huma.ErrorDetail{Message: err.Error()})
-		}
-	}
-	return &Error{
-		ErrorModel: huma.ErrorModel{
-			Status: status,
-			Title:  http.StatusText(status),
-			Detail: msg,
-			Errors: details,
-		},
-		Code: code,
+	return &ApiError{
+		Status: status,
+		Title:  http.StatusText(status),
+		Detail: msg,
+		Code:   code,
 	}
 }

@@ -6,7 +6,7 @@
 - Frontend（`cd frontend`）: 型チェック `npm run typecheck`、Lint `npm run lint`、整形チェック `npm run format:check`、ビルド `npm run build`（CI は `.github/workflows/frontend.yaml` で同じコマンドを実行する）
 - Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
-- OpenAPI: APIを変えたら `openapi.json` とフロントの型（openapi-typescript）を生成し直し、同じコミットに含める。
+- OpenAPI: APIを変えたらリポジトリ直下で `go -C backend run ./cmd/openapi`、`frontend/` で `npm run generate:api` を実行し、`backend/openapi.json` と `frontend/src/lib/api/generated/` の差分を同じコミットに含める（CI は `.github/workflows/openapi.yaml` で生成差分を検査する）。
 - 秘密情報の検出: CI（`.github/workflows/security.yaml`）で Gitleaks を実行する（設定は `.gitleaks.toml`）。手元では `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.0 detect --source /repo --redact -v` で確認できる。
 - 動作確認: `.env` を開発用Supabaseに向け、リポジトリ直下で `docker compose up --build` を実行し、backend・frontend を起動して行う（停止は `docker compose down`）。ローカルにはSupabaseを立てない。位置情報を使う画面は、HTTPSの開発環境とスマホの実機で確認する。
 

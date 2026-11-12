@@ -16,7 +16,8 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 1. **認証（A2、`/auth/callback`）**:
    - Supabase Auth ＋ `@supabase/ssr` によるDiscordログイン。middlewareと `auth/callback` はAuthWebAppから流用する（FE-01）。
 2. **APIクライアント**:
-   - Humaが出力するOpenAPIから、openapi-typescriptで型を生成する。手書きの型は作らない。
+   - Humaが出力するOpenAPIからOrvalで型とFetch関数を生成する。`NEXT_PUBLIC_API_URL` をAPIベースURLに使い、未設定時は開発用として `http://localhost:8080` を使う。生成物は `src/lib/api/generated/` に置き、直接編集しない。
+   - APIクライアントの共通認証処理（Bearer）と `code` から画面文言への対応はFE-02で実装し、生成関数を利用する。
    - Goを**ブラウザから直接**呼び、Supabaseのアクセストークンを `Authorization: Bearer` で付ける。
    - エラーの `code` から画面の文言への対応表を持つ（[api/README.md](./api/README.md#5-エラーコードと画面表示)）。
 3. **位置情報**:
@@ -55,7 +56,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 | APIのURL（`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
 | サイトのURL（`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
 
-`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、開発・本番ではビルド時に渡します。独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
+`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、開発・本番ではビルド時に渡します。未設定時の `http://localhost:8080` は開発用の既定値です。本番では環境ごとのCloud Run URLを必ずビルド時に設定します。独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
 ---
 
@@ -66,6 +67,7 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | 目的 | コマンド |
 | :--- | :--- |
 | 依存のインストール | `npm ci` |
+| APIの型・Fetch関数の生成 | `npm run generate:api`（先に `backend/` でOpenAPIを生成） |
 | 起動 | `npm run dev`。backend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
 | 型チェック | `npm run typecheck` |
 | Lint | `npm run lint` |
@@ -73,4 +75,4 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | ビルド | `npm run build` |
 | Workers ランタイムでの preview | `npm run preview` |
 
-CI（`.github/workflows/frontend.yaml`）でも、`frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。Node.jsの版はワークフローで指定します（`package.json` の `engines` は範囲指定のため）。
+Node.js は24系を使います。`frontend/package.json`、開発用 [`Dockerfile.dev`](../frontend/Dockerfile.dev)、`.github/workflows/frontend.yaml` で同じメジャー版に揃えます。CIでは `frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。

@@ -36,7 +36,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # package.json の engines は範囲指定（>=20.9.0）で、読ませると最新の版になるため、版はここで指定する
+      # package.json の engines と同じ Node.js 24 系を使う
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:

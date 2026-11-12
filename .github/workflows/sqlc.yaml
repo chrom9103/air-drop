@@ -1,0 +1,49 @@
+name: sqlc CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/sqlc.yaml'
+      - 'backend/queries/**'
+      - 'backend/internal/database/sqlcgen/**'
+      - 'supabase/migrations/**'
+      - '.github/workflows/sqlc.yaml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'backend/sqlc.yaml'
+      - 'backend/queries/**'
+      - 'backend/internal/database/sqlcgen/**'
+      - 'supabase/migrations/**'
+      - '.github/workflows/sqlc.yaml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# 生成差分を検査するだけなので、書き込み権限は与えない
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: sqlc 生成物
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+           # ローカルと同じ公式イメージ・同じ版で生成する（Windows では cgo が要り直接入れにくいため）
+      # generate は古いファイルを消さないので、先に出力先を空にして、残ったファイルも差分で検出する
+      - name: Generate sqlc code
+        run: |
+          rm -rf backend/internal/database/sqlcgen
+          docker run --rm -v "$PWD:/src" -w /src/backend sqlc/sqlc:1.30.0 generate
+
+      - name: Check generated files
+        run: |
+          git diff --exit-code -- backend/internal/database/sqlcgen
+          test -z "$(git ls-files --others --exclude-standard -- backend/internal/database/sqlcgen)"
