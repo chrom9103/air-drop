@@ -20,6 +20,11 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - APIクライアントの共通認証処理（Bearer）と `code` から画面文言への対応はFE-02で実装し、生成関数を利用する。
    - Goを**ブラウザから直接**呼び、Supabaseのアクセストークンを `Authorization: Bearer` で付ける。
    - エラーの `code` から画面の文言への対応表を持つ（[api/README.md](./api/README.md#5-エラーコードと画面表示)）。
+   - Bearer は `NEXT_PUBLIC_API_URL` と同じ origin の URL にだけ付ける。署名付き URL（Supabase Storage）への直接アップロードには付けない。
+   - 通信は既定 15 秒でタイムアウトする（仮の値。`frontend/src/lib/api/client.ts` の `DEFAULT_TIMEOUT_MS`）。タイムアウトは、トークンの取得と通信の両方に効く。
+   - 失敗の扱い（利用側はこの両方を書く）: HTTP のエラー応答は戻り値の `status` と `data.code` で判定する。投げられるのは、2xx の型どおりでない応答と通信失敗（`ApiClientError`、`network_error` または `internal_error`）と、呼び出し側の中断（呼び出し側が渡した reason をそのまま）の3種類。中断は画面の通信エラーにしない。
+   - 401 の HTML などで `code` がない場合は、ステータスから `unauthorized`・`rate_limited`・`internal_error` を補う。
+   - `AbortSignal.any` を使うため、対象ブラウザは主要なモダンブラウザ（2024 年以降の版）とする（推定。PR で確認する）。
 3. **位置情報**:
    - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
 4. **地図（B1）**:
