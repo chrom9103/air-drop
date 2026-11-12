@@ -75,8 +75,8 @@ erDiagram
 | `location` | geography(Point, 4326) | 正確な位置。NOT NULL。GiSTインデックス |
 | `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する。NOT NULL |
 | `body_text` | text | 140字以内（`char_length(body_text) <= 140`） |
-| `image_path` | text | Storage上の画像のパス |
-| `audio_path` | text | Storage上の音声のパス |
+| `image_path` | text | Storage上の画像のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`） |
+| `audio_path` | text | Storage上の音声のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`） |
 | `audio_duration_ms` | integer | 15000以下。`audio_path` があるときは必須 |
 | `status` | text | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active` |
 | `hidden_at` | timestamptz | 非表示にした時刻 |
@@ -169,6 +169,14 @@ erDiagram
 
 DBの行を消してもStorageのファイルは残るため、`drops` を削除するときにトリガーで画像と音声のパスをここに入れます。GoのバッチがStorage APIでファイルを消し、行を削除します。
 
+### Storage（バケット `drops`）
+
+画像と音声は、Supabase Storageの非公開バケット `drops` に置きます。
+
+- **非公開**：`public = false`。`storage.objects` にはポリシーを作らないので、クライアント（supabase-js）からは直接読み書きできません。アップロードと読み取りは、Goが発行する署名付きURLだけで行います。
+- **パス**：`<user_id>/<uuid>.<拡張子>`（例：`6f1c.../a3b9....webp`）。先頭のフォルダは投稿者の利用者IDで、GoはDropを置くときに自分のフォルダのファイルかを確かめます。`drops.image_path`・`audio_path` と `storage_cleanup.path` には、バケット名を含まないこのパスを入れます。
+- **サイズと形式**：上限と許可する形式は未決のため、バケットには設定せずGoで確認します（[uploads.md](./api/v1/uploads.md)）。
+
 ---
 
 ## 3. RLSとRealtime
@@ -183,6 +191,7 @@ DBの行を消してもStorageのファイルは残るため、`drops` を削除
 | `drops` | **不可** | Goのみ | 配信しない |
 | `catches`、`o2_events`、`reports` | 不可 | Goのみ | 配信しない |
 | `user_last_positions`、`storage_cleanup` | 不可 | Goのみ | 配信しない |
+| Storage（`storage.objects`） | 不可（ポリシーなし。署名付きURLのみ） | 不可（署名付きURLのみ） | — |
 
 ```sql
 -- drops はRLSを有効にするだけでポリシーは作らない（＝クライアントからは全件拒否）
@@ -354,7 +363,7 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [ ] 非表示のDropも期限切れで削除してよいか。今の設計だと、通報の記録も連鎖で消える。運営の記録として残すなら、`reports` に中身の写しを持たせるなどの対応が必要
 - [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
 - [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
-- [ ] Storageのバケット構成（非公開バケットにするのは前提。パスの命名規則が未決）
+- [x] Storageのバケット構成（非公開バケット `drops`、パスは `<user_id>/<uuid>.<拡張子>`。DB-10）
 - [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。DB-02で確かめる）
 - [ ] どのマイグレーションを開発用Supabaseに適用済みかの記録方法（CLIを使わないため、自動では記録されない）
 - [ ] 本番のSupabaseへの適用方法（mainで自動か、手動の承認を挟むか。OPS-06で決める）

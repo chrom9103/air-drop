@@ -17,7 +17,7 @@ Dropを置きます（C1→C2）。
   "position": { "lat": 35.5600, "lng": 139.4000, "accuracy_m": 12.0 },
   "handle_name": "昼寝したい人",
   "body_text": "中庭のベンチ、日当たり最高",
-  "image_path": "drops/6f1c.../a3b9....webp",
+  "image_path": "6f1c.../a3b9....webp",
   "audio_path": null,
   "audio_duration_ms": null
 }
