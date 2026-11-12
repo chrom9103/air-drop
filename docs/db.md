@@ -83,7 +83,7 @@ erDiagram
 | `created_at` | timestamptz | 既定値 `now()`。NOT NULL |
 | `expires_at` | timestamptz | 寿命が尽きる時刻。既定値 `now() + 24時間`。NOT NULL |
 
-- 制約：`body_text`、`image_path`、`audio_path` のうち少なくとも1つはNULLでない。
+- 制約：`body_text`、`image_path`、`audio_path` はNULLでない場合に空文字を許さない（`body_text` は空白だけの文字列も許さない）。
 - インデックス：`location`（GiST）、`author_id`、`expires_at`。
 - 寿命の上限（残り7日）は列の制約ではなく、O2を送る処理の中で `LEAST()` を使って守る（[§4.3](#43-o2を送る1トランザクション)）。
 
