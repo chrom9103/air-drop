@@ -8,7 +8,7 @@ vi.mock("../supabase/client", () => ({
   createClient: vi.fn(),
 }));
 
-const API_URL = "https://api.example.run.app";
+const API_URL = "http://localhost:8080";
 
 function mockSession(accessToken: string | undefined) {
   vi.mocked(createClient).mockReturnValue({
@@ -120,7 +120,7 @@ describe("customFetch", () => {
     vi.mocked(createClient).mockReturnValue({ auth: { getSession } } as never);
     const fetchMock = mockFetch(jsonResponse({ ok: true }));
 
-    await customFetch(`https://storage.example.supabase.co/upload/x`, {
+    await customFetch(`https://storage.test/upload/x`, {
       method: "PUT",
     });
 
