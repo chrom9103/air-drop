@@ -6,6 +6,8 @@
  */
 import type { ApiError, HealthOutputBody } from "../models";
 
+import { customFetch } from "../../client";
+
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
 export type HTTPStatusCode2xx = 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207;
 export type HTTPStatusCode3xx = 300 | 301 | 302 | 303 | 304 | 305 | 307 | 308;
@@ -76,19 +78,10 @@ export const getGetHealthUrl = () => {
  * @summary 死活監視
  */
 export const getHealth = async (
-  options?: RequestInit,
+  options?: Parameters<typeof customFetch>[1],
 ): Promise<getHealthResponse> => {
-  const res = await fetch(getGetHealthUrl(), {
+  return customFetch<getHealthResponse>(getGetHealthUrl(), {
     ...options,
     method: "GET",
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getHealthResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as getHealthResponse;
 };

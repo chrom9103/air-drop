@@ -15,6 +15,13 @@ export default defineConfig({
         runtime: 'process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"',
       },
       clean: true,
+      override: {
+        // 生成した関数はこの共通処理を通す（Bearer の付与、応答の整形）。
+        mutator: {
+          path: "./src/lib/api/client.ts",
+          name: "customFetch",
+        },
+      },
     },
   },
 });
