@@ -8,6 +8,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Drop struct {
+	ID              pgtype.UUID
+	AuthorID        pgtype.UUID
+	DisplayName     string
+	Location        interface{}
+	DisplayLocation interface{}
+	BodyText        pgtype.Text
+	ImagePath       pgtype.Text
+	AudioPath       pgtype.Text
+	AudioDurationMs pgtype.Int4
+	Status          string
+	HiddenAt        pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+}
+
 type Profile struct {
 	ID                 pgtype.UUID
 	Role               string
