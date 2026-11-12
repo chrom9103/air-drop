@@ -98,6 +98,7 @@ Goは1.27.3を使います（`go.mod` で指定）。手元のGoが古くても�
 | テスト | `go test ./...` |
 | ビルド | `go build ./...` |
 | コンテナのビルド | `docker build -t airdrop-api .` |
+| sqlcの生成 | リポジトリ直下で `docker run --rm -v "${PWD}:/src" -w /src/backend sqlc/sqlc:1.30.0 generate`（CIは `.github/workflows/sqlc.yaml`） |
 
 CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、テスト、ビルドを行います。Goの版は `go.mod` から読みます。今のCIは単体テストだけで、開発用Supabaseに対する統合テストと humatest はBE-07で加えます。
 
