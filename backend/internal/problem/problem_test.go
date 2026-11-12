@@ -104,7 +104,105 @@ func TestNew_BodyHasCode(t *testing.T) {
 			if body["detail"] != "developer detail" {
 				t.Errorf("body.detail = %v, want %q", body["detail"], "developer detail")
 			}
+			if _, ok := body["errors"]; ok {
+				t.Errorf("body has errors %v, want none", body["errors"])
+			}
 		})
+	}
+}
+
+// TestNew_DoesNotExposeErrorDetails は、ステータスにかかわらず
+// HumaのErrorDetailや入力値をレスポンスに含めないことを確かめる（#112）。
+func TestNew_DoesNotExposeErrorDetails(t *testing.T) {
+	const (
+		message = "invalid private-input-731"
+		value   = "private-value-942"
+	)
+	tests := []struct {
+		name       string
+		statusCode int
+		wantDetail string
+		newErr     func(*huma.ErrorDetail) error
+	}{
+		{"4xx bad request", http.StatusBadRequest, "request could not be processed", func(detail *huma.ErrorDetail) error {
+			return New(InvalidRequest, "request could not be processed", detail)
+		}},
+		{"4xx Huma validation", http.StatusUnprocessableEntity, "validation failed", func(detail *huma.ErrorDetail) error {
+			return huma.Error422UnprocessableEntity("validation failed", detail)
+		}},
+		{"5xx internal error", http.StatusInternalServerError, "request could not be processed", func(detail *huma.ErrorDetail) error {
+			return New(InternalError, "request could not be processed", detail)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.newErr(&huma.ErrorDetail{
+				Message:  message,
+				Location: "body.nickname",
+				Value:    value,
+			})
+			rec := serveErr(t, err)
+			if rec.Code != tt.statusCode {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.statusCode)
+			}
+			body := decodeProblem(t, rec)
+			if body["detail"] != tt.wantDetail {
+				t.Errorf("body.detail = %v, want fixed detail", body["detail"])
+			}
+			if _, ok := body["errors"]; ok {
+				t.Errorf("body has errors %v, want none", body["errors"])
+			}
+			for _, secret := range []string{message, "private-input-731", "private-value-942", "body.nickname"} {
+				if strings.Contains(rec.Body.String(), secret) {
+					t.Errorf("body leaks %q", secret)
+				}
+			}
+		})
+	}
+}
+
+// TestOpenAPI_ErrorSchemaMatchesResponse は、OpenAPIにErrorDetailや
+// 組み込み型と衝突するErrorスキーマを含めないことを確かめる（#112）。
+func TestOpenAPI_ErrorSchemaMatchesResponse(t *testing.T) {
+	_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
+	huma.Register(api, huma.Operation{
+		OperationID: "get-test",
+		Method:      http.MethodGet,
+		Path:        "/test",
+	}, func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })
+
+	spec, err := api.OpenAPI().MarshalJSON()
+	if err != nil {
+		t.Fatalf("marshal OpenAPI: %v", err)
+	}
+	var document struct {
+		Components struct {
+			Schemas map[string]json.RawMessage `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(spec, &document); err != nil {
+		t.Fatalf("decode OpenAPI: %v", err)
+	}
+	if _, ok := document.Components.Schemas["Error"]; ok {
+		t.Fatal("OpenAPI contains conflicting Error schema")
+	}
+	if _, ok := document.Components.Schemas["ErrorDetail"]; ok {
+		t.Fatal("OpenAPI contains ErrorDetail schema")
+	}
+	apiErrorSchemaJSON, ok := document.Components.Schemas["ApiError"]
+	if !ok {
+		t.Fatal("OpenAPI does not contain ApiError schema")
+	}
+	var apiErrorSchema map[string]any
+	if err := json.Unmarshal(apiErrorSchemaJSON, &apiErrorSchema); err != nil {
+		t.Fatalf("decode ApiError schema: %v", err)
+	}
+	properties, ok := apiErrorSchema["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("ApiError schema has no properties")
+	}
+	if _, ok := properties["errors"]; ok {
+		t.Fatal("ApiError schema exposes errors")
 	}
 }
 

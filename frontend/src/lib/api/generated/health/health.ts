@@ -4,7 +4,7 @@
  * AirDrop API
  * OpenAPI spec version: 1.0.0
  */
-import type { Error, HealthOutputBody } from "../models";
+import type { ApiError, HealthOutputBody } from "../models";
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
 export type HTTPStatusCode2xx = 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207;
@@ -54,7 +54,7 @@ export type getHealthResponse200 = {
 };
 
 export type getHealthResponseDefault = {
-  data: Error;
+  data: ApiError;
   status: Exclude<HTTPStatusCodes, 200>;
 };
 
