@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/config"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
@@ -45,13 +46,23 @@ func main() {
 
 // run は、サーバーを起動し、停止の合図を受けたら処理中のリクエストを待って止める。
 func run(cfg config.Config, logger *slog.Logger) error {
-	pool, err := database.New(context.Background(), cfg.DatabaseURL)
+	// サーバーが動いている間続く context。JWKS のキャッシュの定期更新に使い、run を抜けると止める。
+	baseCtx, baseCancel := context.WithCancel(context.Background())
+	defer baseCancel()
+
+	pool, err := database.New(baseCtx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
 	defer pool.Close()
 
-	handler := server.New(logger)
+	// DB と同じく、起動時に公開鍵を取得できなければ起動を止める
+	verifier, err := auth.NewJWKSVerifier(baseCtx, cfg.SupabaseURL)
+	if err != nil {
+		return fmt.Errorf("load JWKS: %w", err)
+	}
+
+	handler := server.New(logger, verifier)
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
 		Handler:           handler,
