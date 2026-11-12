@@ -24,6 +24,10 @@ export type Overlay = {
 // Drop の ID は uuid（docs/db.md）。
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export function isDropId(value: string): boolean {
+  return UUID.test(value);
+}
+
 function pick<T extends string>(
   values: readonly T[],
   value: string | null,
@@ -37,7 +41,7 @@ export function parseOverlay(search: string | URLSearchParams): Overlay {
   const dropId = params.get("drop");
   return {
     sheet: pick(SHEETS, params.get("sheet")),
-    dropId: dropId !== null && UUID.test(dropId) ? dropId.toLowerCase() : null,
+    dropId: dropId !== null && isDropId(dropId) ? dropId.toLowerCase() : null,
     confirm: pick(CONFIRMS, params.get("confirm")),
   };
 }
@@ -64,16 +68,29 @@ function toSearch(params: URLSearchParams): string {
 }
 
 // 層を開いたあとのクエリ。開いた層より上は閉じる。ほかのクエリは残す。
+// Drop の ID は parseOverlay と同じく小文字にそろえる。
 export function openInSearch(search: string, change: OpenChange): string {
   const params = new URLSearchParams(search);
   for (const layer of LAYERS.slice(LAYERS.indexOf(change.layer) + 1)) {
     params.delete(layer);
   }
-  params.set(change.layer, change.value);
+  params.set(
+    change.layer,
+    change.layer === "drop" ? change.value.toLowerCase() : change.value,
+  );
   return toSearch(params);
 }
 
 // 層を閉じたあとのクエリ。閉じた層より上も閉じる。ほかのクエリは残す。
+// 2 つのクエリが同じ画面を表すか。
+export function sameOverlay(a: string, b: string): boolean {
+  const x = parseOverlay(a);
+  const y = parseOverlay(b);
+  return (
+    x.sheet === y.sheet && x.dropId === y.dropId && x.confirm === y.confirm
+  );
+}
+
 export function closeInSearch(search: string, layer: Layer): string {
   const params = new URLSearchParams(search);
   for (const l of LAYERS.slice(LAYERS.indexOf(layer))) params.delete(l);

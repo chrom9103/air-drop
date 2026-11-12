@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { closeInSearch, openInSearch, parseOverlay, planClose } from "./query";
+import {
+  closeInSearch,
+  isDropId,
+  openInSearch,
+  parseOverlay,
+  planClose,
+  sameOverlay,
+} from "./query";
 
 // ID はダミー値だけを使う。
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -58,6 +65,32 @@ describe("openInSearch", () => {
     expect(
       openInSearch(`?drop=${ID}&confirm=delete`, { layer: "drop", value: ID2 }),
     ).toBe(`?drop=${ID2}`);
+  });
+
+  it("Drop の ID は小文字にそろえる", () => {
+    expect(openInSearch("", { layer: "drop", value: ID.toUpperCase() })).toBe(
+      `?drop=${ID}`,
+    );
+  });
+});
+
+describe("isDropId", () => {
+  it("uuid だけを受け付ける", () => {
+    expect(isDropId(ID)).toBe(true);
+    expect(isDropId(ID.toUpperCase())).toBe(true);
+    expect(isDropId("abc")).toBe(false);
+    expect(isDropId("")).toBe(false);
+  });
+});
+
+describe("sameOverlay", () => {
+  it("Drop の ID の大文字・小文字を区別しない", () => {
+    expect(sameOverlay(`?drop=${ID.toUpperCase()}`, `?drop=${ID}`)).toBe(true);
+  });
+
+  it("開いている層が違えば別の画面", () => {
+    expect(sameOverlay("?sheet=mine", "?sheet=picked")).toBe(false);
+    expect(sameOverlay("?sheet=mine", `?sheet=mine&drop=${ID}`)).toBe(false);
   });
 });
 

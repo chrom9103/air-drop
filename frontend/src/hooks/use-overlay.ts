@@ -2,7 +2,10 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
-import { createOverlayNavigator } from "@/lib/overlay/history";
+import {
+  createOverlayNavigator,
+  type OverlayNavigator,
+} from "@/lib/overlay/history";
 import {
   type ConfirmName,
   type Layer,
@@ -11,17 +14,24 @@ import {
   type SheetName,
 } from "@/lib/overlay/query";
 
-function navigator() {
-  return createOverlayNavigator({
+// 戻っている途中かどうかを共有するため、ページ全体で 1 つだけ作る。
+let shared: OverlayNavigator | null = null;
+
+function navigator(): OverlayNavigator {
+  shared ??= createOverlayNavigator({
     history: window.history,
     location: window.location,
-    onceAfterPop: (callback) =>
-      window.addEventListener("popstate", () => callback(), { once: true }),
+    onPop: (callback) => {
+      window.addEventListener("popstate", callback);
+      return () => window.removeEventListener("popstate", callback);
+    },
   });
+  return shared;
 }
 
 // 読み込みのたびに 1 回だけ、モーダルを閉じる。
-let confirmClearedOnLoad = false;
+// "pending": まだ。"scheduled": 閉じる予定。"done": 済んだ。
+let confirmClearedOnLoad: "pending" | "scheduled" | "done" = "pending";
 
 export type OverlayControls = Overlay & {
   openSheet: (name: SheetName) => void;
@@ -43,15 +53,21 @@ export function useOverlay(): OverlayControls {
 
   // リロードや URL を直接開いたときに、削除の確認などが不意に出ないようにする。
   useEffect(() => {
-    if (confirmClearedOnLoad) return;
-    confirmClearedOnLoad = true;
-    if (overlay.confirm !== null) navigator().close("confirm");
-  }, [overlay.confirm]);
+    if (confirmClearedOnLoad !== "pending") return;
+    confirmClearedOnLoad = "scheduled";
+    // Next.js は history.replaceState を親（AppRouter）の effect で差し替える。
+    // 子の effect はそれより先に走るので、差し替えが済んでから呼ぶ。
+    // 差し替え前に呼ぶと、useSearchParams にモーダルが残る。
+    setTimeout(() => {
+      confirmClearedOnLoad = "done";
+      navigator().dismissInPlace("confirm");
+    }, 0);
+  }, []);
 
   return {
     ...overlay,
-    // 閉じ終わるまでの最初の描画でも、モーダルを出さない。
-    confirm: confirmClearedOnLoad ? overlay.confirm : null,
+    // 閉じ終わるまでは、モーダルを出さない。
+    confirm: confirmClearedOnLoad === "done" ? overlay.confirm : null,
     openSheet: (name) => navigator().open({ layer: "sheet", value: name }),
     openDrop: (id) => navigator().open({ layer: "drop", value: id }),
     openConfirm: (name) => navigator().open({ layer: "confirm", value: name }),
