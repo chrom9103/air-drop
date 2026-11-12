@@ -70,7 +70,7 @@ erDiagram
 | 列 | 型 | 制約・説明 |
 | :--- | :--- | :--- |
 | `id` | uuid | PK。既定値 `gen_random_uuid()` |
-| `author_id` | uuid | `profiles(id)` を参照。削除時は連鎖削除。**APIの応答には出さない** |
+| `author_id` | uuid | `profiles(id)` を参照。NOT NULL。削除時は連鎖削除。**APIの応答には出さない** |
 | `display_name` | text | 画面に出す表示名。投稿時にハンドルネームが入力されていればそれを、なければその時点の `profiles.nickname` を写す。NOT NULL。後からニックネームを変えても書き換えない |
 | `location` | geography(Point, 4326) | 正確な位置。NOT NULL。GiSTインデックス |
 | `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する。NOT NULL |
@@ -78,9 +78,9 @@ erDiagram
 | `image_path` | text | Storage上の画像のパス |
 | `audio_path` | text | Storage上の音声のパス |
 | `audio_duration_ms` | integer | 15000以下。`audio_path` があるときは必須 |
-| `status` | text | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active` |
+| `status` | text | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active`。NOT NULL |
 | `hidden_at` | timestamptz | 非表示にした時刻 |
-| `created_at` | timestamptz | 既定値 `now()` |
+| `created_at` | timestamptz | 既定値 `now()`。NOT NULL |
 | `expires_at` | timestamptz | 寿命が尽きる時刻。既定値 `now() + 24時間`。NOT NULL |
 
 - 制約：`body_text`、`image_path`、`audio_path` のうち少なくとも1つはNULLでない。
