@@ -24,7 +24,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
 4. **地図（B1）**:
    - MapLibre GL JS ＋ OpenFreeMap。`next/dynamic` の `ssr: false` で読み込む。
-   - キャンパス外の暗転、現在地・誤差の円・25mの円。
+   - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:
    - 画像はWebPの約1080px・150KB前後に、音声は15秒のOpusに、アップロード前にブラウザで圧縮する。
