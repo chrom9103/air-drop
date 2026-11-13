@@ -8,6 +8,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Campus struct {
+	ID       int16
+	Name     string
+	Boundary interface{}
+}
+
 type Drop struct {
 	ID              pgtype.UUID
 	AuthorID        pgtype.UUID
