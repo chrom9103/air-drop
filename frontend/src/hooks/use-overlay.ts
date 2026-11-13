@@ -46,6 +46,8 @@ export type OverlayControls = Overlay & {
 // 地図の上に重ねるシート・モーダルの開閉を、クエリと履歴で扱う（docs/pages/index.md）。
 // 開くと履歴を積むので、Android の戻るボタンやスワイプで上の層から 1 つずつ閉じる。
 // useSearchParams を使うので、呼び出し側を <Suspense> で包む。
+// シート・モーダルは必ずこのフックから開閉する。router.push・router.replace・<Link> でクエリを変えると、
+// Next.js が history.state を作り直して閉じ方の記録（airdropOverlay）が消え、戻るボタンで同じ画面がまた開く。
 export function useOverlay(): OverlayControls {
   const params = useSearchParams();
   const search = params.toString();

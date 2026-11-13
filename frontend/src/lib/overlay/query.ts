@@ -8,7 +8,7 @@
 export const SHEETS = ["post", "mine", "picked", "settings"] as const;
 export type SheetName = (typeof SHEETS)[number];
 
-export const CONFIRMS = ["delete", "delete-account"] as const;
+export const CONFIRMS = ["delete"] as const;
 export type ConfirmName = (typeof CONFIRMS)[number];
 
 // 下から上の順。上の層は下の層より手前に出る。
