@@ -17,8 +17,26 @@ const USES = [
 ] as const;
 
 // A3 位置情報の許可。使い道を説明してから、利用者の操作でブラウザの許可を出す（docs/pages/onboarding.md）。
+// 失敗したら「もう一度試す」で、監視を作り直す。監視の状態は共有の store にあるので、
+// 試し直しは中身ごと作り直す（key を変える）ことで行う。
 export function LocationStep({ onReady }: LocationStepProps) {
-  const [requested, setRequested] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <LocationAttempt
+      key={attempt}
+      autoStart={attempt > 0}
+      onReady={onReady}
+      onRetry={() => setAttempt((a) => a + 1)}
+    />
+  );
+}
+
+function LocationAttempt({
+  autoStart,
+  onReady,
+  onRetry,
+}: LocationStepProps & { autoStart: boolean; onRetry: () => void }) {
+  const [requested, setRequested] = useState(autoStart);
   const geo = useGeolocation(requested);
 
   useEffect(() => {
@@ -27,17 +45,24 @@ export function LocationStep({ onReady }: LocationStepProps) {
 
   const locating = requested && geo.status === "locating";
   const unavailable = geo.status === "unsupported";
+  const failed = geo.status === "error";
 
   return (
     <OnboardingFrame
       footer={
-        <Button
-          className="w-full"
-          disabled={requested || unavailable}
-          onClick={() => setRequested(true)}
-        >
-          {locating ? "現在地を確認しています" : "現在地を許可する"}
-        </Button>
+        failed ? (
+          <Button className="w-full" onClick={onRetry}>
+            もう一度試す
+          </Button>
+        ) : (
+          <Button
+            className="w-full"
+            disabled={locating || unavailable}
+            onClick={() => setRequested(true)}
+          >
+            {locating ? "現在地を確認しています" : "現在地を許可する"}
+          </Button>
+        )
       }
     >
       <OnboardingBody
@@ -69,12 +94,12 @@ export function LocationStep({ onReady }: LocationStepProps) {
         )}
         {geo.status === "error" && geo.reason === "denied" && (
           <Notice kind="error" title="位置情報が許可されていません">
-            ブラウザの設定で、このサイトの位置情報を許可してから、もう一度お試しください。
+            ブラウザの設定で、このサイトの位置情報を許可してから、「もう一度試す」を押してください。
           </Notice>
         )}
         {geo.status === "error" && geo.reason !== "denied" && (
           <Notice kind="error" title="現在地を取得できませんでした">
-            窓際か屋外に出て、もう一度お試しください。
+            窓際か屋外に出て、「もう一度試す」を押してください。
           </Notice>
         )}
       </OnboardingBody>
