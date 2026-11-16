@@ -16,7 +16,7 @@
 | `/admin` | 運営専用。middlewareで丸ごと保護し、一般利用者向けのコードと分ける | F1、F2 | [admin/index.md](./admin/index.md) |
 | `/guidelines` | 任意。ログイン前でも読めて、リンクで共有できる。A4やD3から開くシートで済ませてもよい | A4・D3のガイドライン | [guidelines/index.md](./guidelines/index.md) |
 
-- **戻るボタン**：シートを開くときにクエリを変える（例：`/?drop=xxx`、`/?sheet=picked`）。Androidの戻るボタンやスワイプで、アプリを終了させずにシートだけを閉じるため。
+- **戻るボタン**：シートやモーダルを開くときにクエリを変える（例：`/?drop=<id>`、`/?sheet=picked`。キーと値は [index.md](./index.md#クエリパラメータ)）。Androidの戻るボタンやスワイプで、アプリを終了させずにシートだけを閉じるため。
 - **共有リンクは作らない**：Dropは現地でしか開けないので、Drop専用のURLは用意しない。上のクエリも戻るボタンのためだけに使い、別の端末で開いても中身は見られない。
 - フロントは独自ドメインを使わず、Cloudflare Workersの標準URL（`*.workers.dev`）で公開します。このURLにはAPIを置きません（Next.jsのAPIルート `/api/...` も作らない）。GoのAPIは、Cloud Runの標準URL（`*.run.app`）の `/v1` に置きます（[api/README.md](../api/README.md#1-urlの方針)）。
 
@@ -26,7 +26,8 @@
 /
 ├─ / : アプリ本体。ログイン前はA1〜A4、ログイン後は地図（B1）と、その上に重ねるシート・モーダル
 │   ├─ ?drop=<id> : B2〜B4（Dropのプレビュー・拾う・中身）
-│   └─ ?sheet=... : C1、D1〜D3 など（値は例）
+│   ├─ ?sheet=... : C1、D1〜D3（post・mine・picked・settings）
+│   └─ &confirm=... : 削除の確認などのモーダル
 ├─ /auth/callback : Supabaseからのログインの戻り先。セッションを作ってすぐ / へ戻す
 ├─ /admin : 運営専用。F1 通報一覧（F2 ユーザー対応は第2段階）
 └─ /guidelines : ガイドライン。ログイン前でも読める
