@@ -26,11 +26,25 @@ describe("buttonClassName", () => {
   });
 
   it("どの種類も、押せないときは不透明度 40% にして影を消す", () => {
-    for (const v of ["primary", "danger", "secondary", "text"] as const) {
+    for (const v of [
+      "primary",
+      "danger",
+      "secondary",
+      "text",
+      "discord",
+    ] as const) {
       const c = buttonClassName(v);
       expect(c).toContain("disabled:opacity-40");
       expect(c).toContain("disabled:shadow-none");
     }
+  });
+
+  it("Discord のボタンは Discord の青で塗り、高さ 56px", () => {
+    const c = buttonClassName("discord");
+    expect(c).toContain("bg-discord");
+    expect(c).toContain("hover:bg-discord-hover");
+    expect(c).toContain("h-14");
+    expect(c).toContain("text-white");
   });
 
   it("呼び出し側のクラスを後ろに足す", () => {
