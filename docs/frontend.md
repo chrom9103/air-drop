@@ -61,7 +61,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 | APIのURL（`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
 | サイトのURL（`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
 
-`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、開発・本番ではビルド時に渡します。未設定時の `http://localhost:8080` は開発用の既定値です。本番では環境ごとのCloud Run URLを必ずビルド時に設定します。独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
+`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、公開環境ではビルド時に渡します。未設定時の `http://localhost:8080` はローカル用の既定値です。公開環境ではCloud RunのURLを必ずビルド時に設定します。開発環境と本番環境は分けないので、公開環境は1つです。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
 ---
 
