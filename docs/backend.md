@@ -113,4 +113,12 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 - `DATABASE_URL` がなければ、手元では統合テストを飛ばします（`t.Skip`）。CI（`CI=true`）では失敗させます。CIはリポジトリの Secret `DATABASE_URL` を読みます。
 - 手元で統合テストを流すときは、`DATABASE_URL` を環境変数に入れて `go test ./...` を実行します。開発用Supabaseに最新のマイグレーションが当たっていないと失敗します。
 
+### テスト用のJWT
+
+認証が要るエンドポイントのテストでは、本物のSupabaseからJWTを取らず、`testutil.NewIssuer(t)` で発行します（BE-07）。
+
+- テストの中でES256の鍵のペアを作り、その公開鍵を `httptest` のサーバーで JWKS として配ります（`<SupabaseURL()>/auth/v1/.well-known/jwks.json`。Supabaseと同じパス）。検証する側（BE-04）には、`SUPABASE_URL` の代わりに `SupabaseURL()` を渡します。
+- `Bearer(t, sub)` で `Authorization` ヘッダーの値を作ります。クレームは Supabase のアクセストークンに合わせ、`sub`・`iss`（`<SUPABASE_URL>/auth/v1`）・`aud`（`authenticated`）・`role`（`authenticated`）・`iat`・`exp`（1時間後）を入れます。
+- 期限切れや `aud` 違いなどは、`DefaultClaims(sub)` の値を書き換えて `Token(t, claims)` で作ります。空の文字列やゼロ値の時刻にしたクレームは、トークンに含めません。署名が違うトークンは、別の `NewIssuer` で作ります。
+
 ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（ロガーは `internal/logging`、アクセスログは `internal/middleware`）。
