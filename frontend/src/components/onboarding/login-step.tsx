@@ -30,12 +30,7 @@ export function LoginStep() {
   return (
     <OnboardingFrame
       footer={
-        <Button
-          variant="discord"
-          className="w-full"
-          disabled={pending}
-          onClick={handleClick}
-        >
+        <Button className="w-full" disabled={pending} onClick={handleClick}>
           {pending ? "Discordへ移動しています" : "Discordでログイン"}
         </Button>
       }
