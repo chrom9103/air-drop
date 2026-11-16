@@ -5,14 +5,12 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2/humatest"
-
 	"github.com/chrom9103/air-drop/backend/internal/health"
-	"github.com/chrom9103/air-drop/backend/internal/server"
+	"github.com/chrom9103/air-drop/backend/internal/testutil"
 )
 
 func TestHealth(t *testing.T) {
-	_, api := humatest.New(t, server.APIConfig())
+	api := testutil.NewAPI(t)
 	health.Register(api)
 
 	resp := api.Get("/health")
