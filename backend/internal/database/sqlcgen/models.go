@@ -51,3 +51,10 @@ type Report struct {
 	ReviewedAt pgtype.Timestamptz
 	CreatedAt  pgtype.Timestamptz
 }
+
+type UserLastPosition struct {
+	UserID     pgtype.UUID
+	Location   interface{}
+	AccuracyM  float32
+	RecordedAt pgtype.Timestamptz
+}
