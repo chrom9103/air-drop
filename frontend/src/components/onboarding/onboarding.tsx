@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { LoginButton } from "@/app/login-button";
 import { readLocationPermission } from "@/lib/geolocation/permission";
 import {
   type OnboardingScreen,
@@ -10,6 +9,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { GuidelinesStep } from "./guidelines-step";
 import { LocationStep } from "./location-step";
+import { LoginStep } from "./login-step";
+import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 import { WelcomeSlides } from "./welcome-slides";
 
 type Screen = OnboardingScreen | "checking" | "login" | "map";
@@ -53,14 +54,7 @@ export function Onboarding() {
   }
 
   if (screen === "login") {
-    return (
-      <section className="flex min-h-dvh w-full flex-col items-center justify-center gap-6 px-6 py-16 text-center">
-        <h1 className="m-0 text-2xl font-bold tracking-tight text-ink">
-          Discordでログイン
-        </h1>
-        <LoginButton />
-      </section>
-    );
+    return <LoginStep />;
   }
 
   if (screen === "location") {
@@ -73,8 +67,8 @@ export function Onboarding() {
 
   // B1 の地図は未実装。
   return (
-    <section className="flex min-h-dvh w-full items-center justify-center px-6 text-center">
-      <p className="m-0 text-sm text-ink-sub">準備中です</p>
-    </section>
+    <OnboardingFrame>
+      <OnboardingBody title="準備中です" />
+    </OnboardingFrame>
   );
 }

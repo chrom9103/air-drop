@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { OnboardingFrame } from "./onboarding-frame";
 
 const SLIDES = [
   {
@@ -25,6 +26,7 @@ type WelcomeSlidesProps = {
 
 // A1 ようこそ。3枚の説明を、指で左右にめくれる（docs/pages/onboarding.md）。
 // 横スクロールと scroll-snap でめくる。最後は「次へ」「はじめる」のボタンで進む。
+// 文字は A2〜A4 と同じ位置・同じ左そろえにして、画面が変わっても目線が動かないようにする。
 export function WelcomeSlides({ onFinish }: WelcomeSlidesProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -58,7 +60,13 @@ export function WelcomeSlides({ onFinish }: WelcomeSlidesProps) {
   }
 
   return (
-    <section className="flex min-h-dvh w-full flex-col pt-16 pb-[max(32px,env(safe-area-inset-bottom))]">
+    <OnboardingFrame
+      footer={
+        <Button className="w-full" onClick={next}>
+          {isLast ? "はじめる" : "次へ"}
+        </Button>
+      }
+    >
       <div
         ref={trackRef}
         onScroll={handleScroll}
@@ -73,21 +81,17 @@ export function WelcomeSlides({ onFinish }: WelcomeSlidesProps) {
             role="group"
             aria-roledescription="スライド"
             aria-label={`${SLIDES.length}枚中${i + 1}枚目`}
-            className="flex w-full shrink-0 snap-center flex-col justify-center gap-4 px-6 text-center"
+            className="flex w-full shrink-0 snap-start flex-col gap-3 px-6 pt-10"
           >
-            <h1 className="m-0 text-3xl font-bold tracking-tight text-ink">
+            <h1 className="m-0 text-2xl font-bold leading-tight tracking-tight text-ink">
               {slide.title}
             </h1>
-            <p className="m-0 text-base leading-7 text-ink-sub">{slide.body}</p>
+            <p className="m-0 text-[15px] leading-7 text-ink-sub">
+              {slide.body}
+            </p>
           </div>
         ))}
       </div>
-
-      <div className="px-6">
-        <Button className="w-full" onClick={next}>
-          {isLast ? "はじめる" : "次へ"}
-        </Button>
-      </div>
-    </section>
+    </OnboardingFrame>
   );
 }

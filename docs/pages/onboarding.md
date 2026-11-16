@@ -54,9 +54,11 @@
 - APIから403 `guidelines_required` または `nickname_required` が返ったときも、A4を表示する。
 
 ### 操作
-1. ガイドラインを読み、同意する → `POST /v1/me/guidelines-agreement`
-2. ニックネームを入力する → `PATCH /v1/me`
-3. B1（地図）へ進む。
+同じ画面で、ガイドラインの同意とニックネームを行う（1画面にまとめた。「はじめる」は両方そろうまで押せず、押せない理由をボタンの下に出す）。
+1. ガイドラインを読み、同意にチェックを入れる。
+2. ニックネームを入力する。
+3. 「はじめる」を押す → 同意が未送信なら `POST /v1/me/guidelines-agreement`、そのあと `PATCH /v1/me`
+4. B1（地図）へ進む。
 
 ### 仕様API
 - `POST /v1/me/guidelines-agreement`（[api/v1/me.md](../api/v1/me.md#post-v1meguidelines-agreement)）

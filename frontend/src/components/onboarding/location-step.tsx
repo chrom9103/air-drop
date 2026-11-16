@@ -4,11 +4,17 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { useGeolocation } from "@/hooks/use-geolocation";
+import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 
 type LocationStepProps = {
   // 位置が取れたら呼ぶ（A4 へ進む）。
   onReady: () => void;
 };
+
+const USES = [
+  "近くのDropを拾えるかを確かめるため",
+  "地図に自分の位置を出すため",
+] as const;
 
 // A3 位置情報の許可。使い道を説明してから、利用者の操作でブラウザの許可を出す（docs/pages/onboarding.md）。
 export function LocationStep({ onReady }: LocationStepProps) {
@@ -19,50 +25,59 @@ export function LocationStep({ onReady }: LocationStepProps) {
     if (geo.status === "ready") onReady();
   }, [geo.status, onReady]);
 
+  const locating = requested && geo.status === "locating";
+  const unavailable = geo.status === "unsupported";
+
   return (
-    <section
-      aria-labelledby="location-step-title"
-      className="flex min-h-dvh w-full flex-col justify-center gap-6 px-6 py-16"
-    >
-      <div className="flex flex-col gap-3 text-center">
-        <h1
-          id="location-step-title"
-          className="m-0 text-2xl font-bold tracking-tight text-ink"
+    <OnboardingFrame
+      footer={
+        <Button
+          className="w-full"
+          disabled={requested || unavailable}
+          onClick={() => setRequested(true)}
         >
-          現在地を使います
-        </h1>
-        <p className="m-0 text-base leading-7 text-ink-sub">
-          近くのDropを拾えるかを確かめるため、現在地を使います。地図に出すDropの位置は、ぼかして表示します。
-        </p>
-      </div>
-
-      {geo.status === "unsupported" && (
-        <Notice kind="error" title="この画面では位置情報を使えません">
-          HTTPSで開いているか、ブラウザが位置情報に対応しているかを確認してください。
-        </Notice>
-      )}
-
-      {geo.status === "error" && geo.reason === "denied" && (
-        <Notice kind="error" title="位置情報が許可されていません">
-          ブラウザの設定で、このサイトの位置情報を許可してから、もう一度お試しください。
-        </Notice>
-      )}
-
-      {geo.status === "error" && geo.reason !== "denied" && (
-        <Notice kind="error" title="現在地を取得できませんでした">
-          窓際か屋外に出て、もう一度お試しください。
-        </Notice>
-      )}
-
-      <Button
-        className="w-full"
-        disabled={requested || geo.status === "unsupported"}
-        onClick={() => setRequested(true)}
+          {locating ? "現在地を確認しています" : "現在地を許可する"}
+        </Button>
+      }
+    >
+      <OnboardingBody
+        title="現在地を使います"
+        lead="AirDrop で現在地を使うのは、次の 2 つのためです。"
       >
-        {requested && geo.status === "locating"
-          ? "現在地を確認しています"
-          : "現在地を許可する"}
-      </Button>
-    </section>
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+          {USES.map((use) => (
+            <li
+              key={use}
+              className="flex items-start gap-3 text-[15px] leading-7 text-ink"
+            >
+              <span
+                aria-hidden="true"
+                className="mt-3 size-1.5 shrink-0 rounded-full bg-primary"
+              />
+              {use}
+            </li>
+          ))}
+        </ul>
+        <p className="m-0 text-[13px] leading-6 text-ink-sub">
+          地図に出すDropの位置は、ぼかして表示します。「現在地を許可する」を押すと、ブラウザの許可の確認が出ます。
+        </p>
+
+        {unavailable && (
+          <Notice kind="error" title="この画面では位置情報を使えません">
+            HTTPSで開いているか、ブラウザが位置情報に対応しているかを確認してください。
+          </Notice>
+        )}
+        {geo.status === "error" && geo.reason === "denied" && (
+          <Notice kind="error" title="位置情報が許可されていません">
+            ブラウザの設定で、このサイトの位置情報を許可してから、もう一度お試しください。
+          </Notice>
+        )}
+        {geo.status === "error" && geo.reason !== "denied" && (
+          <Notice kind="error" title="現在地を取得できませんでした">
+            窓際か屋外に出て、もう一度お試しください。
+          </Notice>
+        )}
+      </OnboardingBody>
+    </OnboardingFrame>
   );
 }
