@@ -39,3 +39,15 @@ type Profile struct {
 	SuspendedAt        pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 }
+
+type Report struct {
+	ID         int64
+	DropID     pgtype.UUID
+	ReporterID pgtype.UUID
+	Reason     string
+	Detail     pgtype.Text
+	Status     string
+	ReviewedBy pgtype.UUID
+	ReviewedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
