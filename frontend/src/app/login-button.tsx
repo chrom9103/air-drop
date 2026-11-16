@@ -50,7 +50,7 @@ export function LoginButton() {
         {signedIn ? "ログイン済み" : "Discordでログイン"}
       </button>
       {failed && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-error">
           ログインを開始できませんでした。時間をおいてもう一度お試しください。
         </p>
       )}

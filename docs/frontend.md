@@ -20,11 +20,16 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - APIクライアントの共通認証処理（Bearer）と `code` から画面文言への対応はFE-02で実装し、生成関数を利用する。
    - Goを**ブラウザから直接**呼び、Supabaseのアクセストークンを `Authorization: Bearer` で付ける。
    - エラーの `code` から画面の文言への対応表を持つ（[api/README.md](./api/README.md#5-エラーコードと画面表示)）。
+   - Bearer は `NEXT_PUBLIC_API_URL` と同じ origin の URL にだけ付ける。署名付き URL（Supabase Storage）への直接アップロードには付けない。
+   - 通信は既定 15 秒でタイムアウトする（仮の値。`frontend/src/lib/api/client.ts` の `DEFAULT_TIMEOUT_MS`）。タイムアウトは、トークンの取得と通信の両方に効く。
+   - 失敗の扱い（利用側はこの両方を書く）: HTTP のエラー応答は戻り値の `status` と `data.code` で判定する。投げられるのは、2xx の型どおりでない応答と通信失敗（`ApiClientError`、`network_error` または `internal_error`）と、呼び出し側の中断（呼び出し側が渡した reason をそのまま）の3種類。中断は画面の通信エラーにしない。
+   - 401 の HTML などで `code` がない場合は、ステータスから `unauthorized`・`rate_limited`・`internal_error` を補う。
+   - `AbortSignal.any` を使うため、対象ブラウザは主要なモダンブラウザ（2024 年以降の版）とする（推定。PR で確認する）。
 3. **位置情報**:
    - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
 4. **地図（B1）**:
    - MapLibre GL JS ＋ OpenFreeMap。`next/dynamic` の `ssr: false` で読み込む。
-   - キャンパス外の暗転、現在地・誤差の円・25mの円。
+   - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:
    - 画像はWebPの約1080px・150KB前後に、音声は15秒のOpusに、アップロード前にブラウザで圧縮する。
@@ -56,7 +61,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 | APIのURL（`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
 | サイトのURL（`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
 
-`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、開発・本番ではビルド時に渡します。未設定時の `http://localhost:8080` は開発用の既定値です。本番では環境ごとのCloud Run URLを必ずビルド時に設定します。独自ドメインは使わないので、開発環境と本番環境でURLが異なります。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
+`NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、公開環境ではビルド時に渡します。未設定時の `http://localhost:8080` はローカル用の既定値です。公開環境ではCloud RunのURLを必ずビルド時に設定します。開発環境と本番環境は分けないので、公開環境は1つです。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
 ---
 

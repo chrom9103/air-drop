@@ -26,7 +26,8 @@ backend/
 - Huma のルートの外で起きたエラー（panic、どのルートにも当たらないリクエスト）も、`internal/server` で Huma と同じエラー形式（RFC 9457）にして返します。405 は、`Allow` ヘッダーを付けるため chi の既定のまま返します（chi は、独自の 405 のハンドラーには許可するメソッドを渡さない）。
 - `internal/logging` はロガーの作成だけを行い、HTTPやchiには依存しません。
 - エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
-- リソースのテストは、`humatest.New(t, server.APIConfig())` で本番と同じHumaの設定を使います。
+- リソースのテストは、`testutil.NewAPI(t)`（中身は `humatest.New(t, server.APIConfig())`）で本番と同じHumaの設定を使います。
+- DBを使うリソースは、`*pgxpool.Pool` ではなく `database.DB`（`sqlcgen.DBTX` ＋ `Begin`）を受け取ります。本番ではプールを、統合テストではトランザクションを渡します。
 - Humaは型名からOpenAPIのスキーマ名を作り、パッケージ名を含めません。名前が重なると起動時に失敗するので、入出力の型名にはリソース名を含めます（例：`healthOutput`）。
 
 AuthWebAppと共有する認証などの共通モジュールは、まず `backend/internal/` に作り、形が固まってから切り出します。
@@ -45,7 +46,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
    - しきい値は設定値にし、当面は仮の値（誤差50m）で作る。
-   - `display_location`（ぼかした位置）を計算する（方法はDEC-05で決める）。
+   - `display_location`（ぼかした位置）を計算する。投稿ごとにランダムな方向と距離（0〜5m、仮の値で設定値にする）にずらす（[db.md](./db.md#46-ぼかした位置の計算go側)）。
 4. **Storage**:
    - アップロード用・読み取り用の署名付きURLの発行と、ファイルの削除。画像をGo経由で返さない。
    - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
@@ -74,7 +75,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | SupabaseのプロジェクトURL（`SUPABASE_URL`） | JWKSの取得、Storage・管理APIの呼び出し |
 | Supabaseのサービス権限のキー（`SUPABASE_SERVICE_ROLE_KEY`） | 新しい形式のsecret key（`sb_secret_…`）を入れる。Storageの署名付きURL、利用者の削除 |
 | 内部APIの共有の秘密鍵（`INTERNAL_API_SECRET`） | `/internal/...` の認証 |
-| CORSで許可するオリジン（`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）。開発環境と本番環境で異なる |
+| CORSで許可するオリジン（`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）とローカルのURL |
 | 位置の確認のしきい値（名前はBE-08で決める） | 誤差の上限（仮：50m）、移動速度 |
 
 起動時に読み込むのは次の3つです（`DATABASE_URL` は BE-01 で追加）。
@@ -100,6 +101,24 @@ Goは1.27.3を使います（`go.mod` で指定）。手元のGoが古くても�
 | コンテナのビルド | `docker build -t airdrop-api .` |
 | sqlcの生成 | リポジトリ直下で `docker run --rm -v "${PWD}:/src" -w /src/backend sqlc/sqlc:1.30.0 generate`（CIは `.github/workflows/sqlc.yaml`） |
 
-CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、テスト、ビルドを行います。Goの版は `go.mod` から読みます。今のCIは単体テストだけで、開発用Supabaseに対する統合テストと humatest はBE-07で加えます。
+CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、テスト、ビルドを行います。Goの版は `go.mod` から読みます。
+
+### 統合テスト
+
+DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続します（BE-07）。部品は `internal/testutil` にあります。
+
+- `testutil.NewTx(t)` でトランザクションを張り、テストが終わったら必ずロールバックします。開発用Supabaseは開発者と共有していて、`drop_markers` はRealtimeで配信されるため、テストのデータはコミットしません。
+- テスト用の利用者は、同じトランザクションの中で `auth.users` に行を足して作ります（`testutil.CreateUser` は `profiles` も作り、`testutil.CreateAuthUser` は `auth.users` だけを作る）。メールアドレスなどの個人情報は入れません。
+- トランザクションの中では `now()` が変わりません。時刻を使う判定（移動速度、O2の7日上限など）は、SQLの `now()` に頼らず、Goから時刻を引数で渡して確かめられるようにします。
+- `DATABASE_URL` がなければ、手元では統合テストを飛ばします（`t.Skip`）。CI（`CI=true`）では失敗させます。CIはリポジトリの Secret `DATABASE_URL` を読みます。
+- 手元で統合テストを流すときは、`DATABASE_URL` を環境変数に入れて `go test ./...` を実行します。開発用Supabaseに最新のマイグレーションが当たっていないと失敗します。
+
+### テスト用のJWT
+
+認証が要るエンドポイントのテストでは、本物のSupabaseからJWTを取らず、`testutil.NewIssuer(t)` で発行します（BE-07）。
+
+- テストの中でES256の鍵のペアを作り、その公開鍵を `httptest` のサーバーで JWKS として配ります（`<SupabaseURL()>/auth/v1/.well-known/jwks.json`。Supabaseと同じパス）。検証する側（BE-04）には、`SUPABASE_URL` の代わりに `SupabaseURL()` を渡します。
+- `Bearer(t, sub)` で `Authorization` ヘッダーの値を作ります。クレームは Supabase のアクセストークンに合わせ、`sub`・`iss`（`<SUPABASE_URL>/auth/v1`）・`aud`（`authenticated`）・`role`（`authenticated`）・`iat`・`exp`（1時間後）を入れます。
+- 期限切れや `aud` 違いなどは、`DefaultClaims(sub)` の値を書き換えて `Token(t, claims)` で作ります。空の文字列やゼロ値の時刻にしたクレームは、トークンに含めません。署名が違うトークンは、別の `NewIssuer` で作ります。
 
 ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（ロガーは `internal/logging`、アクセスログは `internal/middleware`）。

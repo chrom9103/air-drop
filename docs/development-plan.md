@@ -47,7 +47,7 @@
 | M2 置いて拾える | キャンパスでテキストのDropを置き、別の人が25m以内で拾って読める |
 | M3 O2と一覧 | O2で寿命が延び、写真・音声を投稿でき、D1とD2が使える |
 | M4 安全と運営 | 通報と管理画面、アカウント削除、すべての状態表示がある |
-| M5 テストと公開 | 実地テストとセキュリティ確認を終え、本番環境で公開する |
+| M5 テストと公開 | 実地テストとセキュリティ確認を終え、公開する |
 
 ---
 
@@ -78,10 +78,10 @@ flowchart LR
   S04["S-04 Cloudflare準備"]:::done & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]
   S02 --> OPS03["OPS-03 マイグレーション自動適用<br/>（取りやめ）"]
   OPS01 --> OPS04["OPS-04 定期実行<br/>＋API-11"]
-  OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境"]
+  OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境<br/>（取りやめ）"]
   OPS02 --> QA01["QA-01 GPS実測<br/>＋FE-03"]
   QA01 --> DEC06["DEC-06 誤差・速度のしきい値"]
-  OPS06 & QA02["QA-02 総合テスト<br/>＋M4のすべて"] & QA03["QA-03 セキュリティ確認<br/>＋DB-11, API-09"] --> REL01["REL-01 公開"]
+  QA02["QA-02 総合テスト<br/>＋M4のすべて"] & QA03["QA-03 セキュリティ確認<br/>＋DB-11, API-09"] --> REL01["REL-01 公開"]
 ```
 
 ### 3.2. DB
@@ -90,16 +90,16 @@ flowchart LR
 flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
   classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
-  DB01["DB-01 拡張機能"]:::crit
-  DB02["DB-02 profiles"]:::crit
-  DB03["DB-03 campus<br/>＋CON-02"]
-  DB04["DB-04 drops"]
+  DB01["DB-01 拡張機能"]:::done
+  DB02["DB-02 profiles"]:::done
+  DB03["DB-03 campus<br/>＋CON-02"]:::done
+  DB04["DB-04 drops"]:::done
   DB05["DB-05 drop_markers"]
   DB06["DB-06 catches・o2_events"]
   DB07["DB-07 reports"]
   DB08["DB-08 user_last_positions"]
   DB09["DB-09 期限切れ削除"]
-  DB10["DB-10 Storageバケット"]
+  DB10["DB-10 Storageバケット"]:::done
   DB11["DB-11 RLSテスト"]
   DB12["DB-12 シード"]
   S07(["S-07 ローカル開発環境"]):::done --> DB01 & DB10
@@ -116,12 +116,12 @@ flowchart LR
 flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
   classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
-  BE01["BE-01 DB接続"]
-  BE02["BE-02 sqlc<br/>＋DB-02"]:::crit
-  BE03["BE-03 エラー形式"]
+  BE01["BE-01 DB接続"]:::done
+  BE02["BE-02 sqlc<br/>＋DB-02"]:::done
+  BE03["BE-03 エラー形式"]:::done
   BE04["BE-04 認証ミドルウェア<br/>＋S-02"]:::crit
   BE05["BE-05 CORS・レート制限"]
-  BE06["BE-06 OpenAPI・型生成<br/>＋S-05"]
+  BE06["BE-06 OpenAPI・型生成<br/>＋S-05"]:::done
   BE07["BE-07 テスト基盤"]
   BE08["BE-08 位置の確認<br/>＋DB-03, DB-08"]
   BE09["BE-09 位置のぼかし<br/>＋DEC-05"]
@@ -162,7 +162,7 @@ flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
   classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
   classDef later fill:#f8fafc,stroke:#94a3b8
-  S05(["S-05 フロント雛形"]):::done --> FE01["FE-01 認証<br/>＋S-02"] & FE03["FE-03 位置情報フック"] & FE04["FE-04 UI基盤<br/>＋DEC-04"]
+  S05(["S-05 フロント雛形"]):::done --> FE01["FE-01 認証<br/>＋S-02"]:::done & FE03["FE-03 位置情報フック"]:::done & FE04["FE-04 UI基盤<br/>＋DEC-04"]
   FE01 --> FE02["FE-02 APIクライアント<br/>＋BE-06"]
   FE03 --> FE06["FE-06 地図の土台<br/>＋FE-04, DB-03"]
   FE06 --> FE07["FE-07 光の粒<br/>＋DB-05"]
@@ -192,10 +192,10 @@ flowchart LR
 | ID | タスク | 内容 | PR | 依存 | M |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | DEC-01 | アプリ名を決める | 「AirDrop」のままとする（一般公開しないため） | 0 | — | M0 |
-| DEC-02 | 公開するURLを決める | 独自ドメインは取得せず、フロントは `*.workers.dev`、APIは `*.run.app` の標準URLで公開する（本番も同じ） | 0 | DEC-01 | M0 |
+| DEC-02 | 公開するURLを決める | 独自ドメインは取得せず、フロントは `*.workers.dev`、APIは `*.run.app` の標準URLで公開する | 0 | DEC-01 | M0 |
 | DEC-03 | マイグレーションの管理方法を決める | SQLファイルで管理し、開発用Supabaseのダッシュボードで手動適用する（当初はSupabase CLIとしたが、S-07で変更）。結論を `docs/` に記録 | 1 | — | M0 |
 | DEC-04 | ビジュアルデザインを決める | 配色、ロゴ、光の粒とO2タンクの見た目 | 0〜1 | DEC-01 | M1 |
-| DEC-05 | 位置のぼかし方を決める | `display_location` の計算方法と、表示を遅らせるか | 1 | — | M1 |
+| DEC-05 | 位置のぼかし方を決める | `display_location` の計算方法と、表示を遅らせるか。投稿ごとにランダムな方向と距離（0〜5m、仮の値）にずらし、表示は遅らせない（MVP）。結論を `docs/` に記録 | 1 | — | M1 |
 | DEC-06 | 誤差の上限と速度のしきい値を決める | QA-01の実測結果から決め、設定値を更新する | 1 | QA-01 | M3 |
 | DEC-07 | 通報の理由と自動非表示の件数を決める | `reports.reason` の選択肢 | 0 | — | M1 |
 | DEC-08 | 画像・音声の形式とサイズ上限を決める | 案：画像はWebPで1MB、音声はOpus | 0 | — | M1 |
@@ -218,12 +218,12 @@ flowchart LR
 | S-08 | フロントのCIを作る | Lint、型チェック、ビルド | 1 | S-05 | M0 |
 | S-09 | バックエンドのCIを作る | `go vet`、テスト、ビルド | 1 | S-06 | M0 |
 | S-10 | 秘密情報の検出を入れる | Gitleaks（AuthWebAppと同じ設定） | 1 | S-01 | M0 |
-| OPS-01 | APIをCloud Runにデプロイする | GitHub Actionsでイメージをビルドし、Workload Identity連携で開発環境へデプロイ。最小インスタンス数0 | 2 | S-03, S-06, S-09 | M1 |
-| OPS-02 | フロントをCloudflareにデプロイする | OpenNextで開発環境へデプロイ（導入前に公式ドキュメントで確認）。スマホの実機で位置情報を試すにはHTTPSが必要なので、早めに用意する | 1〜2 | S-04, S-05, S-08 | M1 |
+| OPS-01 | APIをCloud Runにデプロイする | GitHub Actionsでイメージをビルドし、Workload Identity連携でデプロイ（開発と本番を分けず1つだけ）。最小インスタンス数0 | 2 | S-03, S-06, S-09 | M1 |
+| OPS-02 | フロントをCloudflareにデプロイする | OpenNextでデプロイ（開発と本番を分けず1つだけ。導入前に公式ドキュメントで確認）。スマホの実機で位置情報を試すにはHTTPSが必要なので、早めに用意する | 1〜2 | S-04, S-05, S-08 | M1 |
 | OPS-03 | マイグレーションの適用を自動化する | **取りやめ**：DEC-03の変更により、開発用Supabaseへはダッシュボードで手動適用する | 0 | DEC-03, S-02, DB-01 | M1 |
 | OPS-04 | 定期実行を設定する | GitHub ActionsでSupabaseの停止防止pingと、`/internal/storage-cleanup` の呼び出し | 1 | API-11, OPS-01 | M4 |
 | OPS-05 | 環境変数とシークレットを整理する | `.env.example` とGitHub Secretsの一覧を `docs/` に記録 | 1 | S-02, S-03 | M0 |
-| OPS-06 | 本番環境を作る | 本番用Supabase、本番のCloud RunとCloudflare。本番のURLを、CORSで許可するオリジンとSupabase AuthのRedirect URLに登録する | 1〜2 | OPS-01, OPS-02, OPS-03 | M5 |
+| OPS-06 | 本番環境を作る | **取りやめ**：開発環境と本番環境を分けず、OPS-01・OPS-02で作った1組で公開する | 0 | OPS-01, OPS-02, OPS-03 | M5 |
 
 ### 4.3. DBタスク
 
@@ -290,7 +290,7 @@ flowchart LR
 | FE-03 | 位置情報のフックを作る | `watchPosition`、誤差、許可の状態 | 1 | S-05 | M1 |
 | FE-04 | UIの基盤を作る | デザイントークン、シートとモーダルの部品、クエリと戻るボタンの連動 | 2〜3 | S-05, DEC-04 | M1 |
 | FE-05 | 初回の画面を作る（A1〜A4） | ようこそ、ログイン、位置情報の説明と許可、ガイドラインへの同意とニックネームの設定 | 2〜3 | FE-01, FE-02, FE-03, FE-04, API-01, CON-01 | M2 |
-| FE-06 | 地図の土台を作る（B1） | MapLibre（`ssr: false`）、OpenFreeMap、キャンパス外の暗転、現在地・誤差の円・25mの円 | 2〜3 | FE-03, FE-04, DB-03 | M2 |
+| FE-06 | 地図の土台を作る（B1） | MapLibre（`ssr: false`）、OpenFreeMap、キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円 | 2〜3 | FE-03, FE-04, DB-03 | M2 |
 | FE-07 | 光の粒を表示する | drop\_markersの取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し | 2〜3 | FE-06, DB-05 | M2 |
 | FE-08 | O2タンクを作る | 水位の表示、満タン時に光る演出 | 1 | FE-02, FE-04, API-01 | M3 |
 | FE-09 | 拾う流れを作る（B2〜B4） | 範囲外のプレビュー、拾う演出（簡易）、Dropの中身 | 2〜3 | FE-07, API-04 | M2 |
@@ -316,7 +316,7 @@ flowchart LR
 | QA-01 | キャンパスでGPSを実測する | 誤差を表示するだけの簡易ページを作り、屋内・窓際・屋外で複数の端末で測る | 1 | FE-03, OPS-02 | M2 |
 | QA-02 | キャンパスで総合テストをする | iOS SafariとAndroid Chromeで、複数人が置く・拾う・O2を送る・通報する。見つかった不具合はIssueにする | 0 | M4のすべて | M5 |
 | QA-03 | セキュリティを確認する | supabase-jsからdropsが読めないこと、レスポンスに投稿者IDや正確な位置が含まれないこと、管理用APIが一般利用者から使えないこと | 0〜1 | DB-11, API-09 | M5 |
-| REL-01 | 公開する | 本番環境で運営メンバーに管理者権限を付け、通報対応の手順を `docs/` にまとめて公開 | 1 | QA-02, QA-03, OPS-06 | M5 |
+| REL-01 | 公開する | 運営メンバーに管理者権限を付け、通報対応の手順を `docs/` にまとめて公開 | 1 | QA-02, QA-03 | M5 |
 
 ---
 
@@ -347,7 +347,7 @@ M2「置いて拾える」は、次の一本道が一番長くなります。こ
 
 | 担当 | M0〜M1 | M2以降 |
 | :--- | :--- | :--- |
-| A：基盤・運用 | S-01、S-02〜S-04、S-08〜S-10、OPS-01〜03、OPS-05 | QA-01、OPS-04、OPS-06、REL-01 |
+| A：基盤・運用 | S-01、S-02〜S-04、S-08〜S-10、OPS-01〜03、OPS-05 | QA-01、OPS-04、REL-01 |
 | B：DB | DEC-03、S-07、DB-01〜DB-12 | API-06、API-07、API-08 |
 | C：バックエンド | S-06、BE-01〜BE-10 | API-01〜API-05、API-09〜API-11 |
 | D：フロント | S-05、FE-01〜FE-04 | FE-05以降（人が増えたら最初に分けるのはフロント） |

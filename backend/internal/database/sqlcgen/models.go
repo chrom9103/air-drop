@@ -8,6 +8,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Campus struct {
+	ID       int16
+	Name     string
+	Boundary interface{}
+}
+
+type Catch struct {
+	UserID   pgtype.UUID
+	DropID   pgtype.UUID
+	CaughtAt pgtype.Timestamptz
+}
+
+type Drop struct {
+	ID              pgtype.UUID
+	AuthorID        pgtype.UUID
+	DisplayName     string
+	Location        interface{}
+	DisplayLocation interface{}
+	BodyText        pgtype.Text
+	ImagePath       pgtype.Text
+	AudioPath       pgtype.Text
+	AudioDurationMs pgtype.Int4
+	Status          string
+	HiddenAt        pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+}
+
+type DropMarker struct {
+	DropID    pgtype.UUID
+	Lat       float64
+	Lng       float64
+	ExpiresAt pgtype.Timestamptz
+}
+
+type O2Event struct {
+	ID           int64
+	UserID       pgtype.UUID
+	DropID       pgtype.UUID
+	AddedSeconds int32
+	SentAt       pgtype.Timestamptz
+}
+
 type Profile struct {
 	ID                 pgtype.UUID
 	Role               string
@@ -16,4 +59,23 @@ type Profile struct {
 	GuidelinesAgreedAt pgtype.Timestamptz
 	SuspendedAt        pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
+}
+
+type Report struct {
+	ID         int64
+	DropID     pgtype.UUID
+	ReporterID pgtype.UUID
+	Reason     string
+	Detail     pgtype.Text
+	Status     string
+	ReviewedBy pgtype.UUID
+	ReviewedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
+type UserLastPosition struct {
+	UserID     pgtype.UUID
+	Location   interface{}
+	AccuracyM  float32
+	RecordedAt pgtype.Timestamptz
 }

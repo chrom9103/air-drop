@@ -70,20 +70,20 @@ erDiagram
 | 列 | 型 | 制約・説明 |
 | :--- | :--- | :--- |
 | `id` | uuid | PK。既定値 `gen_random_uuid()` |
-| `author_id` | uuid | `profiles(id)` を参照。削除時は連鎖削除。**APIの応答には出さない** |
+| `author_id` | uuid | `profiles(id)` を参照。NOT NULL。削除時は連鎖削除。**APIの応答には出さない** |
 | `display_name` | text | 画面に出す表示名。投稿時にハンドルネームが入力されていればそれを、なければその時点の `profiles.nickname` を写す。NOT NULL。後からニックネームを変えても書き換えない |
 | `location` | geography(Point, 4326) | 正確な位置。NOT NULL。GiSTインデックス |
-| `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する。NOT NULL |
+| `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する（[§4.6](#46-ぼかした位置の計算go側)）。NOT NULL |
 | `body_text` | text | 140字以内（`char_length(body_text) <= 140`） |
-| `image_path` | text | Storage上の画像のパス |
-| `audio_path` | text | Storage上の音声のパス |
+| `image_path` | text | Storage上の画像のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`） |
+| `audio_path` | text | Storage上の音声のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`） |
 | `audio_duration_ms` | integer | 15000以下。`audio_path` があるときは必須 |
-| `status` | text | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active` |
+| `status` | text | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active`。NOT NULL |
 | `hidden_at` | timestamptz | 非表示にした時刻 |
-| `created_at` | timestamptz | 既定値 `now()` |
+| `created_at` | timestamptz | 既定値 `now()`。NOT NULL |
 | `expires_at` | timestamptz | 寿命が尽きる時刻。既定値 `now() + 24時間`。NOT NULL |
 
-- 制約：`body_text`、`image_path`、`audio_path` のうち少なくとも1つはNULLでない。
+- 制約：`body_text`、`image_path`、`audio_path` はNULLでない場合に空文字を許さない（`body_text` は空白だけの文字列も許さない）。
 - インデックス：`location`（GiST）、`author_id`、`expires_at`。
 - 寿命の上限（残り7日）は列の制約ではなく、O2を送る処理の中で `LEAST()` を使って守る（[§4.3](#43-o2を送る1トランザクション)）。
 
@@ -169,6 +169,14 @@ erDiagram
 
 DBの行を消してもStorageのファイルは残るため、`drops` を削除するときにトリガーで画像と音声のパスをここに入れます。GoのバッチがStorage APIでファイルを消し、行を削除します。
 
+### Storage（バケット `drops`）
+
+画像と音声は、Supabase Storageの非公開バケット `drops` に置きます。
+
+- **非公開**：`public = false`。`storage.objects` にはポリシーを作らないので、クライアント（supabase-js）からは直接読み書きできません。アップロードと読み取りは、Goが発行する署名付きURLだけで行います。
+- **パス**：`<user_id>/<uuid>.<拡張子>`（例：`6f1c.../a3b9....webp`）。先頭のフォルダは投稿者の利用者IDで、GoはDropを置くときに自分のフォルダのファイルかを確かめます。`drops.image_path`・`audio_path` と `storage_cleanup.path` には、バケット名を含まないこのパスを入れます。
+- **サイズと形式**：上限と許可する形式は未決のため、バケットには設定せずGoで確認します（[uploads.md](./api/v1/uploads.md)）。
+
 ---
 
 ## 3. RLSとRealtime
@@ -183,6 +191,7 @@ DBの行を消してもStorageのファイルは残るため、`drops` を削除
 | `drops` | **不可** | Goのみ | 配信しない |
 | `catches`、`o2_events`、`reports` | 不可 | Goのみ | 配信しない |
 | `user_last_positions`、`storage_cleanup` | 不可 | Goのみ | 配信しない |
+| Storage（`storage.objects`） | 不可（ポリシーなし。署名付きURLのみ） | 不可（署名付きURLのみ） | — |
 
 ```sql
 -- drops はRLSを有効にするだけでポリシーは作らない（＝クライアントからは全件拒否）
@@ -332,6 +341,19 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 
 `storage_cleanup` の処理はGoの管理用エンドポイント（`POST /internal/storage-cleanup`）で行います。Cloud Runは最小インスタンス数0で常駐しないため、GitHub Actionsの定期実行から呼び出します（Supabaseの停止防止pingと同じ仕組み）。
 
+### 4.6. ぼかした位置の計算（Go側）
+
+投稿時に、`location`（送られてきた位置）から `display_location` を計算します（BE-09）。
+
+1. 方向 θ を 0〜360° から一様に選ぶ。
+2. 距離 d を、最大の幅 R の円の中で一様になるように選ぶ（`d = R × √u`、u は 0〜1 の一様乱数）。最小は 0m。
+3. `location` から方向 θ に d だけ動かした点を `display_location` にする。
+
+- R は設定値にし、当面は仮の値（5m）で作る。値は QA-01 の実測結果から見直す。
+- 乱数は投稿ごとに選び直す。同じDropの `display_location` は、投稿後に変えない。
+- 地図への表示は遅らせない（MVP）。トリガーで投稿と同時に `drop_markers` に写す（[§4.4](#44-光の粒の同期トリガー)）。
+- 拾う・O2を送るときの距離の判定（[§4.1](#41-位置の確認共通go側)）は、`display_location` ではなく `location` で行う。
+
 ---
 
 ## 5. マイグレーション
@@ -347,14 +369,14 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 
 ## 6. 未決事項
 
-- [ ] `display_location` のぼかし方（ランダムにずらす幅、またはH3の解像度）
-- [ ] 地図への表示を遅らせるか。遅らせるなら `drops` に `visible_at` 列を足し、トリガーではなくpg\_cronで `drop_markers` に写す
+- [x] `display_location` のぼかし方（投稿ごとにランダムな方向と距離にずらす。最大5mで、仮の値。[§4.6](#46-ぼかした位置の計算go側)）
+- [x] 地図への表示を遅らせるか（遅らせない。MVP。リスクは [requirements.md](./requirements.md#62-リスク)）
 - [ ] 位置の誤差の上限値（案：50m）と、移動速度のしきい値
 - [ ] 通報の理由の選択肢（`reports.reason`）と、自動で非表示にする件数
 - [ ] 非表示のDropも期限切れで削除してよいか。今の設計だと、通報の記録も連鎖で消える。運営の記録として残すなら、`reports` に中身の写しを持たせるなどの対応が必要
 - [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
 - [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
-- [ ] Storageのバケット構成（非公開バケットにするのは前提。パスの命名規則が未決）
+- [x] Storageのバケット構成（非公開バケット `drops`、パスは `<user_id>/<uuid>.<拡張子>`。DB-10）
 - [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。DB-02で確かめる）
 - [ ] どのマイグレーションを開発用Supabaseに適用済みかの記録方法（CLIを使わないため、自動では記録されない）
-- [ ] 本番のSupabaseへの適用方法（mainで自動か、手動の承認を挟むか。OPS-06で決める）
+- [x] 本番のSupabaseへの適用方法：開発環境と本番環境を分けないので、本番用のSupabaseは作らない（開発用Supabaseへの手動の適用だけ）
