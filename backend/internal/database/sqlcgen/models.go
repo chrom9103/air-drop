@@ -14,6 +14,12 @@ type Campus struct {
 	Boundary interface{}
 }
 
+type Catch struct {
+	UserID   pgtype.UUID
+	DropID   pgtype.UUID
+	CaughtAt pgtype.Timestamptz
+}
+
 type Drop struct {
 	ID              pgtype.UUID
 	AuthorID        pgtype.UUID
@@ -28,6 +34,14 @@ type Drop struct {
 	HiddenAt        pgtype.Timestamptz
 	CreatedAt       pgtype.Timestamptz
 	ExpiresAt       pgtype.Timestamptz
+}
+
+type O2Event struct {
+	ID           int64
+	UserID       pgtype.UUID
+	DropID       pgtype.UUID
+	AddedSeconds int32
+	SentAt       pgtype.Timestamptz
 }
 
 type Profile struct {
