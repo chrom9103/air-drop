@@ -379,4 +379,4 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [x] Storageのバケット構成（非公開バケット `drops`、パスは `<user_id>/<uuid>.<拡張子>`。DB-10）
 - [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。DB-02で確かめる）
 - [ ] どのマイグレーションを開発用Supabaseに適用済みかの記録方法（CLIを使わないため、自動では記録されない）
-- [ ] 本番のSupabaseへの適用方法（mainで自動か、手動の承認を挟むか。OPS-06で決める）
+- [x] 本番のSupabaseへの適用方法：開発環境と本番環境を分けないので、本番用のSupabaseは作らない（開発用Supabaseへの手動の適用だけ）

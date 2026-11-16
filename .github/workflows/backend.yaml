@@ -46,7 +46,11 @@ jobs:
       - name: Go Vet
         run: go vet ./...
 
+      # 統合テストは開発用 Supabase に接続する（テストごとにロールバックするので、データは残らない）。
+      # Secret の DATABASE_URL が空だと、統合テストは失敗する（internal/testutil）。
       - name: Go Test
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: go test ./...
 
       - name: Go Build
