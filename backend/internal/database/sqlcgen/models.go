@@ -36,6 +36,13 @@ type Drop struct {
 	ExpiresAt       pgtype.Timestamptz
 }
 
+type DropMarker struct {
+	DropID    pgtype.UUID
+	Lat       float64
+	Lng       float64
+	ExpiresAt pgtype.Timestamptz
+}
+
 type O2Event struct {
 	ID           int64
 	UserID       pgtype.UUID
