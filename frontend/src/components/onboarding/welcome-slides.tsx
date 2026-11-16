@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 const SLIDES = [
@@ -23,53 +23,102 @@ type WelcomeSlidesProps = {
   onFinish: () => void;
 };
 
-// A1 ようこそ。3枚の説明をめくり、最後にログインへ進む（docs/pages/onboarding.md）。
+// A1 ようこそ。3枚の説明をめくる（docs/pages/onboarding.md）。
+// 横スクロール＋scroll-snap で、指で左右にめくれる。ボタンと点でも移動できる。
+// 戻るボタンは 1 枚目でも同じ場所を空けて隠す（ボタンが出たり消えたりして、次へがずれないように）。
 export function WelcomeSlides({ onFinish }: WelcomeSlidesProps) {
+  const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-  const slide = SLIDES[index];
   const isLast = index === SLIDES.length - 1;
 
-  function next() {
-    if (isLast) {
-      onFinish();
-      return;
+  function goTo(i: number) {
+    const track = trackRef.current;
+    if (track) {
+      const reduce = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      track.scrollTo({
+        left: i * track.clientWidth,
+        behavior: reduce ? "auto" : "smooth",
+      });
     }
-    setIndex((i) => i + 1);
+    setIndex(i);
+  }
+
+  // 指でめくった結果を、今の枚数として反映する。
+  function handleScroll() {
+    const track = trackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    const i = Math.round(track.scrollLeft / track.clientWidth);
+    const clamped = Math.min(Math.max(i, 0), SLIDES.length - 1);
+    if (clamped !== index) setIndex(clamped);
   }
 
   return (
-    <section
-      aria-label="AirDropの説明"
-      className="flex min-h-dvh w-full flex-col justify-between px-6 pt-16 pb-[max(32px,env(safe-area-inset-bottom))]"
-    >
-      <div className="flex flex-1 flex-col justify-center gap-4 text-center">
-        <h1 className="m-0 text-3xl font-bold tracking-tight text-ink">
-          {slide.title}
-        </h1>
-        <p className="m-0 text-base leading-7 text-ink-sub">{slide.body}</p>
+    <section className="flex min-h-dvh w-full flex-col pt-16 pb-[max(32px,env(safe-area-inset-bottom))]">
+      <div
+        ref={trackRef}
+        onScroll={handleScroll}
+        role="region"
+        aria-roledescription="カルーセル"
+        aria-label="AirDropの説明"
+        className="flex flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {SLIDES.map((slide, i) => (
+          <div
+            key={slide.title}
+            role="group"
+            aria-roledescription="スライド"
+            aria-label={`${SLIDES.length}枚中${i + 1}枚目`}
+            className="flex w-full shrink-0 snap-center flex-col justify-center gap-4 px-6 text-center"
+          >
+            <h1 className="m-0 text-3xl font-bold tracking-tight text-ink">
+              {slide.title}
+            </h1>
+            <p className="m-0 text-base leading-7 text-ink-sub">{slide.body}</p>
+          </div>
+        ))}
       </div>
 
-      <div className="flex flex-col items-center gap-6">
+      <div className="flex flex-col items-center gap-6 px-6">
         <div
-          className="flex gap-2"
-          role="img"
-          aria-label={`${SLIDES.length}枚中${index + 1}枚目`}
+          role="group"
+          aria-label="説明のページ"
+          className="flex items-center"
         >
-          {SLIDES.map((s, i) => (
-            <span
-              key={s.title}
-              aria-hidden="true"
-              className={
-                i === index
-                  ? "h-2 w-6 rounded-full bg-primary"
-                  : "h-2 w-2 rounded-full bg-handle"
-              }
-            />
+          {SLIDES.map((slide, i) => (
+            <button
+              key={slide.title}
+              type="button"
+              aria-label={`${i + 1}枚目へ`}
+              aria-current={i === index ? "step" : undefined}
+              onClick={() => goTo(i)}
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span
+                aria-hidden="true"
+                className={
+                  i === index
+                    ? "h-2 w-6 rounded-full bg-primary"
+                    : "h-2 w-2 rounded-full bg-handle"
+                }
+              />
+            </button>
           ))}
         </div>
-        <Button className="w-full" onClick={next}>
-          {isLast ? "はじめる" : "次へ"}
-        </Button>
+
+        <div className="grid w-full grid-cols-2 gap-3">
+          <Button
+            variant="secondary"
+            className={index === 0 ? "invisible" : undefined}
+            onClick={() => goTo(Math.max(index - 1, 0))}
+          >
+            戻る
+          </Button>
+          <Button onClick={() => (isLast ? onFinish() : goTo(index + 1))}>
+            {isLast ? "はじめる" : "次へ"}
+          </Button>
+        </div>
       </div>
     </section>
   );
