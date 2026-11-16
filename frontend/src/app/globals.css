@@ -1,10 +1,60 @@
 @import "tailwindcss";
 
+/*
+ * デザイントークン（DEC-04、docs/design/visual-design.md）。
+ * Tailwind のユーティリティとして使う（例：bg-primary、text-ink-sub、shadow-sheet、rounded-panel）。
+ * テーマはライト固定で、OS のダーク設定には合わせない。
+ */
+@theme {
+  /* 文字。Noto Sans JP は layout.tsx の next/font で読み込む */
+  --font-sans:
+    var(--font-noto-sans-jp), "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    system-ui, sans-serif;
+
+  /* ブランドと UI の色 */
+  --color-primary: #0e7490; /* ボタン・リンク・現在地・25m の円（白背景で約 5.4:1） */
+  --color-drop: #0891b2; /* 光の粒・光・タンクの水位。文字には使わない */
+  --color-accent: #6d28d9; /* アクセントのみ（ロゴのグラデーションなど） */
+
+  /* 文字の色 */
+  --color-ink: #1b2233; /* 本文（約 15.9:1） */
+  --color-ink-sub: #5a6478; /* 補助（約 6.0:1） */
+
+  /* 線と面（2.7） */
+  --color-line: #c3cad6; /* 部品の境目の線、副ボタンの線 */
+  --color-handle: #d5dbe6; /* シートのつまみ */
+  --color-divider: #e4e7ec; /* 一覧などの区切り線 */
+  --color-placeholder: #f2f3f0; /* 画像を読み込む前の面 */
+  --color-tank-empty: #f4f8fa; /* タンクの中の空の部分 */
+
+  /* 状態の色（2.1）。成功の色は持たない */
+  --color-error: #b91c1c;
+  --color-error-bg: #fee2e2;
+  --color-warning: #92400e;
+  --color-warning-bg: #fef3c7;
+
+  /* モーダルの幕（#1B2233・25%） */
+  --color-scrim: rgb(27 34 51 / 0.25);
+
+  /* 影（2.4・2.5） */
+  --shadow-sheet: 0 -2px 8px rgb(27 34 51 / 0.06);
+  --shadow-modal: 0 8px 32px rgb(27 34 51 / 0.16);
+  --shadow-float: 0 2px 8px rgb(27 34 51 / 0.06);
+  --shadow-fab: 0 4px 16px rgb(14 116 144 / 0.35);
+
+  /* 角丸 */
+  --radius-panel: 20px; /* シート・モーダル・タンクの台 */
+  --radius-button: 24px; /* 高さ 48px のボタン */
+}
+
 html {
   min-height: 100%;
+  color-scheme: light;
 }
 
 body {
   min-height: 100vh;
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
 }
