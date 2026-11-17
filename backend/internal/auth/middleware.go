@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -20,8 +21,9 @@ func UserID(ctx context.Context) (uuid.UUID, bool) {
 	return id, ok
 }
 
-// Middleware は、Security で bearer を宣言したエンドポイントだけ、トークンを確かめる。
-func Middleware(api huma.API, v Verifier) func(huma.Context, func(huma.Context)) {
+// Middleware は、Security で bearer を宣言したエンドポイントだけ、トークンを確かめ、
+// その利用者の profiles の行を用意する。
+func Middleware(api huma.API, v Verifier, profiles ProfileEnsurer) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		if !requiresAuth(ctx.Operation()) {
 			next(ctx)
@@ -35,6 +37,15 @@ func Middleware(api huma.API, v Verifier) func(huma.Context, func(huma.Context))
 		id, err := v.Verify(ctx.Context(), token)
 		if err != nil {
 			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
+			return
+		}
+		if err := profiles.EnsureProfile(ctx.Context(), id); err != nil {
+			if errors.Is(err, ErrUnknownUser) {
+				_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
+				return
+			}
+			// 5xx の原因は problem のロガーが型名だけ出す（利用者IDは出さない）
+			_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "internal server error", err)
 			return
 		}
 		next(huma.WithValue(ctx, userIDKey{}, id))

@@ -6,7 +6,9 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,11 +103,10 @@ type meOutput struct {
 }
 
 // newTestAPI は、認証が要る /me と、要らない /open を持つ API を作る。
-func newTestAPI(t *testing.T, v Verifier) humatest.TestAPI {
+func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.TestAPI {
 	t.Helper()
 	_, api := humatest.New(t)
-	api.UseMiddleware(Middleware(api, v))
-
+	api.UseMiddleware(Middleware(api, v, profiles))
 	huma.Register(api, huma.Operation{
 		OperationID: "get-me",
 		Method:      http.MethodGet,
@@ -134,10 +135,13 @@ func newTestAPI(t *testing.T, v Verifier) humatest.TestAPI {
 	return api
 }
 
+// noopProfiles は、何もしない ProfileEnsurer。トークンの検証だけを確かめるテストで使う。
+var noopProfiles = ProfileEnsurerFunc(func(context.Context, uuid.UUID) error { return nil })
+
 // TestMiddleware_ValidToken は、正しいトークンなら処理に進み、利用者IDを取り出せることを確かめる。
 func TestMiddleware_ValidToken(t *testing.T) {
 	key := newSigningKey(t)
-	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer))
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), noopProfiles)
 	userID := uuid.New()
 
 	resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(userID)))
@@ -194,7 +198,7 @@ func TestMiddleware_Rejects(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer))
+			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), noopProfiles)
 			var args []any
 			if tt.header != "" {
 				args = append(args, tt.header)
@@ -226,8 +230,7 @@ func TestMiddleware_SkipsOperationsWithoutSecurity(t *testing.T) {
 		called = true
 		return uuid.Nil, ErrInvalidToken
 	})
-	api := newTestAPI(t, v)
-
+	api := newTestAPI(t, v, noopProfiles)
 	resp := api.Get("/open")
 
 	if resp.Code != http.StatusNoContent && resp.Code != http.StatusOK {
@@ -235,5 +238,66 @@ func TestMiddleware_SkipsOperationsWithoutSecurity(t *testing.T) {
 	}
 	if called {
 		t.Error("verifier was called for an operation without security")
+	}
+}
+
+// TestMiddleware_EnsuresProfile は、認証に成功したら、その利用者の ID で profiles の行を用意することを確かめる。
+func TestMiddleware_EnsuresProfile(t *testing.T) {
+	key := newSigningKey(t)
+	userID := uuid.New()
+	var got uuid.UUID
+	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) error {
+		got = id
+		return nil
+	})
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+	resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(userID)))
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", resp.Code, http.StatusOK)
+	}
+	if got != userID {
+		t.Errorf("EnsureProfile called with %v, want %v", got, userID)
+	}
+}
+
+// TestMiddleware_ProfileErrors は、profiles の行を用意できないときの応答を確かめる。
+func TestMiddleware_ProfileErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{"auth.users にいない（削除した直後など）", ErrUnknownUser, http.StatusUnauthorized, "unauthorized"},
+		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := newSigningKey(t)
+			profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) error { return tt.err })
+			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+			resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+			if resp.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.Code, tt.wantStatus)
+			}
+			var body struct {
+				Code   string `json:"code"`
+				Detail string `json:"detail"`
+			}
+			if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.Code != tt.wantCode {
+				t.Errorf("code = %q, want %q", body.Code, tt.wantCode)
+			}
+			// DB のエラーの文言を利用者に返さない
+			if strings.Contains(body.Detail, "connection refused") {
+				t.Errorf("detail %q leaks the database error", body.Detail)
+			}
+		})
 	}
 }

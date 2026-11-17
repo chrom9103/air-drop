@@ -25,7 +25,7 @@ const (
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
-func New(logger *slog.Logger, verifier auth.Verifier) http.Handler {
+func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -34,7 +34,7 @@ func New(logger *slog.Logger, verifier auth.Verifier) http.Handler {
 	}))
 	api := humachi.New(router, APIConfig())
 	// 認証はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
-	api.UseMiddleware(auth.Middleware(api, verifier))
+	api.UseMiddleware(auth.Middleware(api, verifier, profiles))
 	RegisterAll(api)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")

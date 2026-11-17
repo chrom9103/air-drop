@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ensureProfile = `-- name: EnsureProfile :exec
+insert into public.profiles (id)
+values ($1)
+on conflict (id) do nothing
+`
+
+// 認証に成功した利用者の行がなければ作る。すでにあれば何もしない。
+func (q *Queries) EnsureProfile(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, ensureProfile, id)
+	return err
+}
+
 const getProfile = `-- name: GetProfile :one
 select id, role, nickname, o2_last_used_at, guidelines_agreed_at, suspended_at, created_at
 from public.profiles
