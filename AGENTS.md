@@ -5,6 +5,7 @@
 
 - Frontend（`cd frontend`）: 型チェック `npm run typecheck`、Lint `npm run lint`、整形チェック `npm run format:check`、ビルド `npm run build`（CI は `.github/workflows/frontend.yaml` で同じコマンドを実行する）
 - Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する）
+- APIの受け入れテスト（`cd backend`）: API-01〜11 の PR では、`DATABASE_URL` を環境変数に入れて `go test -tags acceptance ./acceptance/ -run '^TestAPIxx_'`（xx はタスクID の番号）を実行し、すべて通ることを確かめて結果を PR に書く。CI では動かない（[`backend/acceptance/README.md`](backend/acceptance/README.md)）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
 - OpenAPI: APIを変えたらリポジトリ直下で `go -C backend run ./cmd/openapi`、`frontend/` で `npm run generate:api` を実行し、`backend/openapi.json` と `frontend/src/lib/api/generated/` の差分を同じコミットに含める（CI は `.github/workflows/openapi.yaml` で生成差分を検査する）。
 - 秘密情報の検出: CI（`.github/workflows/security.yaml`）で Gitleaks を実行する（設定は `.gitleaks.toml`）。手元では `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.0 detect --source /repo --redact -v` で確認できる。
