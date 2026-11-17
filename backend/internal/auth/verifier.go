@@ -4,6 +4,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,17 +35,32 @@ type JWKSVerifier struct {
 	issuer string
 }
 
+const (
+	// fetchTimeout は、JWKS を取りに行く1回の通信の上限。定期更新のときにも効く。
+	fetchTimeout = 10 * time.Second
+	// registerTimeout は、起動時に最初の JWKS を取得し終えるまで待つ上限。
+	// Supabase が応答しないときに、起動が止まったままにならないようにする。
+	registerTimeout = 15 * time.Second
+)
+
 // NewJWKSVerifier は、supabaseURL の JWKS を取得し、定期的に更新するキャッシュを作る。
 // ctx が終わるとキャッシュの更新も止まるので、サーバーが動いている間続く ctx を渡す。
+// 最初の取得は registerTimeout で打ち切り、取得できなければエラーを返す。
 func NewJWKSVerifier(ctx context.Context, supabaseURL string) (*JWKSVerifier, error) {
 	jwksURL := supabaseURL + "/auth/v1/.well-known/jwks.json"
-	cache, err := jwk.NewCache(ctx, httprc.NewClient())
+	cache, err := jwk.NewCache(ctx, httprc.NewClient(
+		httprc.WithHTTPClient(&http.Client{Timeout: fetchTimeout}),
+	))
 	if err != nil {
 		return nil, err
 	}
-	if err := cache.Register(ctx, jwksURL); err != nil {
+
+	regCtx, cancel := context.WithTimeout(ctx, registerTimeout)
+	defer cancel()
+	if err := cache.Register(regCtx, jwksURL); err != nil {
 		return nil, err
 	}
+
 	keys, err := cache.CachedSet(jwksURL)
 	if err != nil {
 		return nil, err
