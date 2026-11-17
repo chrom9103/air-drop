@@ -1,0 +1,51 @@
+package auth
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+)
+
+// SchemeName は、OpenAPI に載せる認証方式の名前。各エンドポイントの Security で使う。
+const SchemeName = "bearer"
+
+type userIDKey struct{}
+
+// UserID は、認証済みの利用者IDを context から取り出す。認証のないエンドポイントでは ok が false。
+func UserID(ctx context.Context) (uuid.UUID, bool) {
+	id, ok := ctx.Value(userIDKey{}).(uuid.UUID)
+	return id, ok
+}
+
+// Middleware は、Security で bearer を宣言したエンドポイントだけ、トークンを確かめる。
+func Middleware(api huma.API, v Verifier) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		if !requiresAuth(ctx.Operation()) {
+			next(ctx)
+			return
+		}
+		token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
+		if !ok || token == "" {
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
+			return
+		}
+		id, err := v.Verify(ctx.Context(), token)
+		if err != nil {
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
+			return
+		}
+		next(huma.WithValue(ctx, userIDKey{}, id))
+	}
+}
+
+func requiresAuth(op *huma.Operation) bool {
+	for _, req := range op.Security {
+		if _, ok := req[SchemeName]; ok {
+			return true
+		}
+	}
+	return false
+}
