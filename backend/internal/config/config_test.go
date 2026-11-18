@@ -10,9 +10,25 @@ func envFrom(m map[string]string) func(string) string {
 	return func(key string) string { return m[key] }
 }
 
-// validEnv は必須の環境変数だけを持つ環境。各テストはこれに変数を足して使う。
+// validEnv は必須の環境変数だけを持つ環境。各テストはこれに変数を足したり消したりして使う。
 func validEnv() map[string]string {
-	return map[string]string{"DATABASE_URL": "postgresql://user:pass@localhost:6543/postgres"}
+	return map[string]string{
+		"DATABASE_URL": "postgresql://user:pass@localhost:6543/postgres",
+		"SUPABASE_URL": "https://example.supabase.co",
+	}
+}
+
+// with は、validEnv の一部の値を上書きした環境を返す。値が "" のキーは消す（未設定にする）。
+func with(overrides map[string]string) map[string]string {
+	env := validEnv()
+	for k, v := range overrides {
+		if v == "" {
+			delete(env, k)
+			continue
+		}
+		env[k] = v
+	}
+	return env
 }
 
 func TestLoad_Defaults(t *testing.T) {
@@ -45,22 +61,40 @@ func TestLoad_FromEnv(t *testing.T) {
 	if cfg.DatabaseURL != env["DATABASE_URL"] {
 		t.Errorf("DatabaseURL = %q, want %q", cfg.DatabaseURL, env["DATABASE_URL"])
 	}
+	if cfg.SupabaseURL != env["SUPABASE_URL"] {
+		t.Errorf("SupabaseURL = %q, want %q", cfg.SupabaseURL, env["SUPABASE_URL"])
+	}
 }
 
+// TestLoad_SupabaseURLTrailingSlash は、末尾の / を取り除くことを確かめる。
+// 取り除かないと、<URL>/auth/v1 を組み立てたときに // になり、iss の確認に失敗する。
+func TestLoad_SupabaseURLTrailingSlash(t *testing.T) {
+	cfg, err := Load(envFrom(with(map[string]string{"SUPABASE_URL": "https://example.supabase.co/"})))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.SupabaseURL != "https://example.supabase.co" {
+		t.Errorf("SupabaseURL = %q, want without trailing slash", cfg.SupabaseURL)
+	}
+}
+
+// TestLoad_Invalid は、正しい環境から1つの値だけを不正にして、エラーになることを確かめる。
 func TestLoad_Invalid(t *testing.T) {
 	tests := []struct {
-		name string
-		env  map[string]string
+		name      string
+		overrides map[string]string
 	}{
-		{"DATABASE_URLが未設定", map[string]string{"PORT": "8080"}},
-		{"PORTが数値でない", map[string]string{"DATABASE_URL": "postgresql://h/db", "PORT": "abc"}},
-		{"PORTが0", map[string]string{"DATABASE_URL": "postgresql://h/db", "PORT": "0"}},
-		{"PORTが範囲外", map[string]string{"DATABASE_URL": "postgresql://h/db", "PORT": "65536"}},
-		{"LOG_LEVELが不明", map[string]string{"DATABASE_URL": "postgresql://h/db", "LOG_LEVEL": "verbose"}},
+		{"DATABASE_URLが未設定", map[string]string{"DATABASE_URL": ""}},
+		{"SUPABASE_URLが未設定", map[string]string{"SUPABASE_URL": ""}},
+		{"SUPABASE_URLがhttp", map[string]string{"SUPABASE_URL": "http://example.supabase.co"}},
+		{"PORTが数値でない", map[string]string{"PORT": "abc"}},
+		{"PORTが0", map[string]string{"PORT": "0"}},
+		{"PORTが範囲外", map[string]string{"PORT": "65536"}},
+		{"LOG_LEVELが不明", map[string]string{"LOG_LEVEL": "verbose"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := Load(envFrom(tt.env)); err == nil {
+			if _, err := Load(envFrom(with(tt.overrides))); err == nil {
 				t.Error("Load() error = nil, want error")
 			}
 		})
@@ -70,7 +104,7 @@ func TestLoad_Invalid(t *testing.T) {
 func TestLoad_ErrorDoesNotContainDatabaseURL(t *testing.T) {
 	// 他の値が不正で失敗しても、エラーに DATABASE_URL の値を含めない。
 	const dbURL = "postgresql://user:s3cret@localhost:6543/postgres"
-	_, err := Load(envFrom(map[string]string{"DATABASE_URL": dbURL, "PORT": "abc"}))
+	_, err := Load(envFrom(with(map[string]string{"DATABASE_URL": dbURL, "PORT": "abc"})))
 	if err == nil {
 		t.Fatal("Load() error = nil, want error")
 	}

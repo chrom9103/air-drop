@@ -16,6 +16,8 @@ type Config struct {
 	LogLevel slog.Level
 	// DatabaseURL は DB の接続文字列。パスワードを含むため、ログやエラーに出さない。
 	DatabaseURL string
+	// SupabaseURL は Supabase のプロジェクトの URL。JWKS（JWT の公開鍵）の取得と、発行元（iss）の確認に使う。
+	SupabaseURL string
 }
 
 const (
@@ -50,6 +52,11 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.DatabaseURL = getenv("DATABASE_URL")
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("config: DATABASE_URL is required")
+	}
+
+	cfg.SupabaseURL = strings.TrimRight(getenv("SUPABASE_URL"), "/")
+	if !strings.HasPrefix(cfg.SupabaseURL, "https://") {
+		return Config{}, fmt.Errorf("config: SUPABASE_URL is required and must start with https://")
 	}
 
 	return cfg, nil

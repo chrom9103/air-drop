@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -10,14 +11,28 @@ import (
 
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
+	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 )
 
+// newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、
+// トークンの検証が呼ばれたら失敗にする。認証そのものは internal/auth のテストで確かめる。
+func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
+	t.Helper()
+	noVerify := auth.VerifierFunc(func(context.Context, string) (uuid.UUID, error) {
+		t.Error("verifier must not be called for routes without security")
+		return uuid.Nil, auth.ErrInvalidToken
+	})
+	return New(logger, noVerify)
+}
+
 // TestNew_ServesHealth は、New が組み立てたハンドラーに /health が登録されていることを確かめる。
 // レスポンスの中身は internal/health のテストで確かめる。
+// /health は認証を宣言していないので、トークンなしで 200 を返す。
 func TestNew_ServesHealth(t *testing.T) {
-	h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
+	h := newHandler(t, logging.New(&bytes.Buffer{}, slog.LevelInfo))
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
@@ -35,6 +50,19 @@ func TestRegisterAll_RegistersHealth(t *testing.T) {
 	}
 }
 
+// TestAPIConfig_DeclaresBearer は、OpenAPI に Bearer の JWT の認証方式が載ることを確かめる。
+// フロントは、この宣言をもとに Authorization ヘッダーを付ける。
+func TestAPIConfig_DeclaresBearer(t *testing.T) {
+	api := humachi.New(chi.NewRouter(), APIConfig())
+	scheme, ok := api.OpenAPI().Components.SecuritySchemes[auth.SchemeName]
+	if !ok {
+		t.Fatalf("OpenAPI does not declare the %q security scheme", auth.SchemeName)
+	}
+	if scheme.Type != "http" || scheme.Scheme != "bearer" {
+		t.Errorf("security scheme = %s/%s, want http/bearer", scheme.Type, scheme.Scheme)
+	}
+}
+
 // TestNew_ErrorsOutsideHuma は、Huma のルートの外で起きたエラーも、Huma と同じ RFC 9457 の形式で、
 // code を付けて返すことを確かめる。
 func TestNew_ErrorsOutsideHuma(t *testing.T) {
@@ -49,7 +77,7 @@ func TestNew_ErrorsOutsideHuma(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo))
+			h := newHandler(t, logging.New(&bytes.Buffer{}, slog.LevelInfo))
 			// panic するルートは本番にないので、テストで足す。
 			h.(chi.Router).Get("/panic", func(http.ResponseWriter, *http.Request) { panic("test") })
 
@@ -95,7 +123,7 @@ func TestNew_AccessLog(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			h := New(logging.New(&buf, slog.LevelInfo))
+			h := newHandler(t, logging.New(&buf, slog.LevelInfo))
 
 			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, tt.path, nil))
 
