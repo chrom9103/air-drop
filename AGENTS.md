@@ -3,7 +3,7 @@
 ## Build & Test
 コミット前に、変更したディレクトリの検証をすべて実行し、パスすることを確認する。各ディレクトリの雛形（S-05、S-06、S-07）ができたら、実際のコマンドに合わせて本節を更新する。
 
-- Frontend（`cd frontend`）: 型チェック `npm run typecheck`、Lint `npm run lint`、整形チェック `npm run format:check`、ビルド `npm run build`（CI は `.github/workflows/frontend.yaml` で同じコマンドを実行する）
+- Frontend（`cd frontend`）: 型チェック `npm run typecheck`、Lint `npm run lint`、整形チェック `npm run format:check`、ビルド `npm run build`（CI は `.github/workflows/frontend.yaml` で同じコマンドを実行する。main に入ると `.github/workflows/frontend-deploy.yaml` が Cloudflare Workers にデプロイする）
 - Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する）
 - APIの受け入れテスト（`cd backend`）: API-01〜11 の PR では、`DATABASE_URL` を環境変数に入れて `go test -tags acceptance ./acceptance/ -run '^TestAPIxx_'`（xx はタスクID の番号）を実行し、すべて通ることを確かめて結果を PR に書く。CI では動かない（[`backend/acceptance/README.md`](backend/acceptance/README.md)）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
