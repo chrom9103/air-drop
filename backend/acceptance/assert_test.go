@@ -79,25 +79,52 @@ func problemSummary(r response) string {
 var leakedKeys = []string{"author_id", "reporter_id", "user_id", "location", "accuracy_m"}
 
 // assertNoLeak は、レスポンスに投稿者や通報した人の ID と正確な位置が含まれないことを確かめる。
-// exact には、前提の Drop の正確な位置を渡す。その緯度・経度と同じ数値が本文のどこにもないことを確かめる。
+// exact には、前提の Drop の正確な位置を渡す。その緯度と経度の組が、本文の 1 つのオブジェクト
+// （{"lat": ..., "lng": ...} など）や配列（GeoJSON の [lng, lat] など）にそろって入っていないことを確かめる。
+// 緯度か経度の片方だけでは判定しない。ぼかした位置は経度か緯度の片方が正確な位置と同じになりうるため。
 func assertNoLeak(t *testing.T, r response, exact ...latLng) {
 	t.Helper()
 	var v any
 	r.decode(t, &v)
+	checkPosition := func(path string, value any) {
+		for _, p := range exact {
+			if holdsPosition(value, p) {
+				t.Errorf("レスポンスに正確な位置があります（%s）", path)
+			}
+		}
+	}
+	checkPosition("（本文）", v)
 	walkJSON(v, "", func(path string, key string, value any) {
 		for _, k := range leakedKeys {
 			if key == k {
 				t.Errorf("レスポンスに %s があります（%s）", k, path)
 			}
 		}
-		if f, ok := value.(float64); ok {
-			for _, p := range exact {
-				if f == p.Lat || f == p.Lng {
-					t.Errorf("レスポンスに正確な位置と同じ値があります（%s）", path)
-				}
-			}
-		}
+		checkPosition(path, value)
 	})
+}
+
+// holdsPosition は、オブジェクトか配列の直下の数値に、p の緯度と経度がそろって入っているかを返す。
+func holdsPosition(v any, p latLng) bool {
+	var values []any
+	switch x := v.(type) {
+	case map[string]any:
+		for _, child := range x {
+			values = append(values, child)
+		}
+	case []any:
+		values = x
+	default:
+		return false
+	}
+	var hasLat, hasLng bool
+	for _, child := range values {
+		if f, ok := child.(float64); ok {
+			hasLat = hasLat || f == p.Lat
+			hasLng = hasLng || f == p.Lng
+		}
+	}
+	return hasLat && hasLng
 }
 
 // walkJSON は、JSON の値をすべてたどり、各値について fn を呼ぶ。
