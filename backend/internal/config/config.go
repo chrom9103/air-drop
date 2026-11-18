@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -23,6 +24,11 @@ type Config struct {
 	LocationMaxAccuracyM float64
 	// LocationMaxSpeedMPS は、位置の確認で受け付ける移動速度の上限（m/s）。
 	LocationMaxSpeedMPS float64
+	// CORSAllowedOrigins は、CORS で許可するフロントのオリジン（`https://example.workers.dev` の形）。
+	// 空なら、どのオリジンも許可しない。
+	CORSAllowedOrigins []string
+	// RateLimitPerMinute は、利用者ごとに1分あたりに受け付けるリクエスト数の上限。
+	RateLimitPerMinute int
 }
 
 const (
@@ -31,6 +37,8 @@ const (
 	// 位置の確認のしきい値は仮の値。QA-01 の実測から DEC-06 で決め、環境変数で差し替える。
 	defaultLocationMaxAccuracyM = 50
 	defaultLocationMaxSpeedMPS  = 10
+	// 利用者ごとのリクエスト数の上限は仮の値（docs/api/README.md §6 の未決）。環境変数で差し替える。
+	defaultRateLimitPerMinute = 60
 )
 
 // Load は環境変数から設定を読み込む。getenv には os.Getenv を渡す（テストでは差し替える）。
@@ -41,6 +49,7 @@ func Load(getenv func(string) string) (Config, error) {
 		LogLevel:             defaultLogLevel,
 		LocationMaxAccuracyM: defaultLocationMaxAccuracyM,
 		LocationMaxSpeedMPS:  defaultLocationMaxSpeedMPS,
+		RateLimitPerMinute:   defaultRateLimitPerMinute,
 	}
 
 	if v := getenv("PORT"); v != "" {
@@ -85,7 +94,55 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.LocationMaxSpeedMPS = f
 	}
 
+	origins, err := parseOrigins(getenv("CORS_ALLOWED_ORIGINS"))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.CORSAllowedOrigins = origins
+
+	if v := getenv("RATE_LIMIT_PER_MINUTE"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return Config{}, fmt.Errorf("config: RATE_LIMIT_PER_MINUTE must be a positive integer")
+		}
+		cfg.RateLimitPerMinute = n
+	}
+
 	return cfg, nil
+}
+
+// parseOrigins は、カンマ区切りのオリジンの一覧を読む。前後の空白と空の要素は除く。
+// ワイルドカード（`*`）や、パス・クエリなどを含むもの（末尾の / を含む）はエラーにする。
+// オリジンは公開してよい値だが、他の変数と揃えて、エラーには変数名だけを含める。
+func parseOrigins(v string) ([]string, error) {
+	var origins []string
+	for _, s := range strings.Split(v, ",") {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if !isOrigin(s) {
+			return nil, fmt.Errorf("config: CORS_ALLOWED_ORIGINS must be a comma-separated list of origins like https://example.com (no wildcard, path or trailing slash)")
+		}
+		origins = append(origins, s)
+	}
+	return origins, nil
+}
+
+// isOrigin は、s がスキーム（http か https）とホスト（とポート）だけでできているかを返す。
+func isOrigin(s string) bool {
+	if strings.Contains(s, "*") {
+		return false
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return u.Host != "" && u.User == nil && u.Path == "" && u.RawQuery == "" &&
+		u.Fragment == "" && !u.ForceQuery && !strings.HasSuffix(s, "#")
 }
 
 // parsePositive は、正の有限な数を読む。エラーには環境変数の名前だけを含める。
