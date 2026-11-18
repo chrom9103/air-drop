@@ -73,9 +73,9 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | 名前 | 使うワークフロー | 説明 |
 | :--- | :--- | :--- |
 | `GCP_PROJECT_ID` | API のデプロイ（OPS-01） | GCP のプロジェクト ID |
-| `GCP_REGION` | API のデプロイ（OPS-01） | Cloud Run と Artifact Registry のリージョン |
-| `GCP_WORKLOAD_IDENTITY_PROVIDER` | API のデプロイ（OPS-01） | Workload Identity 連携のプロバイダーのリソース名 |
-| `GCP_SERVICE_ACCOUNT` | API のデプロイ（OPS-01） | デプロイに使うサービスアカウントのメールアドレス |
+| `GCP_REGION` | API のデプロイ（OPS-01） | Cloud Run と Artifact Registry のリージョン（`asia-northeast1`） |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | API のデプロイ（OPS-01） | Workload Identity 連携のプロバイダーのリソース名（`projects/<プロジェクト番号>/locations/global/workloadIdentityPools/github/providers/air-drop`） |
+| `GCP_SERVICE_ACCOUNT` | API のデプロイ（OPS-01） | デプロイに使うサービスアカウントのメールアドレス（`github-deployer@<プロジェクトID>.iam.gserviceaccount.com`）。作り方は [backend.md](./backend.md#gcp-の準備) |
 | `CLOUDFLARE_ACCOUNT_ID` | フロントのデプロイ（OPS-02） | Cloudflare のアカウント ID |
 | `LOG_LEVEL`・`SUPABASE_URL`・`CORS_ALLOWED_ORIGINS`・`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS` | API のデプロイ（OPS-01） | 2.1 を参照。位置の確認のしきい値は、省略時の値から変えるときだけ登録する |
 | `NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | フロントのデプロイ（OPS-02）、Supabase の停止防止 ping（OPS-04） | 2.2 を参照 |
@@ -84,7 +84,8 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 
 - Workload Identity 連携を使うので、GCP のサービスアカウントのキー（JSON）は登録しません。
 - マイグレーションは開発用 Supabase のダッシュボードで手動で適用するので（[db.md](./db.md#5-マイグレーション)）、DB に書き込むためのワークフロー用の Secret はありません。
-- 今のワークフローで Secret を使うのは、`backend.yaml` の統合テスト（`DATABASE_URL`）と、`frontend-deploy.yaml` のデプロイ（`CLOUDFLARE_API_TOKEN`）です。空だと、それぞれ統合テストとデプロイが失敗します。
+- 今のワークフローで Secret を使うのは、`backend.yaml` の統合テスト（`DATABASE_URL`）と、`frontend-deploy.yaml` のデプロイ（`CLOUDFLARE_API_TOKEN`）と、`backend-deploy.yaml` のデプロイ（`DATABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY`・`INTERNAL_API_SECRET`）です。統合テストとフロントのデプロイは、Secret が空だと失敗します。
+- `backend-deploy.yaml` は、空の Secret・Variable を Cloud Run に渡しません。コードがまだ読まない値（`CORS_ALLOWED_ORIGINS`・`SUPABASE_SERVICE_ROLE_KEY`・`INTERNAL_API_SECRET`）は、未登録でもデプロイできます。`DATABASE_URL`・`SUPABASE_URL` が空だと、API が起動せずデプロイが失敗します。
 - `frontend-deploy.yaml` は `NEXT_PUBLIC_` で始まる Variables をビルド時に渡します。未登録の値は空でビルドされます（`NEXT_PUBLIC_API_URL` が空のときは、ローカル用の既定値 `http://localhost:8080` になります）。
 
 ---
