@@ -84,7 +84,8 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 
 - Workload Identity 連携を使うので、GCP のサービスアカウントのキー（JSON）は登録しません。
 - マイグレーションは開発用 Supabase のダッシュボードで手動で適用するので（[db.md](./db.md#5-マイグレーション)）、DB に書き込むためのワークフロー用の Secret はありません。
-- 今のワークフローで Secret を使うのは、`backend.yaml` の統合テスト（`DATABASE_URL`）だけです。空だと統合テストが失敗します。
+- 今のワークフローで Secret を使うのは、`backend.yaml` の統合テスト（`DATABASE_URL`）と、`frontend-deploy.yaml` のデプロイ（`CLOUDFLARE_API_TOKEN`）です。空だと、それぞれ統合テストとデプロイが失敗します。
+- `frontend-deploy.yaml` は `NEXT_PUBLIC_` で始まる Variables をビルド時に渡します。未登録の値は空でビルドされます（`NEXT_PUBLIC_API_URL` が空のときは、ローカル用の既定値 `http://localhost:8080` になります）。
 
 ---
 
