@@ -134,3 +134,78 @@ API-01〜11 の受け入れテストは `backend/acceptance/` にあります（
 - 期限切れや `aud` 違いなどは、`DefaultClaims(sub)` の値を書き換えて `Token(t, claims)` で作ります。空の文字列やゼロ値の時刻にしたクレームは、トークンに含めません。署名が違うトークンは、別の `NewIssuer` で作ります。
 
 ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（ロガーは `internal/logging`、アクセスログは `internal/middleware`）。
+
+---
+
+## 5. デプロイ（Cloud Run）
+
+API は Cloud Run に1つだけ置きます（OPS-01）。開発と本番は分けません。
+
+- `backend/` かデプロイのワークフロー自身を変えたコミットが main に入ると、`.github/workflows/backend-deploy.yaml` が動きます。イメージをビルドして Artifact Registry に push し、Cloud Run にデプロイします。手動では Actions の `workflow_dispatch` から実行できます（main のときだけ。Workload Identity の条件で main 以外は断られます）。
+- GCP への認証には Workload Identity 連携を使います。サービスアカウントのキー（JSON）は作りません。
+- 環境変数は GitHub の Secrets・Variables から、デプロイのたびに Cloud Run に渡します（[environment-variables.md](./environment-variables.md)）。ワークフローにない環境変数は Cloud Run から消えるので、ダッシュボードで直接足さないでください。
+- 公開の URL は `https://airdrop-api-….asia-northeast1.run.app` の形です。ワークフローの最後のステップ（Show service URL）に表示されます。
+
+| 項目 | 値 |
+| :--- | :--- |
+| リージョン | `asia-northeast1`（開発用 Supabase と同じ東京） |
+| Artifact Registry のリポジトリ | `airdrop`（Docker） |
+| Cloud Run のサービス | `airdrop-api` |
+| デプロイ用のサービスアカウント | `github-deployer`（`roles/run.admin`、リポジトリ `airdrop` への `roles/artifactregistry.writer`、実行用への `roles/iam.serviceAccountUser`） |
+| 実行用のサービスアカウント | `airdrop-api-runtime`（ロールなし。GCP の API を呼ばないため） |
+| インスタンス数 | 最小 0、最大 2（最大は無料枠を超えないための仮の値。ワークフローの `MAX_INSTANCES`） |
+| アクセス | 未認証の呼び出しを許可する（ブラウザから直接呼ぶため。認証は API が JWT で行う） |
+
+### GCP の準備
+
+最初に1回だけ、GCP のプロジェクトのオーナーが Cloud Shell で実行します。`<プロジェクトID>` は置き換えてください。
+
+```sh
+PROJECT_ID=<プロジェクトID>
+REGION=asia-northeast1
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+# GitHub のリポジトリ chrom9103/air-drop の数値の ID（名前と違い、作り直しても他人に使われない）
+REPO_ID=1429600508
+DEPLOYER="github-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
+RUNTIME="airdrop-api-runtime@${PROJECT_ID}.iam.gserviceaccount.com"
+
+# 1. API を有効にする
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
+  iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project "$PROJECT_ID"
+
+# 2. イメージを置くリポジトリを作る
+gcloud artifacts repositories create airdrop --repository-format=docker \
+  --location "$REGION" --project "$PROJECT_ID"
+
+# 3. サービスアカウントを作る
+gcloud iam service-accounts create github-deployer --project "$PROJECT_ID"
+gcloud iam service-accounts create airdrop-api-runtime --project "$PROJECT_ID"
+
+# 4. デプロイ用に権限を付ける
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member "serviceAccount:${DEPLOYER}" --role roles/run.admin
+gcloud artifacts repositories add-iam-policy-binding airdrop \
+  --location "$REGION" --project "$PROJECT_ID" \
+  --member "serviceAccount:${DEPLOYER}" --role roles/artifactregistry.writer
+gcloud iam service-accounts add-iam-policy-binding "$RUNTIME" --project "$PROJECT_ID" \
+  --member "serviceAccount:${DEPLOYER}" --role roles/iam.serviceAccountUser
+
+# 5. Workload Identity のプールと、GitHub のプロバイダーを作る（このリポジトリの main だけ通す）
+gcloud iam workload-identity-pools create github --location global --project "$PROJECT_ID"
+gcloud iam workload-identity-pools providers create-oidc air-drop \
+  --location global --workload-identity-pool github --project "$PROJECT_ID" \
+  --issuer-uri "https://token.actions.githubusercontent.com" \
+  --attribute-mapping "google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.ref=assertion.ref" \
+  --attribute-condition "assertion.repository_id == '${REPO_ID}' && assertion.ref == 'refs/heads/main'"
+
+# 6. GitHub Actions からデプロイ用のサービスアカウントを使えるようにする
+gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER" --project "$PROJECT_ID" \
+  --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository_id/${REPO_ID}"
+
+# GitHub の Variables に登録する値
+echo "GCP_WORKLOAD_IDENTITY_PROVIDER=projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/providers/air-drop"
+echo "GCP_SERVICE_ACCOUNT=${DEPLOYER}"
+```
+
+続けて、GitHub の Variables・Secrets を登録します（[environment-variables.md](./environment-variables.md#3-github-に登録するもの)）。
