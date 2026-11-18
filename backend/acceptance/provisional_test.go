@@ -19,6 +19,10 @@ const (
 	// provisionalAccuracyLimitM は、位置の誤差の上限（docs/db.md §4.1、案：50m。DEC-06 で決める）。
 	provisionalAccuracyLimitM = 50.0
 
+	// provisionalMaxSpeedMPS は、移動速度の上限（m/s）（docs/db.md §4.1、案：秒速10m。DEC-06 で決める）。
+	// テストでは、この値から十分離れた速度（2 倍以上・10 分の 1 以下。positions_test.go の checkSpeedFixture）だけを使う。
+	provisionalMaxSpeedMPS = 10.0
+
 	// provisionalBlurMaxM は、ぼかした位置をずらす幅の上限（docs/db.md §4.6、仮：5m）。
 	provisionalBlurMaxM = 5.0
 

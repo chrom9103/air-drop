@@ -156,17 +156,20 @@ func (h *harness) ensureCampus() {
 			fc.Features[0].Properties.Name, string(fc.Features[0].Geometry))
 	}
 
-	var centerIn, outsideIn bool
+	var centerIn, speedToIn, outsideIn bool
 	err := h.queryRow(`select
 			extensions.st_covers(boundary, extensions.st_setsrid(extensions.st_makepoint($1, $2), 4326)::extensions.geography),
-			extensions.st_covers(boundary, extensions.st_setsrid(extensions.st_makepoint($3, $4), 4326)::extensions.geography)
+			extensions.st_covers(boundary, extensions.st_setsrid(extensions.st_makepoint($3, $4), 4326)::extensions.geography),
+			extensions.st_covers(boundary, extensions.st_setsrid(extensions.st_makepoint($5, $6), 4326)::extensions.geography)
 		from public.campus where id = 1`,
-		campusCenter.Lng, campusCenter.Lat, outsideCampus.Lng, outsideCampus.Lat).Scan(&centerIn, &outsideIn)
+		campusCenter.Lng, campusCenter.Lat, speedTo.Lng, speedTo.Lat, outsideCampus.Lng, outsideCampus.Lat,
+	).Scan(&centerIn, &speedToIn, &outsideIn)
 	if err != nil {
 		h.t.Fatalf("キャンパスの範囲を確かめられません: %v", err)
 	}
-	if !centerIn || outsideIn {
-		h.t.Fatalf("テストの点がキャンパスの内外と合いません（中心が内側 = %v、外の点が内側 = %v）。positions_test.go を見直してください", centerIn, outsideIn)
+	if !centerIn || !speedToIn || outsideIn {
+		h.t.Fatalf("テストの点がキャンパスの内外と合いません（中心が内側 = %v、北へ 150m が内側 = %v、外の点が内側 = %v）。positions_test.go を見直してください",
+			centerIn, speedToIn, outsideIn)
 	}
 }
 
@@ -275,11 +278,33 @@ func (h *harness) usedTankAgo(u user, d time.Duration) {
 }
 
 // forgetLastPosition は、u の直前の位置を消す。続けて別の位置を送っても、移動速度の確認に引っかからないようにする
-// （トランザクションの中では now() が変わらず、移動にかかった時間が 0 になるため）。
+// （テストでは続けてリクエストを送るので、移動にかかった時間がほぼ 0 になるため）。
 func (h *harness) forgetLastPosition(u user) {
 	h.t.Helper()
 	h.requireTable("user_last_positions", "DB-08")
 	h.exec(`delete from public.user_last_positions where user_id = $1::uuid`, u.ID)
+}
+
+// setLastPosition は、u が at に p（誤差 accuracyM）にいたことにする（user_last_positions）。
+// 移動速度の確認では、サーバーは今の時刻に Go の時刻を使う（トランザクションの中で now() が変わらないため）。
+// そのため at には、DB の now() ではなく Go の時刻をもとにした値を渡す。
+func (h *harness) setLastPosition(u user, p latLng, accuracyM float64, at time.Time) {
+	h.t.Helper()
+	h.requireTable("user_last_positions", "DB-08")
+	h.exec(`insert into public.user_last_positions (user_id, location, accuracy_m, recorded_at)
+		values ($1::uuid, extensions.st_setsrid(extensions.st_makepoint($2, $3), 4326)::extensions.geography, $4, $5)
+		on conflict (user_id) do update
+		set location = excluded.location, accuracy_m = excluded.accuracy_m, recorded_at = excluded.recorded_at`,
+		u.ID, p.Lng, p.Lat, accuracyM, at)
+}
+
+// lastPositionIs は、u の直前の位置（user_last_positions）が p から 0.5m 以内かを返す。
+func (h *harness) lastPositionIs(u user, p latLng) bool {
+	h.t.Helper()
+	return h.count(`select count(*) from public.user_last_positions
+		where user_id = $1::uuid
+		and extensions.st_dwithin(location, extensions.st_setsrid(extensions.st_makepoint($2, $3), 4326)::extensions.geography, 0.5)`,
+		u.ID, p.Lng, p.Lat) == 1
 }
 
 // withPosition は、直前の位置を消してから、位置を送るリクエストを u として送る。

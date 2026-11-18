@@ -241,3 +241,28 @@ func containsAll(values []string, want ...string) bool {
 	}
 	return true
 }
+
+// 直前の位置から速すぎる移動は 422 position_rejected（docs/db.md §4.1 の 3）。拾った記録も作らない。
+func TestAPI04_SpeedCheck(t *testing.T) {
+	checkSpeedFixture(t)
+	h := newHarness(t)
+	author := h.newUser(poster("受け入れテスト作者"))
+	catcher := h.newUser(agreed())
+	id := h.insertDrop(dropSpec{Author: author, At: speedTo})
+	body := positionBody(speedTo.at(speedAccuracyM))
+
+	h.setLastPosition(catcher, speedFrom, speedAccuracyM, time.Now())
+	expectProblem(t, h.as(catcher, http.MethodPost, catchPath(id), body), problem.PositionRejected)
+	if n := h.count(`select count(*) from public.catches where user_id = $1::uuid`, catcher.ID); n != 0 {
+		t.Errorf("断ったのに catches に %d 行あります", n)
+	}
+	if !h.lastPositionIs(catcher, speedFrom) {
+		t.Error("断ったのに、直前の位置が更新されています")
+	}
+
+	h.setLastPosition(catcher, speedFrom, speedAccuracyM, time.Now().Add(-speedSlowAgo))
+	expectStatus(t, h.as(catcher, http.MethodPost, catchPath(id), body), http.StatusOK)
+	if !h.lastPositionIs(catcher, speedTo) {
+		t.Error("通ったのに、直前の位置が今回の位置に更新されていません")
+	}
+}

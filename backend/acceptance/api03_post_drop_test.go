@@ -6,7 +6,7 @@ package acceptance
 //   POST /v1/drops
 //
 // 投稿停止中（403 suspended）は F2（第2段階）なので確かめない。
-// 移動速度の確認（422 position_rejected）は、しきい値が未決なので BE-08 のテストで扱う。
+// 移動速度の確認（422 position_rejected）は、仮のしきい値から十分離れた速度で確かめる（TestAPI03_SpeedCheck）。
 
 import (
 	"net/http"
@@ -225,5 +225,29 @@ func TestAPI03_PositionChecks(t *testing.T) {
 	}
 	if n := h.count(`select count(*) from public.drops where author_id = $1::uuid`, u.ID); n != 0 {
 		t.Errorf("断ったのに Drop が %d 件できています", n)
+	}
+}
+
+// 直前の位置から速すぎる移動は 422 position_rejected（docs/db.md §4.1 の 3）。直前の位置は更新しない。
+// ふつうの速さなら置けて、直前の位置を今回の位置に更新する。
+func TestAPI03_SpeedCheck(t *testing.T) {
+	checkSpeedFixture(t)
+	h := newHarness(t)
+	u := h.newUser(poster("受け入れテスト速度"))
+	body := dropBody(speedTo.at(speedAccuracyM), "受け入れテストの本文")
+
+	h.setLastPosition(u, speedFrom, speedAccuracyM, time.Now())
+	expectProblem(t, h.as(u, http.MethodPost, "/v1/drops", body), problem.PositionRejected)
+	if n := h.count(`select count(*) from public.drops where author_id = $1::uuid`, u.ID); n != 0 {
+		t.Errorf("断ったのに Drop が %d 件できています", n)
+	}
+	if !h.lastPositionIs(u, speedFrom) {
+		t.Error("断ったのに、直前の位置が更新されています")
+	}
+
+	h.setLastPosition(u, speedFrom, speedAccuracyM, time.Now().Add(-speedSlowAgo))
+	expectStatus(t, h.as(u, http.MethodPost, "/v1/drops", body), http.StatusCreated)
+	if !h.lastPositionIs(u, speedTo) {
+		t.Error("通ったのに、直前の位置が今回の位置に更新されていません")
 	}
 }

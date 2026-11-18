@@ -200,3 +200,31 @@ func TestAPI05_PositionChecks(t *testing.T) {
 		t.Error("位置の確認で断ったのに、タンクが減っています")
 	}
 }
+
+// 直前の位置から速すぎる移動は 422 position_rejected（docs/db.md §4.1 の 3）。タンクは減らず、寿命も延びない。
+func TestAPI05_SpeedCheck(t *testing.T) {
+	checkSpeedFixture(t)
+	h := newHarness(t)
+	author := h.newUser(poster("受け入れテスト作者"))
+	sender := h.newUser(agreed())
+	id := h.insertDrop(dropSpec{Author: author, At: speedTo})
+	h.insertCatch(sender, id)
+	before := h.dropExpiresAt(id)
+	body := positionBody(speedTo.at(speedAccuracyM))
+
+	h.setLastPosition(sender, speedFrom, speedAccuracyM, time.Now())
+	expectProblem(t, h.as(sender, http.MethodPost, o2Path(id), body), problem.PositionRejected)
+	if h.tankUsed(sender) {
+		t.Error("断ったのに、タンクが減っています")
+	}
+	assertNear(t, "drops.expires_at", h.dropExpiresAt(id), before, 0)
+	if !h.lastPositionIs(sender, speedFrom) {
+		t.Error("断ったのに、直前の位置が更新されています")
+	}
+
+	h.setLastPosition(sender, speedFrom, speedAccuracyM, time.Now().Add(-speedSlowAgo))
+	expectStatus(t, h.as(sender, http.MethodPost, o2Path(id), body), http.StatusOK)
+	if !h.lastPositionIs(sender, speedTo) {
+		t.Error("通ったのに、直前の位置が今回の位置に更新されていません")
+	}
+}
