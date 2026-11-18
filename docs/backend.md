@@ -56,6 +56,8 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - リポジトリ直下で `go -C backend run ./cmd/openapi` を実行してHumaから `backend/openapi.json` を出力し、Orvalでフロントの型とFetch関数を生成する。`go -C backend` が生成コマンドの作業ディレクトリを `backend/` に固定する。CIで生成差分を検査する。
 6. **CORS・レート制限**:
    - CORSはフロントのURL（`*.workers.dev` のオリジン）だけ許可する。ワイルドカード（`*.workers.dev` 全体）は許可しない。利用者ごとに総リクエスト数の上限をかける。
+   - CORS（`internal/middleware/cors.go`、go-chi/cors）：`CORS_ALLOWED_ORIGINS` のオリジンと完全一致したものだけ許可する。メソッドは `GET`・`POST`・`PATCH`・`DELETE`、ヘッダーは `Authorization`・`Content-Type`。認証は Cookie を使わないので、credentials は許可しない。`Retry-After` をフロントから読めるようにする。プリフライトの結果は 600 秒キャッシュさせる。
+   - レート制限（`internal/ratelimit`、go-chi/httprate）：認証済みの利用者ごとに、1分あたり `RATE_LIMIT_PER_MINUTE` 回（仮：60回）まで受け付け、超えたら `429 rate_limited` と `Retry-After` を返す。認証のない操作（`/health`）と、401 で断ったリクエストは数えない。カウンターはインスタンスのメモリにあるので、Cloud Run のインスタンスごとに数える（最大 2 インスタンスなので、実際の上限は最大で 2 倍）。
 
 ### 守るべき決まり
 - **WebSocketを持たない**。リアルタイムはすべてSupabase Realtimeに任せる。
@@ -77,8 +79,9 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | 内部APIの共有の秘密鍵（`INTERNAL_API_SECRET`） | `/internal/...` の認証 |
 | CORSで許可するオリジン（`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）とローカルのURL |
 | 位置の確認のしきい値（`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`） | 誤差の上限（仮：50m）、移動速度の上限（仮：秒速10m） |
+| 利用者ごとのリクエスト数の上限（`RATE_LIMIT_PER_MINUTE`） | 1分あたりの回数（仮：60回） |
 
-起動時に読み込むのは次の6つです（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08 で追加）。
+起動時に読み込むのは次の8つです（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05 で追加）。
 
 | 環境変数 | 説明 | 省略時 |
 | :--- | :--- | :--- |
@@ -88,6 +91,8 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | `SUPABASE_URL` | SupabaseのプロジェクトURL。`https://` で始まらなければエラーで起動しない。起動時にJWKSを取得し、失敗したら起動を止める | 必須 |
 | `LOCATION_MAX_ACCURACY_M` | 位置の確認で受け付ける誤差の上限（m）。正の数でなければエラーで起動しない | `50`（仮。DEC-06で決める） |
 | `LOCATION_MAX_SPEED_MPS` | 位置の確認で受け付ける移動速度の上限（m/s）。正の数でなければエラーで起動しない | `10`（仮。DEC-06で決める） |
+| `CORS_ALLOWED_ORIGINS` | CORSで許可するオリジン（カンマ区切り）。`http`・`https` のスキームとホスト（とポート）だけでできていなければ、エラーで起動しない（ワイルドカード、パス、末尾の `/` は不可） | 空（どのオリジンも許可しない） |
+| `RATE_LIMIT_PER_MINUTE` | 利用者ごとに1分あたりに受け付けるリクエスト数の上限。正の整数でなければエラーで起動しない | `60`（仮。[api/README.md](./api/README.md#6-未決事項) の未決） |
 
 ---
 

@@ -17,6 +17,9 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 )
 
+// testOrigin は、テストで CORS を許可するフロントのオリジン。
+const testOrigin = "https://air-drop-frontend.example.workers.dev"
+
 // newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、
 // トークンの検証が呼ばれたら失敗にする。認証そのものは internal/auth のテストで確かめる。
 func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
@@ -25,7 +28,10 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	return New(logger, noVerify)
+	return New(logger, noVerify, Options{
+		CORSAllowedOrigins: []string{testOrigin},
+		RateLimitPerMinute: 60,
+	})
 }
 
 // TestNew_ServesHealth は、New が組み立てたハンドラーに /health が登録されていることを確かめる。
@@ -138,5 +144,41 @@ func TestNew_AccessLog(t *testing.T) {
 				t.Errorf("status = %v, want %d", got["status"], tt.wantStatus)
 			}
 		})
+	}
+}
+
+// TestNew_CORSPreflight は、New が CORS を Huma より前に付け、許可したオリジンのプリフライトに
+// Huma の 404・405 ではなく許可のヘッダーで応答することを確かめる。中身は internal/middleware のテストで確かめる。
+func TestNew_CORSPreflight(t *testing.T) {
+	h := newHandler(t, logging.New(&bytes.Buffer{}, slog.LevelInfo))
+
+	r := httptest.NewRequest(http.MethodOptions, "/health", nil)
+	r.Header.Set("Origin", testOrigin)
+	r.Header.Set("Access-Control-Request-Method", http.MethodGet)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+
+	if rec.Code < 200 || rec.Code > 299 {
+		t.Errorf("status = %d, want 2xx", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
+	}
+}
+
+// TestNew_CORSOnHealth は、許可したオリジンからの GET /health に Access-Control-Allow-Origin が付くことを確かめる。
+func TestNew_CORSOnHealth(t *testing.T) {
+	h := newHandler(t, logging.New(&bytes.Buffer{}, slog.LevelInfo))
+
+	r := httptest.NewRequest(http.MethodGet, "/health", nil)
+	r.Header.Set("Origin", testOrigin)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
 	}
 }

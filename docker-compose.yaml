@@ -12,12 +12,15 @@ services:
       # 位置の確認のしきい値。空ならコードの省略時の値（仮）を使う
       LOCATION_MAX_ACCURACY_M: ${LOCATION_MAX_ACCURACY_M:-}
       LOCATION_MAX_SPEED_MPS: ${LOCATION_MAX_SPEED_MPS:-}
+      # 利用者ごとのリクエスト数の上限（1分あたり）。空ならコードの省略時の値（仮）を使う
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
+      # CORS で許可するフロントのオリジン（カンマ区切り）
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       # 以下はまだコードが読まない（一覧は docs/environment-variables.md）
       DATABASE_URL: ${DATABASE_URL:-}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
     ports:
       - "8080:8080"
     # `docker compose up --watch` で、backend を変えたらイメージを作り直す
