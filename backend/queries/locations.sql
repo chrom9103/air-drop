@@ -13,9 +13,16 @@ select exists (
   )
 )::bool as in_campus;
 
--- name: GetLastPositionForUpdate :one
--- 前回の位置の誤差・時刻と、今回の位置までの距離（m）を返す。
--- 同じ利用者の同時のリクエストを順番に処理するため、行をロックする（トランザクションの中で呼ぶ）。
+-- name: LockProfileForLocation :one
+-- 同じ利用者の同時のリクエストを順番に処理するため、profiles の行をロックする（トランザクションの中で呼ぶ）。
+-- user_last_positions の行は初めての位置ではまだないため、必ずある profiles の行をロックする。
+select id
+from public.profiles
+where id = sqlc.arg(user_id)
+for update;
+
+-- name: GetLastPosition :one
+-- 前回の位置の誤差・時刻と、今回の位置までの距離（m）を返す。LockProfileForLocation の後に呼ぶ。
 select
   accuracy_m,
   recorded_at,
@@ -24,8 +31,7 @@ select
     extensions.st_setsrid(extensions.st_makepoint(sqlc.arg(lng)::float8, sqlc.arg(lat)::float8), 4326)::extensions.geography
   )::float8 as distance_m
 from public.user_last_positions
-where user_id = sqlc.arg(user_id)
-for update;
+where user_id = sqlc.arg(user_id);
 
 -- name: UpsertLastPosition :exec
 -- 今回の位置を記録する。1人1行だけで、履歴は残さない。

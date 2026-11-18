@@ -165,3 +165,20 @@ func diff(a, b float64) float64 {
 	}
 	return b - a
 }
+
+// TestVerify_WithoutProfileFails は、ロックする profiles の行がなければ、位置を記録せずにエラーを返すことを確かめる。
+// 同時のリクエストを順番に処理するため、初めての位置でも profiles の行をロックしてから比べる。
+func TestVerify_WithoutProfileFails(t *testing.T) {
+	tx := testutil.NewTx(t)
+	requireCampus(t, tx)
+	userID := testutil.CreateAuthUser(t, tx) // auth.users にだけいて、profiles の行はない
+
+	err := NewChecker(testConfig).Verify(context.Background(), tx, userID, campusCenter, time.Now())
+
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("Verify() error = %v, want pgx.ErrNoRows", err)
+	}
+	if _, _, ok := lastPosition(t, tx, userID); ok {
+		t.Error("user_last_positions に行ができた")
+	}
+}

@@ -53,10 +53,11 @@ const (
 
 // Verify は、誤差・キャンパスの範囲・移動速度を確かめ、通ったら今回の位置を user_last_positions に記録する。
 //
-// - 断るときは problem のエラー（low_accuracy・out_of_campus・position_rejected）を返す。ハンドラーはそのまま返す。
-// - 移動速度で断ったときは位置を更新しない。前回の正しい位置を残し、偽装した位置を繰り返し送られても通さないため。
-// - db にはエンドポイントのトランザクションを渡す。前回の位置の行をロックし、同じ利用者の同時のリクエストを順番に処理する。
-// - now は Go から渡す（トランザクションの中では SQL の now() が変わらないため。テストでは任意の時刻を渡す）。
+//   - 断るときは problem のエラー（low_accuracy・out_of_campus・position_rejected）を返す。ハンドラーはそのまま返す。
+//   - 移動速度で断ったときは位置を更新しない。前回の正しい位置を残し、偽装した位置を繰り返し送られても通さないため。
+//   - db にはエンドポイントのトランザクションを渡す。profiles の行をロックし、同じ利用者の同時のリクエストを順番に処理する。
+//     user_last_positions の行は初めての位置ではまだないため、必ずある profiles の行をロックする。
+//   - now は Go から渡す（トランザクションの中では SQL の now() が変わらないため。テストでは任意の時刻を渡す）。
 //
 // DB のエラーは、位置を含まない形でそのまま返す（ハンドラーで 500 にする）。
 func (c *Checker) Verify(ctx context.Context, db sqlcgen.DBTX, userID pgtype.UUID, pos Position, now time.Time) error {
@@ -73,7 +74,11 @@ func (c *Checker) Verify(ctx context.Context, db sqlcgen.DBTX, userID pgtype.UUI
 		return problem.New(problem.OutOfCampus, msgOutOfCampus)
 	}
 
-	last, err := q.GetLastPositionForUpdate(ctx, sqlcgen.GetLastPositionForUpdateParams{
+	if _, err := q.LockProfileForLocation(ctx, userID); err != nil {
+		return fmt.Errorf("location: lock profile: %w", err)
+	}
+
+	last, err := q.GetLastPosition(ctx, sqlcgen.GetLastPositionParams{
 		Lng: pos.Lng, Lat: pos.Lat, UserID: userID,
 	})
 	switch {

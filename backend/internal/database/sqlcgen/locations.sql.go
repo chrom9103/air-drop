@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getLastPositionForUpdate = `-- name: GetLastPositionForUpdate :one
+const getLastPosition = `-- name: GetLastPosition :one
 select
   accuracy_m,
   recorded_at,
@@ -21,26 +21,24 @@ select
   )::float8 as distance_m
 from public.user_last_positions
 where user_id = $3
-for update
 `
 
-type GetLastPositionForUpdateParams struct {
+type GetLastPositionParams struct {
 	Lng    float64
 	Lat    float64
 	UserID pgtype.UUID
 }
 
-type GetLastPositionForUpdateRow struct {
+type GetLastPositionRow struct {
 	AccuracyM  float32
 	RecordedAt pgtype.Timestamptz
 	DistanceM  float64
 }
 
-// 前回の位置の誤差・時刻と、今回の位置までの距離（m）を返す。
-// 同じ利用者の同時のリクエストを順番に処理するため、行をロックする（トランザクションの中で呼ぶ）。
-func (q *Queries) GetLastPositionForUpdate(ctx context.Context, arg GetLastPositionForUpdateParams) (GetLastPositionForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, getLastPositionForUpdate, arg.Lng, arg.Lat, arg.UserID)
-	var i GetLastPositionForUpdateRow
+// 前回の位置の誤差・時刻と、今回の位置までの距離（m）を返す。LockProfileForLocation の後に呼ぶ。
+func (q *Queries) GetLastPosition(ctx context.Context, arg GetLastPositionParams) (GetLastPositionRow, error) {
+	row := q.db.QueryRow(ctx, getLastPosition, arg.Lng, arg.Lat, arg.UserID)
+	var i GetLastPositionRow
 	err := row.Scan(&i.AccuracyM, &i.RecordedAt, &i.DistanceM)
 	return i, err
 }
@@ -71,6 +69,22 @@ func (q *Queries) IsInCampus(ctx context.Context, arg IsInCampusParams) (bool, e
 	var in_campus bool
 	err := row.Scan(&in_campus)
 	return in_campus, err
+}
+
+const lockProfileForLocation = `-- name: LockProfileForLocation :one
+select id
+from public.profiles
+where id = $1
+for update
+`
+
+// 同じ利用者の同時のリクエストを順番に処理するため、profiles の行をロックする（トランザクションの中で呼ぶ）。
+// user_last_positions の行は初めての位置ではまだないため、必ずある profiles の行をロックする。
+func (q *Queries) LockProfileForLocation(ctx context.Context, userID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockProfileForLocation, userID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const upsertLastPosition = `-- name: UpsertLastPosition :exec
