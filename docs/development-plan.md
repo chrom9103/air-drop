@@ -265,6 +265,8 @@ flowchart LR
 
 #### エンドポイント（API）
 
+各エンドポイントのPRは、そのタスクIDの受け入れテスト（`backend/acceptance/`、`go test -tags acceptance ./acceptance/ -run '^TestAPIxx_'`）がすべて通ることを完了条件にします（[backend.md](./backend.md#apiの受け入れテスト)）。
+
 | ID | タスク | 内容 | PR | 依存 | M |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | API-01 | 自分の状態・同意・ニックネーム | `GET /v1/me`、`POST /v1/me/guidelines-agreement`、未同意のときの403、`PATCH /v1/me`（ニックネーム）、ニックネーム未設定のときの403 | 2 | BE-04 | M2 |

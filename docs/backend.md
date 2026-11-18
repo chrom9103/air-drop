@@ -113,6 +113,15 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 - `DATABASE_URL` がなければ、手元では統合テストを飛ばします（`t.Skip`）。CI（`CI=true`）では失敗させます。CIはリポジトリの Secret `DATABASE_URL` を読みます。
 - 手元で統合テストを流すときは、`DATABASE_URL` を環境変数に入れて `go test ./...` を実行します。開発用Supabaseに最新のマイグレーションが当たっていないと失敗します。
 
+### APIの受け入れテスト
+
+API-01〜11 の受け入れテストは `backend/acceptance/` にあります（ビルドタグ `acceptance`。普段の `go test ./...` と CI では動きません）。各 API の PR は、そのタスク ID の受け入れテストがすべて通ることを完了条件にします。
+
+- 実行：`DATABASE_URL` を環境変数に入れて、`go test -tags acceptance ./acceptance/ -run '^TestAPI04_'` のようにタスク ID で選びます。
+- サーバー全体をプロセスの中で組み立て（`buildHandler`）、`httptest` で呼びます。DB は統合テストと同じくロールバックするトランザクション、JWT は `testutil.NewIssuer`、Storage と Auth の管理 API は偽の Supabase です。
+- 前提のデータは DB に直接作るので、テストする API 以外の API ができていなくても流せます。
+- 詳しくは [backend/acceptance/README.md](../backend/acceptance/README.md) を見てください。
+
 ### テスト用のJWT
 
 認証が要るエンドポイントのテストでは、本物のSupabaseからJWTを取らず、`testutil.NewIssuer(t)` で発行します（BE-07）。
