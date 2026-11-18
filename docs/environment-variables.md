@@ -35,8 +35,10 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `SUPABASE_SERVICE_ROLE_KEY` | **Secret** | Supabase のサービス権限のキー。新しい形式の **secret key（`sb_secret_…`）** を入れる（従来の `service_role` の JWT は使わない）。Storage の署名付き URL、利用者の削除に使う | 開発用 Supabase | 開発用 Supabase | BE-10 |
 | `INTERNAL_API_SECRET` | **Secret** | 内部 API（`/internal/...`）の共有の秘密鍵。`openssl rand -base64 32` などで作る | 任意の値 | ローカルとは別の値 | API-11 |
 | `CORS_ALLOWED_ORIGINS` | Variable | CORS で許可するフロントのオリジン | `http://localhost:3000` | フロントの URL（`*.workers.dev`） | BE-05 |
+| `LOCATION_MAX_ACCURACY_M` | Variable | 位置の確認で受け付ける誤差の上限（m）。省略時 `50`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
+| `LOCATION_MAX_SPEED_MPS` | Variable | 位置の確認で受け付ける移動速度の上限（m/s）。省略時 `10`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
 
-位置の確認のしきい値（誤差の上限、移動速度）も設定値にしますが、値が未決のため、名前は BE-08 で決めます。地図の位置をずらす幅の上限（仮の値 5m）も設定値にし、名前は BE-09 で決めます。
+位置の確認のしきい値は値が未決のため、当面はコードの省略時の値（仮）を使います。DEC-06 で値が決まったら、コードの省略時の値を変えるか、Variables に登録します。地図の位置をずらす幅の上限（仮の値 5m）も設定値にし、名前は BE-09 で決めます。
 
 ### 2.2. Frontend（Next.js、Cloudflare）
 
@@ -75,7 +77,7 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | API のデプロイ（OPS-01） | Workload Identity 連携のプロバイダーのリソース名 |
 | `GCP_SERVICE_ACCOUNT` | API のデプロイ（OPS-01） | デプロイに使うサービスアカウントのメールアドレス |
 | `CLOUDFLARE_ACCOUNT_ID` | フロントのデプロイ（OPS-02） | Cloudflare のアカウント ID |
-| `LOG_LEVEL`・`SUPABASE_URL`・`CORS_ALLOWED_ORIGINS` | API のデプロイ（OPS-01） | 2.1 を参照 |
+| `LOG_LEVEL`・`SUPABASE_URL`・`CORS_ALLOWED_ORIGINS`・`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS` | API のデプロイ（OPS-01） | 2.1 を参照。位置の確認のしきい値は、省略時の値から変えるときだけ登録する |
 | `NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | フロントのデプロイ（OPS-02）、Supabase の停止防止 ping（OPS-04） | 2.2 を参照 |
 | `NEXT_PUBLIC_API_URL` | フロントのデプロイ（OPS-02）、定期実行の `/internal/storage-cleanup`（OPS-04） | 2.2 を参照 |
 | `NEXT_PUBLIC_SITE_URL` | フロントのデプロイ（OPS-02） | 2.2 を参照 |

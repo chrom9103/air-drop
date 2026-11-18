@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -18,19 +19,28 @@ type Config struct {
 	DatabaseURL string
 	// SupabaseURL は Supabase のプロジェクトの URL。JWKS（JWT の公開鍵）の取得と、発行元（iss）の確認に使う。
 	SupabaseURL string
+	// LocationMaxAccuracyM は、位置の確認で受け付ける誤差の上限（m）。
+	LocationMaxAccuracyM float64
+	// LocationMaxSpeedMPS は、位置の確認で受け付ける移動速度の上限（m/s）。
+	LocationMaxSpeedMPS float64
 }
 
 const (
 	defaultPort     = 8080
 	defaultLogLevel = slog.LevelInfo
+	// 位置の確認のしきい値は仮の値。QA-01 の実測から DEC-06 で決め、環境変数で差し替える。
+	defaultLocationMaxAccuracyM = 50
+	defaultLocationMaxSpeedMPS  = 10
 )
 
 // Load は環境変数から設定を読み込む。getenv には os.Getenv を渡す（テストでは差し替える）。
 // 値が不正なときはエラーを返す。エラーには環境変数の名前だけを含め、値は含めない。
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Port:     defaultPort,
-		LogLevel: defaultLogLevel,
+		Port:                 defaultPort,
+		LogLevel:             defaultLogLevel,
+		LocationMaxAccuracyM: defaultLocationMaxAccuracyM,
+		LocationMaxSpeedMPS:  defaultLocationMaxSpeedMPS,
 	}
 
 	if v := getenv("PORT"); v != "" {
@@ -59,7 +69,32 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("config: SUPABASE_URL is required and must start with https://")
 	}
 
+	if v := getenv("LOCATION_MAX_ACCURACY_M"); v != "" {
+		f, err := parsePositive("LOCATION_MAX_ACCURACY_M", v)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.LocationMaxAccuracyM = f
+	}
+
+	if v := getenv("LOCATION_MAX_SPEED_MPS"); v != "" {
+		f, err := parsePositive("LOCATION_MAX_SPEED_MPS", v)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.LocationMaxSpeedMPS = f
+	}
+
 	return cfg, nil
+}
+
+// parsePositive は、正の有限な数を読む。エラーには環境変数の名前だけを含める。
+func parsePositive(name, v string) (float64, error) {
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 {
+		return 0, fmt.Errorf("config: %s must be a positive number", name)
+	}
+	return f, nil
 }
 
 func parseLogLevel(v string) (slog.Level, error) {

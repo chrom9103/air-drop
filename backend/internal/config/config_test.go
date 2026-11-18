@@ -112,3 +112,51 @@ func TestLoad_ErrorDoesNotContainDatabaseURL(t *testing.T) {
 		t.Errorf("error %q contains the database password", err)
 	}
 }
+
+func TestLoad_LocationDefaults(t *testing.T) {
+	cfg, err := Load(envFrom(validEnv()))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.LocationMaxAccuracyM != 50 {
+		t.Errorf("LocationMaxAccuracyM = %v, want 50", cfg.LocationMaxAccuracyM)
+	}
+	if cfg.LocationMaxSpeedMPS != 10 {
+		t.Errorf("LocationMaxSpeedMPS = %v, want 10", cfg.LocationMaxSpeedMPS)
+	}
+}
+
+func TestLoad_LocationFromEnv(t *testing.T) {
+	cfg, err := Load(envFrom(with(map[string]string{
+		"LOCATION_MAX_ACCURACY_M": "35.5",
+		"LOCATION_MAX_SPEED_MPS":  "8",
+	})))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.LocationMaxAccuracyM != 35.5 {
+		t.Errorf("LocationMaxAccuracyM = %v, want 35.5", cfg.LocationMaxAccuracyM)
+	}
+	if cfg.LocationMaxSpeedMPS != 8 {
+		t.Errorf("LocationMaxSpeedMPS = %v, want 8", cfg.LocationMaxSpeedMPS)
+	}
+}
+
+func TestLoad_LocationInvalid(t *testing.T) {
+	for _, name := range []string{"LOCATION_MAX_ACCURACY_M", "LOCATION_MAX_SPEED_MPS"} {
+		for _, v := range []string{"abc", "0", "-1", "NaN", "Inf"} {
+			t.Run(name+"="+v, func(t *testing.T) {
+				_, err := Load(envFrom(with(map[string]string{name: v})))
+				if err == nil {
+					t.Fatal("Load() error = nil, want error")
+				}
+				if !strings.Contains(err.Error(), name) {
+					t.Errorf("error %q does not name %s", err, name)
+				}
+				if strings.Contains(err.Error(), v) {
+					t.Errorf("error %q contains the value %q", err, v)
+				}
+			})
+		}
+	}
+}
