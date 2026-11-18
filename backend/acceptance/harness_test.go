@@ -4,6 +4,7 @@ package acceptance
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/server"
@@ -30,6 +32,8 @@ const (
 // appDeps は、サーバー全体のハンドラーを組み立てるのに使う依存。
 // 本番では cmd/api が環境変数から作るものを、テスト用の値で渡す。
 type appDeps struct {
+	// Ctx は、サーバーが動いている間続く context（cmd/api の baseCtx の代わり）。テストが終わると止まる。
+	Ctx context.Context
 	// Logger は、ログを h.logs に書き出す。ログに個人情報が出ていないかを、テストの最後に確かめる。
 	Logger *slog.Logger
 	// DB は、テストのトランザクション。最後にロールバックする。
@@ -46,10 +50,14 @@ type appDeps struct {
 // buildHandler は、テストで呼ぶサーバー全体のハンドラーを作る。
 //
 // 受け入れテストのうち、実装に合わせて書き換えるのはこの関数だけにする。
-// 各 API の PR で、サーバーが依存（DB、認証、Storage、内部 API の秘密鍵など）を受け取るようになったら、
-// d の値を渡すように書き換える。今は依存を受け取る口がないので、/health だけのハンドラーを返す。
-func buildHandler(d appDeps) http.Handler {
-	return server.New(d.Logger)
+// 各 API の PR で、サーバーが依存（DB、Storage、内部 API の秘密鍵など）を受け取るようになったら、
+// d の値を渡すように書き換える。認証は cmd/api と同じく、SupabaseURL の JWKS で確かめる。
+func buildHandler(d appDeps) (http.Handler, error) {
+	verifier, err := auth.NewJWKSVerifier(d.Ctx, d.SupabaseURL)
+	if err != nil {
+		return nil, err
+	}
+	return server.New(d.Logger, verifier), nil
 }
 
 // harness は、1つのテストで使う環境（トランザクション、JWT の発行、偽の Supabase、ハンドラー）。
@@ -83,13 +91,18 @@ func newHarness(t *testing.T) *harness {
 	h.addSensitive(testServiceRoleKey, testInternalAPISecret, fakeUploadToken, fakeReadToken,
 		defaultDisplayName, defaultBodyText)
 
-	h.handler = buildHandler(appDeps{
+	handler, err := buildHandler(appDeps{
+		Ctx:               t.Context(),
 		Logger:            logging.New(h.logs, slog.LevelDebug),
 		DB:                h.tx,
 		SupabaseURL:       h.fake.URL(),
 		ServiceRoleKey:    testServiceRoleKey,
 		InternalAPISecret: testInternalAPISecret,
 	})
+	if err != nil {
+		t.Fatalf("サーバーのハンドラーを組み立てられません: %v", err)
+	}
+	h.handler = handler
 
 	t.Cleanup(h.checkLogs)
 	return h
@@ -102,6 +115,21 @@ func (h *harness) addSensitive(values ...string) {
 			h.sensitive = append(h.sensitive, v)
 		}
 	}
+}
+
+// claims は、sub の利用者がログインしたときと同じ形のクレームを返す。
+// iss は、サーバーに SUPABASE_URL として渡した偽の Supabase の URL に合わせる
+// （本物の Supabase Auth も <SUPABASE_URL>/auth/v1 を iss にする）。
+func (h *harness) claims(sub string) testutil.Claims {
+	c := h.issuer.DefaultClaims(sub)
+	c.Issuer = h.fake.URL() + "/auth/v1"
+	return c
+}
+
+// bearer は、claims に署名したトークンを Authorization ヘッダーの値（"Bearer <JWT>"）にして返す。
+func (h *harness) bearer(sub string) string {
+	h.t.Helper()
+	return "Bearer " + h.issuer.Token(h.t, h.claims(sub))
 }
 
 // checkLogs は、ログに個人情報や秘密の値が出ていないことを確かめる（docs/logging-and-errors.md）。
