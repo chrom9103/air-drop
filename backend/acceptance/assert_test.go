@@ -171,16 +171,19 @@ type endpoint struct {
 
 func (e endpoint) String() string { return e.Method + " " + e.Path }
 
-// checkAuthRequired は、トークンがない・不正・期限切れ・別の鍵で署名したとき、401 unauthorized になることを確かめる。
+// checkAuthRequired は、トークンがない・不正・期限切れ・別の鍵で署名した・発行元が違うとき、401 unauthorized になることを確かめる。
 func checkAuthRequired(t *testing.T, h *harness, eps ...endpoint) {
 	t.Helper()
 	u := h.newUser(agreed())
-	expired := h.issuer.DefaultClaims(u.ID)
+	expired := h.claims(u.ID)
 	expired.IssuedAt = time.Now().Add(-2 * time.Hour)
 	expired.ExpiresAt = time.Now().Add(-time.Hour)
 	expiredToken := "Bearer " + h.issuer.Token(t, expired)
-	other := testutil.NewIssuer(t).Bearer(t, u.ID)
-	h.addSensitive(expiredToken, other)
+	// 署名だけが違う（iss などは正しい）トークン。
+	other := "Bearer " + testutil.NewIssuer(t).Token(t, h.claims(u.ID))
+	// 署名は正しいが、発行元（iss）が SUPABASE_URL と違うトークン。
+	wrongIssuer := "Bearer " + h.issuer.Token(t, h.issuer.DefaultClaims(u.ID))
+	h.addSensitive(expiredToken, other, wrongIssuer)
 
 	cases := []struct {
 		name          string
@@ -191,6 +194,7 @@ func checkAuthRequired(t *testing.T, h *harness, eps ...endpoint) {
 		{"JWT ではない", "Bearer not-a-jwt"},
 		{"期限切れ", expiredToken},
 		{"別の鍵で署名した", other},
+		{"発行元が違う", wrongIssuer},
 	}
 	for _, ep := range eps {
 		for _, c := range cases {

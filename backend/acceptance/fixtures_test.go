@@ -81,7 +81,7 @@ func (h *harness) newUser(opts ...userOption) user {
 			h.exec(`update public.profiles set role = 'admin' where id = $1::uuid`, u.ID)
 		}
 	}
-	u.Bearer = h.issuer.Bearer(h.t, u.ID)
+	u.Bearer = h.bearer(u.ID)
 	h.addSensitive(u.Bearer)
 	return u
 }

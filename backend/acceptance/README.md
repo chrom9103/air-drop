@@ -33,7 +33,7 @@ go test -tags acceptance ./acceptance/ -list '^TestAPI'    # テストの一覧�
 
 - **サーバー全体をプロセスの中で動かす**：`buildHandler`（`harness_test.go`）がハンドラーを組み立て、`httptest` で HTTP のリクエストを送ります。内部のパッケージの型ではなく、HTTP の入出力だけを確かめます。
 - **データを残さない**：DB はテストごとのトランザクション（`testutil.NewTx`）で、最後に必ずロールバックします。開発用 Supabase は公開環境と共有で、`drop_markers` は Realtime で配信されるためです（[docs/backend.md](../../docs/backend.md) の統合テスト）。
-- **JWT**：`testutil.NewIssuer` で発行します。本物の Supabase からは取りません。
+- **JWT**：`testutil.NewIssuer` の鍵で署名します（`harness.bearer`）。本物の Supabase からは取りません。iss は、サーバーに `SUPABASE_URL` として渡す偽の Supabase の URL（`<URL>/auth/v1`）に合わせます。
 - **偽の Supabase**：Storage（署名付き URL、ファイルの削除）と Auth の管理 API（利用者の削除）はロールバックできないので、`fakeSupabase`（`fakesupabase_test.go`）が受けます。JWKS もここで配ります。サーバーには `SUPABASE_URL` の代わりにこの URL を渡します。
 - **API ごとに独立**：同意、ニックネーム、管理者、Drop、拾った記録、通報などの前提は、テストする API を通さず DB に直接作ります（`fixtures_test.go`）。そのため、ほかの API ができていなくても、1つの API のテストを流せます。
 - **ログの確認**：テストの最後に、トークン、ニックネーム、本文、署名付き URL などがログに出ていないことを確かめます（[docs/logging-and-errors.md](../../docs/logging-and-errors.md)）。
