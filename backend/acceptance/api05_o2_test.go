@@ -163,6 +163,13 @@ func TestAPI05_Unavailable(t *testing.T) {
 	h := newHarness(t)
 	author := h.newUser(poster("受け入れテスト作者"))
 	sender := h.newUser(agreed())
+
+	// 対照：送れる Drop なら送れる（ルートがないときの 404 で、このテストが通らないようにする）。
+	control := h.newUser(agreed())
+	available := h.insertDrop(dropSpec{Author: author})
+	h.insertCatch(control, available)
+	expectStatus(t, h.withPosition(control, http.MethodPost, o2Path(available), positionBody(campusCenter.at(10))), http.StatusOK)
+
 	ids := map[string]string{
 		"寿命が尽きた": h.insertDrop(dropSpec{Author: author, ExpiresIn: -time.Minute}),
 		"非表示":    h.insertDrop(dropSpec{Author: author, Hidden: true}),

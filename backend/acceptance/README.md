@@ -36,6 +36,7 @@ go test -tags acceptance ./acceptance/ -list '^TestAPI'    # テストの一覧�
 - **JWT**：`testutil.NewIssuer` の鍵で署名します（`harness.bearer`）。本物の Supabase からは取りません。iss は、サーバーに `SUPABASE_URL` として渡す偽の Supabase の URL（`<URL>/auth/v1`）に合わせます。
 - **偽の Supabase**：Storage（署名付き URL、ファイルの削除）と Auth の管理 API（利用者の削除）はロールバックできないので、`fakeSupabase`（`fakesupabase_test.go`）が受けます。JWKS もここで配ります。サーバーには `SUPABASE_URL` の代わりにこの URL を渡します。
 - **API ごとに独立**：同意、ニックネーム、管理者、Drop、拾った記録、通報などの前提は、テストする API を通さず DB に直接作ります（`fixtures_test.go`）。そのため、ほかの API ができていなくても、1つの API のテストを流せます。
+- **404 を期待するテストには対照を入れる**：ルートがないときも 404 `not_found` になるので、同じテストで「正しい Drop なら成功する」ことも確かめます。実装がないのに通ってしまうのを防ぐためです。
 - **ログの確認**：テストの最後に、トークン、ニックネーム、本文、署名付き URL などがログに出ていないことを確かめます（[docs/logging-and-errors.md](../../docs/logging-and-errors.md)）。
 
 ## 実装の PR でやること

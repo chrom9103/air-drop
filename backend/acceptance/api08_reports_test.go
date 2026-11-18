@@ -112,9 +112,14 @@ func TestAPI08_Unreachable(t *testing.T) {
 	reporter := h.newUser(agreed())
 	notCaught := h.insertDrop(dropSpec{Author: author})
 
+	// 対照：拾った Drop なら通報できる（ルートがないときの 404 で、このテストが通らないようにする）。
+	caught := h.insertDrop(dropSpec{Author: author})
+	h.insertCatch(reporter, caught)
+	expect2xx(t, h.as(reporter, http.MethodPost, reportsPath(caught), reportBody(nil)))
+
 	expectProblem(t, h.as(reporter, http.MethodPost, reportsPath(notCaught), reportBody(nil)), presumedReportUnreachableCode)
 	expectProblem(t, h.as(reporter, http.MethodPost, reportsPath(newUUID()), reportBody(nil)), presumedReportUnreachableCode)
-	if n := h.count(`select count(*) from public.reports where reporter_id = $1::uuid`, reporter.ID); n != 0 {
+	if n := h.count(`select count(*) from public.reports where reporter_id = $1::uuid and drop_id <> $2::uuid`, reporter.ID, caught); n != 0 {
 		t.Errorf("通報できないのに reports に %d 行あります", n)
 	}
 }

@@ -131,6 +131,12 @@ func TestAPI04_Unavailable(t *testing.T) {
 	author := h.newUser(poster("受け入れテスト作者"))
 	catcher := h.newUser(agreed())
 
+	// 対照：拾える Drop なら拾えて読める（ルートがないときの 404 で、このテストが通らないようにする）。
+	control := h.newUser(agreed())
+	available := h.insertDrop(dropSpec{Author: author})
+	expectStatus(t, h.withPosition(control, http.MethodPost, catchPath(available), positionBody(campusCenter.at(10))), http.StatusOK)
+	expectStatus(t, h.as(control, http.MethodGet, dropPath(available), nil), http.StatusOK)
+
 	ids := map[string]string{
 		"寿命が尽きた": h.insertDrop(dropSpec{Author: author, ExpiresIn: -time.Minute}),
 		"非表示":    h.insertDrop(dropSpec{Author: author, Hidden: true}),
@@ -184,6 +190,9 @@ func TestAPI04_GetAfterGone(t *testing.T) {
 	hidden := h.insertDrop(dropSpec{Author: author})
 	h.insertCatch(reader, expired)
 	h.insertCatch(reader, hidden)
+	// 対照：寿命が残っていて表示中のうちは読める（ルートがないときの 404 で、このテストが通らないようにする）。
+	expectStatus(t, h.as(reader, http.MethodGet, dropPath(expired), nil), http.StatusOK)
+	expectStatus(t, h.as(reader, http.MethodGet, dropPath(hidden), nil), http.StatusOK)
 	h.exec(`update public.drops set expires_at = now() - interval '1 minute' where id = $1::uuid`, expired)
 	h.exec(`update public.drops set status = 'hidden', hidden_at = now() where id = $1::uuid`, hidden)
 
