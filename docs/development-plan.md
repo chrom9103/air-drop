@@ -94,10 +94,10 @@ flowchart LR
   DB02["DB-02 profiles"]:::done
   DB03["DB-03 campus<br/>＋CON-02"]:::done
   DB04["DB-04 drops"]:::done
-  DB05["DB-05 drop_markers"]
-  DB06["DB-06 catches・o2_events"]
-  DB07["DB-07 reports"]
-  DB08["DB-08 user_last_positions"]
+  DB05["DB-05 drop_markers"]:::done
+  DB06["DB-06 catches・o2_events"]:::done
+  DB07["DB-07 reports"]:::done
+  DB08["DB-08 user_last_positions"]:::done
   DB09["DB-09 期限切れ削除"]
   DB10["DB-10 Storageバケット"]:::done
   DB11["DB-11 RLSテスト"]
@@ -119,11 +119,11 @@ flowchart LR
   BE01["BE-01 DB接続"]:::done
   BE02["BE-02 sqlc<br/>＋DB-02"]:::done
   BE03["BE-03 エラー形式"]:::done
-  BE04["BE-04 認証ミドルウェア<br/>＋S-02"]:::crit
+  BE04["BE-04 認証ミドルウェア<br/>＋S-02"]:::done
   BE05["BE-05 CORS・レート制限"]
   BE06["BE-06 OpenAPI・型生成<br/>＋S-05"]:::done
-  BE07["BE-07 テスト基盤"]
-  BE08["BE-08 位置の確認<br/>＋DB-03, DB-08"]
+  BE07["BE-07 テスト基盤"]:::done
+  BE08["BE-08 位置の確認<br/>＋DB-03, DB-08"]:::done
   BE09["BE-09 位置のぼかし<br/>＋DEC-05"]
   BE10["BE-10 Storage部品<br/>＋DB-10"]
   API01["API-01 me・同意"]:::crit
@@ -162,8 +162,8 @@ flowchart LR
   classDef crit fill:#dbeafe,stroke:#2563eb,stroke-width:2px
   classDef done fill:#4b5563,stroke:#1f2937,color:#ffffff
   classDef later fill:#f8fafc,stroke:#94a3b8
-  S05(["S-05 フロント雛形"]):::done --> FE01["FE-01 認証<br/>＋S-02"]:::done & FE03["FE-03 位置情報フック"]:::done & FE04["FE-04 UI基盤<br/>＋DEC-04"]
-  FE01 --> FE02["FE-02 APIクライアント<br/>＋BE-06"]
+  S05(["S-05 フロント雛形"]):::done --> FE01["FE-01 認証<br/>＋S-02"]:::done & FE03["FE-03 位置情報フック"]:::done & FE04["FE-04 UI基盤<br/>＋DEC-04"]:::done
+  FE01 --> FE02["FE-02 APIクライアント<br/>＋BE-06"]:::done
   FE03 --> FE06["FE-06 地図の土台<br/>＋FE-04, DB-03"]
   FE06 --> FE07["FE-07 光の粒<br/>＋DB-05"]
   FE07 --> FE09["FE-09 拾う流れ B2〜B4<br/>＋API-04"]
