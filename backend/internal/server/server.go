@@ -15,7 +15,6 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/me"
 	"github.com/chrom9103/air-drop/backend/internal/middleware"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
-	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/ratelimit"
 )
 
@@ -32,6 +31,13 @@ type Options struct {
 	RateLimitPerMinute int
 }
 
+// Profiles は、profiles の行の読み書き。認証のミドルウェア（auth.ProfileEnsurer）と、
+// /v1/me のハンドラー（me.Profiles）が使う。本番は profile.Store。テストでは偽物を渡せる。
+type Profiles interface {
+	auth.ProfileEnsurer
+	me.Profiles
+}
+
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
@@ -41,7 +47,7 @@ type Options struct {
 // ミドルウェアは、認証（auth.Authenticate）→ レート制限 → 認可（auth.Authorize）の順に付ける。
 // レート制限は利用者 ID で数えるので認証の後に付け、上限を超えたリクエストは DB を使わずに断る。
 // 認可で断るリクエスト（未同意の 403 など）も、上限に数える。
-func New(logger *slog.Logger, verifier auth.Verifier, profiles *profile.Store, opts Options) http.Handler {
+func New(logger *slog.Logger, verifier auth.Verifier, profiles Profiles, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -62,9 +68,9 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles *profile.Store, o
 }
 
 // RegisterAll は、Huma API にすべてのリソースのエンドポイントを登録する。
-// profiles は、認証のミドルウェアと同じ Store を渡す（server.New）。OpenAPI の生成では DB を使わないので、
-// profile.NewStore(nil) でもよい。
-func RegisterAll(api huma.API, profiles *profile.Store) {
+// profiles は、認証のミドルウェアと同じものを渡す（server.New）。OpenAPI の生成では呼ばれないので、
+// DB を持たない profile.NewStore(nil) でもよい。
+func RegisterAll(api huma.API, profiles Profiles) {
 	health.Register(api)
 	me.New(profiles).Register(api)
 }
