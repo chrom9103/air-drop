@@ -58,6 +58,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
    - Huma の `ErrorDetail` と `errors` 配列はAPIレスポンスに含めない（[logging-and-errors.md](./logging-and-errors.md#32-backend-の-api-エラーレスポンス)）。
+   - 入力の検証は Huma に任せ、エンドポイントごとにボディを読み直さない。Huma が作る検証のエラー（422）、大きすぎるボディ（413）、読めない Content-Type（415）は、`internal/problem` が `huma.NewError` の中で `400 invalid_request` にする。ボディのキーは大文字小文字を区別して検証し（`huma.ValidateStrictCasing`）、スキーマにないキーは Huma の既定（`additionalProperties: false`）で断る。位置の失敗の 422 は `problem.New` で作るので、変わらない。
    - リポジトリ直下で `go -C backend run ./cmd/openapi` を実行してHumaから `backend/openapi.json` を出力し、Orvalでフロントの型とFetch関数を生成する。`go -C backend` が生成コマンドの作業ディレクトリを `backend/` に固定する。CIで生成差分を検査する。
 6. **CORS・レート制限**:
    - CORSはフロントのURL（`*.workers.dev` のオリジン）だけ許可する。ワイルドカード（`*.workers.dev` 全体）は許可しない。利用者ごとに総リクエスト数の上限をかける。
