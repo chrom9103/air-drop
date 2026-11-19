@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { signInWithDiscord } from "./auth";
+import { signInWithDiscord, signOutLocally } from "./auth";
 import { createClient } from "./client";
 
 vi.mock("./client", () => ({
@@ -39,5 +39,33 @@ describe("signInWithDiscord", () => {
       "NEXT_PUBLIC_SITE_URL を設定してください",
     );
     expect(signInWithOAuth).not.toHaveBeenCalled();
+  });
+});
+
+describe("signOutLocally", () => {
+  const signOut = vi.fn();
+
+  beforeEach(() => {
+    vi.mocked(createClient).mockReturnValue({
+      auth: { signOut },
+    } as never);
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("この端末のセッションだけを消す（scope: local）", async () => {
+    signOut.mockResolvedValue({ error: null });
+
+    await signOutLocally();
+
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+
+  it("消すのに失敗しても、例外を投げない", async () => {
+    signOut.mockRejectedValue(new Error("failed"));
+
+    await expect(signOutLocally()).resolves.toBeUndefined();
   });
 });
