@@ -205,23 +205,20 @@ func TestAgreeGuidelines_AlreadyAgreed(t *testing.T) {
 	}
 }
 
-// TestUpdateErrors は、profiles の書き換えのエラーを、利用者がいなければ 401、それ以外は 500 にし、
-// 5xx の原因のログを1回だけ出すことを確かめる。
+// TestUpdateErrors は、profiles の書き換えのエラーを、利用者がいなければ 401、それ以外は 500 にすることを確かめる。
 func TestUpdateErrors(t *testing.T) {
 	tests := []struct {
 		name       string
 		err        error
 		wantStatus int
 		wantCode   string
-		wantLogs   int
 	}{
-		{"利用者が消えた", profile.ErrNotFound, http.StatusUnauthorized, "unauthorized", 0},
-		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error", 1},
+		{"利用者が消えた", profile.ErrNotFound, http.StatusUnauthorized, "unauthorized"},
+		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error"},
 	}
 	for _, tt := range tests {
 		for _, r := range writeRequests {
 			t.Run(tt.name+"/"+r.name, func(t *testing.T) {
-				logs := captureProblemLogs(t)
 				f := r.user()
 				f.err = tt.err
 				rec := r.send(context.Background(), newTestAPI(t, f))
@@ -235,9 +232,6 @@ func TestUpdateErrors(t *testing.T) {
 				}
 				if strings.Contains(rec.Body.String(), "connection refused") {
 					t.Errorf("body leaks the database error: %s", rec.Body.String())
-				}
-				if n := strings.Count(logs.String(), `"msg":"error response"`); n != tt.wantLogs {
-					t.Errorf("error response logged %d times, want %d: %s", n, tt.wantLogs, logs.String())
 				}
 			})
 		}

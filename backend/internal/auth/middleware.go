@@ -135,15 +135,15 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 
 		// 1. profiles の行を用意して読む（期限は profile.Store が付ける）
 		p, err := profiles.EnsureProfile(ctx.Context(), id)
-		if err != nil {
-			status, msg := profileErrorStatus(ctx.Context(), err)
-			if status == statusClientClosedRequest {
-				// クライアントが切断した。本文は届かないので書かない
-				ctx.SetStatus(status)
-				return
-			}
-			// エラーは huma.WriteErr の中で1回だけ作る（5xx の原因のログも1回だけ出る）
-			_ = huma.WriteErr(api, ctx, status, msg, err)
+		switch {
+		case err == nil:
+		case errors.Is(ctx.Context().Err(), context.Canceled):
+			// クライアントが切断した。サーバーの障害ではないので、5xx として記録しない
+			ctx.SetStatus(statusClientClosedRequest)
+			return
+		default:
+			se := ProfileError(ctx.Context(), err)
+			_ = huma.WriteErr(api, ctx, se.GetStatus(), se.Error(), err)
 			return
 		}
 
