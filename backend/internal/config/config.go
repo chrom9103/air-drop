@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config はサーバーの設定。
@@ -20,6 +21,11 @@ type Config struct {
 	DatabaseURL string
 	// SupabaseURL は Supabase のプロジェクトの URL。JWKS（JWT の公開鍵）の取得と、発行元（iss）の確認に使う。
 	SupabaseURL string
+	// SupabaseServiceRoleKey は Supabase のサービス権限のキー（新しい形式の secret key、sb_secret_…）。
+	// Storage の署名付き URL の発行と、利用者の削除に使う。秘密情報なので、ログやエラーに出さない。
+	SupabaseServiceRoleKey string
+	// StorageSignedURLTTL は、Storage の署名付き URL（アップロード用・読み取り用）の有効期限。
+	StorageSignedURLTTL time.Duration
 	// LocationMaxAccuracyM は、位置の確認で受け付ける誤差の上限（m）。
 	LocationMaxAccuracyM float64
 	// LocationMaxSpeedMPS は、位置の確認で受け付ける移動速度の上限（m/s）。
@@ -39,6 +45,10 @@ const (
 	defaultLocationMaxSpeedMPS  = 10
 	// 利用者ごとのリクエスト数の上限は仮の値（docs/api/README.md §6 の未決）。環境変数で差し替える。
 	defaultRateLimitPerMinute = 60
+	// 署名付き URL の有効期限は仮の値（docs/api/README.md §6 の未決。案：10分）。環境変数で差し替える。
+	defaultStorageSignedURLTTL = 10 * time.Minute
+	// serviceRoleKeyPrefix は、新しい形式の secret key の接頭辞。従来の service_role の JWT は使わない。
+	serviceRoleKeyPrefix = "sb_secret_"
 )
 
 // Load は環境変数から設定を読み込む。getenv には os.Getenv を渡す（テストでは差し替える）。
@@ -50,6 +60,7 @@ func Load(getenv func(string) string) (Config, error) {
 		LocationMaxAccuracyM: defaultLocationMaxAccuracyM,
 		LocationMaxSpeedMPS:  defaultLocationMaxSpeedMPS,
 		RateLimitPerMinute:   defaultRateLimitPerMinute,
+		StorageSignedURLTTL:  defaultStorageSignedURLTTL,
 	}
 
 	if v := getenv("PORT"); v != "" {
@@ -76,6 +87,20 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.SupabaseURL = strings.TrimRight(getenv("SUPABASE_URL"), "/")
 	if !strings.HasPrefix(cfg.SupabaseURL, "https://") {
 		return Config{}, fmt.Errorf("config: SUPABASE_URL is required and must start with https://")
+	}
+
+	cfg.SupabaseServiceRoleKey = getenv("SUPABASE_SERVICE_ROLE_KEY")
+	if !strings.HasPrefix(cfg.SupabaseServiceRoleKey, serviceRoleKeyPrefix) ||
+		len(cfg.SupabaseServiceRoleKey) == len(serviceRoleKeyPrefix) {
+		return Config{}, fmt.Errorf("config: SUPABASE_SERVICE_ROLE_KEY is required and must be a secret key (sb_secret_...)")
+	}
+
+	if v := getenv("STORAGE_SIGNED_URL_TTL_SECONDS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return Config{}, fmt.Errorf("config: STORAGE_SIGNED_URL_TTL_SECONDS must be a positive integer")
+		}
+		cfg.StorageSignedURLTTL = time.Duration(n) * time.Second
 	}
 
 	if v := getenv("LOCATION_MAX_ACCURACY_M"); v != "" {

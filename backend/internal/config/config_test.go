@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func envFrom(m map[string]string) func(string) string {
@@ -14,8 +15,9 @@ func envFrom(m map[string]string) func(string) string {
 // validEnv は必須の環境変数だけを持つ環境。各テストはこれに変数を足したり消したりして使う。
 func validEnv() map[string]string {
 	return map[string]string{
-		"DATABASE_URL": "postgresql://user:pass@localhost:6543/postgres",
-		"SUPABASE_URL": "https://example.supabase.co",
+		"DATABASE_URL":              "postgresql://user:pass@localhost:6543/postgres",
+		"SUPABASE_URL":              "https://example.supabase.co",
+		"SUPABASE_SERVICE_ROLE_KEY": "sb_secret_config-test-key",
 	}
 }
 
@@ -92,6 +94,7 @@ func TestLoad_Invalid(t *testing.T) {
 		{"PORTが0", map[string]string{"PORT": "0"}},
 		{"PORTが範囲外", map[string]string{"PORT": "65536"}},
 		{"LOG_LEVELが不明", map[string]string{"LOG_LEVEL": "verbose"}},
+		{"SUPABASE_SERVICE_ROLE_KEYが未設定", map[string]string{"SUPABASE_SERVICE_ROLE_KEY": ""}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -239,6 +242,73 @@ func TestLoad_RateLimitPerMinuteInvalid(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), "RATE_LIMIT_PER_MINUTE") {
 				t.Errorf("error %q does not name RATE_LIMIT_PER_MINUTE", err)
+			}
+		})
+	}
+}
+
+func TestLoad_SupabaseServiceRoleKey(t *testing.T) {
+	cfg, err := Load(envFrom(validEnv()))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.SupabaseServiceRoleKey != "sb_secret_config-test-key" {
+		t.Error("SupabaseServiceRoleKey に SUPABASE_SERVICE_ROLE_KEY の値が入っていません")
+	}
+}
+
+// 新しい形式の secret key（sb_secret_…）でなければ起動しない。エラーにはキーの値を含めない。
+func TestLoad_SupabaseServiceRoleKeyInvalid(t *testing.T) {
+	tests := map[string]string{
+		"プレースホルダー":    "hoge-s3cret",
+		"従来の JWT":     "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.s3cret",
+		"公開キー":        "sb_publishable_s3cret",
+		"接頭辞だけ":       "sb_secret_",
+		"接頭辞の前に空白がある": " sb_secret_s3cret",
+	}
+	for name, v := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(envFrom(with(map[string]string{"SUPABASE_SERVICE_ROLE_KEY": v})))
+			if err == nil {
+				t.Fatal("Load() error = nil, want error")
+			}
+			if !strings.Contains(err.Error(), "SUPABASE_SERVICE_ROLE_KEY") {
+				t.Errorf("error %q does not name SUPABASE_SERVICE_ROLE_KEY", err)
+			}
+			if strings.Contains(err.Error(), "s3cret") {
+				t.Errorf("error %q contains the key", err)
+			}
+		})
+	}
+}
+
+func TestLoad_StorageSignedURLTTL(t *testing.T) {
+	cfg, err := Load(envFrom(validEnv()))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.StorageSignedURLTTL != 10*time.Minute {
+		t.Errorf("StorageSignedURLTTL = %v, want 10m", cfg.StorageSignedURLTTL)
+	}
+
+	cfg, err = Load(envFrom(with(map[string]string{"STORAGE_SIGNED_URL_TTL_SECONDS": "300"})))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.StorageSignedURLTTL != 5*time.Minute {
+		t.Errorf("StorageSignedURLTTL = %v, want 5m", cfg.StorageSignedURLTTL)
+	}
+}
+
+func TestLoad_StorageSignedURLTTLInvalid(t *testing.T) {
+	for _, v := range []string{"abc", "0", "-1", "1.5", "10m"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := Load(envFrom(with(map[string]string{"STORAGE_SIGNED_URL_TTL_SECONDS": v})))
+			if err == nil {
+				t.Fatal("Load() error = nil, want error")
+			}
+			if !strings.Contains(err.Error(), "STORAGE_SIGNED_URL_TTL_SECONDS") {
+				t.Errorf("error %q does not name STORAGE_SIGNED_URL_TTL_SECONDS", err)
 			}
 		})
 	}
