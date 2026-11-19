@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -184,5 +185,43 @@ func TestNew_CORSOnHealth(t *testing.T) {
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
 		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
+	}
+}
+
+// TestNew_RateLimitsBeforeProfile は、レート制限がトークンの確認の後、profiles の行の読み込みと認可の確認の前にあることを確かめる。
+// ガイドラインに未同意の利用者が同意の要るエンドポイントを続けて呼ぶと、403 guidelines_required も上限に数え、
+// 上限を超えたら profiles の行を読まずに 429 を返す。
+func TestNew_RateLimitsBeforeProfile(t *testing.T) {
+	const limit = 2
+	verifier := auth.VerifierFunc(func(_ context.Context, token string) (uuid.UUID, error) {
+		return uuid.Parse(token)
+	})
+	ensured := 0
+	profiles := auth.ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (auth.Profile, error) {
+		ensured++
+		return auth.Profile{ID: id, Role: auth.RoleUser}, nil // 未同意
+	})
+	h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo), verifier, profiles, Deps{}, Options{RateLimitPerMinute: limit})
+	user := uuid.New()
+
+	patch := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPatch, "/v1/me", strings.NewReader(`{"nickname":"a"}`))
+		req.Header.Set("Authorization", "Bearer "+user.String())
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for i := range limit {
+		if rec := patch(); rec.Code != http.StatusForbidden {
+			t.Fatalf("request %d: status = %d, want %d", i+1, rec.Code, http.StatusForbidden)
+		}
+	}
+	if rec := patch(); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusTooManyRequests)
+	}
+	if ensured != limit {
+		t.Errorf("EnsureProfile calls = %d, want %d (not called after the limit)", ensured, limit)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 
+	"github.com/chrom9103/air-drop/backend/internal/database"
 	// 401 に code を付ける huma.NewError の差し替え（init）を、本番と同じく効かせる
 	_ "github.com/chrom9103/air-drop/backend/internal/problem"
 )
@@ -106,7 +107,8 @@ type meOutput struct {
 func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.TestAPI {
 	t.Helper()
 	_, api := humatest.New(t)
-	api.UseMiddleware(Middleware(api, v, profiles))
+	api.UseMiddleware(Authenticate(api, v))
+	api.UseMiddleware(Authorize(api, profiles))
 	huma.Register(api, huma.Operation{
 		OperationID: "get-me",
 		Method:      http.MethodGet,
@@ -301,8 +303,8 @@ func TestMiddleware_EnsureProfileHasDeadline(t *testing.T) {
 	if !hasDeadline {
 		t.Fatal("EnsureProfile was called without a deadline")
 	}
-	// 期限はリクエストの処理中に付くので、終わった時刻から ensureProfileTimeout より先にはならない
-	if limit := end.Add(ensureProfileTimeout); deadline.After(limit) {
+	// 期限はリクエストの処理中に付くので、終わった時刻から database.QueryTimeout より先にはならない
+	if limit := end.Add(database.QueryTimeout); deadline.After(limit) {
 		t.Errorf("deadline = %v, want no later than %v", deadline, limit)
 	}
 }
@@ -374,7 +376,7 @@ func TestMiddleware_PutsProfileInContext(t *testing.T) {
 	}
 }
 
-// TestMiddleware_RequiresAgreement は、認可レベルが Agreed のエンドポイントで、
+// TestMiddleware_RequiresAgreement は、認可の条件が Agreed のエンドポイントで、
 // ガイドラインに未同意の利用者を 403 guidelines_required で断り、Authenticated のエンドポイントでは通すことを確かめる。
 func TestMiddleware_RequiresAgreement(t *testing.T) {
 	key := newSigningKey(t)
@@ -419,7 +421,7 @@ func TestMiddleware_RequiresAgreement(t *testing.T) {
 	}
 }
 
-// TestRequire は、Require が Security を宣言し、もとの Metadata を書き換えずに認可レベルを足すことを確かめる。
+// TestRequire は、Require が Security を宣言し、もとの Metadata を書き換えずに認可の条件を足すことを確かめる。
 func TestRequire(t *testing.T) {
 	original := map[string]any{"other": 1}
 	op := Require(huma.Operation{Metadata: original}, Agreed)
@@ -427,17 +429,58 @@ func TestRequire(t *testing.T) {
 	if !requiresAuth(&op) {
 		t.Error("Require did not declare the bearer security")
 	}
-	if got := requiredLevel(&op); got != Agreed {
-		t.Errorf("level = %v, want Agreed", got)
+	if got := requirement(&op); got != Agreed {
+		t.Errorf("requirement = %v, want Agreed", got)
 	}
 	if op.Metadata["other"] != 1 {
 		t.Error("Require dropped existing metadata")
 	}
-	if _, ok := original[levelMetadataKey]; ok {
+	if _, ok := original[requirementMetadataKey]; ok {
 		t.Error("Require modified the caller's metadata map")
 	}
 	// Security だけを宣言したものは Authenticated
-	if got := requiredLevel(&huma.Operation{Security: op.Security}); got != Authenticated {
-		t.Errorf("level without Require = %v, want Authenticated", got)
+	if got := requirement(&huma.Operation{Security: op.Security}); got != Authenticated {
+		t.Errorf("requirement without Require = %v, want Authenticated", got)
+	}
+	if got := requirement(ptr(Require(huma.Operation{}, Authenticated))); got != Authenticated {
+		t.Errorf("Require(Authenticated) = %v, want Authenticated", got)
 	}
 }
+
+// TestRequire_CombinesIndependently は、条件をビットで組み合わせられ、Authenticated より上の条件には
+// Agreed が足されることを確かめる（docs/api/README.md §2：Poster と Active は独立した条件）。
+// Poster・Active はまだないので、Agreed と別のビットで確かめる。
+func TestRequire_CombinesIndependently(t *testing.T) {
+	const other Requirement = 1 << 8
+	got := requirement(ptr(Require(huma.Operation{}, other)))
+	if got&Agreed == 0 {
+		t.Errorf("requirement = %b, want Agreed to be included", got)
+	}
+	if got&other == 0 {
+		t.Errorf("requirement = %b, want the given condition to be kept", got)
+	}
+}
+
+// TestAuthorize_WithoutAuthenticate は、Authenticate を前に付けずに Authorize だけを使ったとき、
+// 認証を飛ばしてハンドラーを呼ばずに 500 にすることを確かめる。
+func TestAuthorize_WithoutAuthenticate(t *testing.T) {
+	_, api := humatest.New(t)
+	api.UseMiddleware(Authorize(api, ProfileEnsurerFunc(func(context.Context, uuid.UUID) (Profile, error) {
+		t.Error("EnsureProfile was called without a user id")
+		return Profile{}, nil
+	})))
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-me",
+		Method:      http.MethodGet,
+		Path:        "/me",
+	}, Authenticated), func(context.Context, *struct{}) (*struct{}, error) {
+		t.Error("handler was called without authentication")
+		return nil, nil
+	})
+
+	if resp := api.Get("/me"); resp.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", resp.Code, http.StatusInternalServerError)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

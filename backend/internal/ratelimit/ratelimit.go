@@ -17,7 +17,7 @@ const window = time.Minute
 
 // Middleware は、認証済みの利用者ごとに、1分あたり perMinute 回までリクエストを受け付ける。
 // 超えたら 429（code: rate_limited）を返し、Retry-After などのヘッダーを付ける。
-// 利用者 ID が要るので、auth.Middleware より後に付ける。認証のない操作は数えない。
+// auth.Authenticate と auth.Authorize の間に付ける（順番の理由は server.New）。認証のない操作は数えない。
 // カウンターはインスタンスのメモリにあるので、Cloud Run のインスタンスごとに数える。
 // キーの利用者 ID はログに出さない。
 func Middleware(api huma.API, perMinute int) func(huma.Context, func(huma.Context)) {

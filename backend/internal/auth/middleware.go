@@ -5,44 +5,48 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
+	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 )
 
 // SchemeName は、OpenAPI に載せる認証方式の名前。各エンドポイントの Security で使う。
 const SchemeName = "bearer"
 
-// ensureProfileTimeout は、profiles の行を用意する DB の呼び出しを待つ上限。
-// DB や pooler が応答しないときに、リクエストと接続が止まったままにならないようにする。
-const ensureProfileTimeout = 5 * time.Second
+// Requirement は、エンドポイントに必要な認可の条件（docs/api/README.md §2）。
+// 条件はビットで表し、| で組み合わせる。Poster と Active は独立した条件なので、
+// 大小の順ではなく、要る条件の集まりとして持つ（例：Drop を置くのは Poster|Active、O2 は Active だけ）。
+// Authenticated より上の条件は、どれも Agreed を前提にする（Require が Agreed を足す）。
+type Requirement uint
 
-// Level は、エンドポイントに必要な認可レベル（docs/api/README.md §2）。
-// 上のレベルは下のレベルの条件を含む（Agreed なら Authenticated も要る）。
-type Level int
+// Authenticated は、有効な Supabase のアクセストークンがあること。満たさなければ 401 unauthorized。
+// 足す条件がないことを表すので、ゼロ値にする。
+const Authenticated Requirement = 0
 
 const (
-	// Authenticated は、有効な Supabase のアクセストークンがあること。満たさなければ 401 unauthorized。
-	Authenticated Level = iota + 1
 	// Agreed は、ガイドラインに同意していること。満たさなければ 403 guidelines_required。
-	Agreed
+	Agreed Requirement = 1 << iota
+	// Poster（403 nickname_required）と Active（403 suspended）は、使うエンドポイントの PR で足す。
 )
 
-// levelMetadataKey は、Operation.Metadata に認可レベルを入れるキー。
-const levelMetadataKey = "auth.level"
+// requirementMetadataKey は、Operation.Metadata に認可の条件を入れるキー。
+const requirementMetadataKey = "auth.requirement"
 
-// Require は、op に認可レベルを付けて返す。Security（bearer）を宣言し、OpenAPI に載せる。
-// 確かめるのは Middleware が行う。
-func Require(op huma.Operation, level Level) huma.Operation {
+// Require は、op に認可の条件 req を付けて返す。Security（bearer）を宣言し、OpenAPI に載せる。
+// 確かめるのは Authorize が行う。
+func Require(op huma.Operation, req Requirement) huma.Operation {
+	if req != Authenticated {
+		req |= Agreed
+	}
 	op.Security = []map[string][]string{{SchemeName: {}}}
 	metadata := make(map[string]any, len(op.Metadata)+1)
 	for k, v := range op.Metadata {
 		metadata[k] = v
 	}
-	metadata[levelMetadataKey] = level
+	metadata[requirementMetadataKey] = req
 	op.Metadata = metadata
 	return op
 }
@@ -64,10 +68,10 @@ func ProfileFrom(ctx context.Context) (Profile, bool) {
 	return p, ok
 }
 
-// Middleware は、Security で bearer を宣言したエンドポイントだけ、トークンを確かめ、
-// その利用者の profiles の行を用意して読み、認可レベル（Require）を確かめる。
-// 利用者IDと profiles の行は context に入れる（UserID、ProfileFrom）。
-func Middleware(api huma.API, v Verifier, profiles ProfileEnsurer) func(huma.Context, func(huma.Context)) {
+// Authenticate は、Security で bearer を宣言したエンドポイントだけ、トークンを確かめ、
+// 利用者IDを context に入れる（UserID）。DB は使わない。
+// Authorize とは分けてあり、間にレート制限を付ける（順番の理由は server.New）。
+func Authenticate(api huma.API, v Verifier) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		if !requiresAuth(ctx.Operation()) {
 			next(ctx)
@@ -88,8 +92,28 @@ func Middleware(api huma.API, v Verifier, profiles ProfileEnsurer) func(huma.Con
 			return
 		}
 
-		// 3. profiles の行を用意して読む。cancel は next より前に呼び、期限のタイマーを後続の処理まで持ち越さない
-		ensureCtx, cancel := context.WithTimeout(ctx.Context(), ensureProfileTimeout)
+		next(huma.WithValue(ctx, userIDKey{}, id))
+	}
+}
+
+// Authorize は、Authenticate を通ったエンドポイントで、その利用者の profiles の行を用意して読み、
+// 認可の条件（Require）を確かめる。profiles の行は context に入れる（ProfileFrom）。
+func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		if !requiresAuth(ctx.Operation()) {
+			next(ctx)
+			return
+		}
+		id, ok := UserID(ctx.Context())
+		if !ok {
+			// Authenticate を前に付けていない。認証を飛ばさないよう、ここで止める
+			_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "internal server error",
+				errors.New("auth: Authorize is used without Authenticate"))
+			return
+		}
+
+		// 1. profiles の行を用意して読む。cancel は next より前に呼び、期限のタイマーを後続の処理まで持ち越さない
+		ensureCtx, cancel := database.WithQueryTimeout(ctx.Context())
 		profile, err := profiles.EnsureProfile(ensureCtx, id)
 		cancel()
 		if err != nil {
@@ -102,13 +126,13 @@ func Middleware(api huma.API, v Verifier, profiles ProfileEnsurer) func(huma.Con
 			return
 		}
 
-		// 4. 認可レベルを確かめる
-		if requiredLevel(ctx.Operation()) >= Agreed && !profile.Agreed() {
+		// 2. 認可の条件を確かめる
+		req := requirement(ctx.Operation())
+		if req&Agreed != 0 && !profile.Agreed() {
 			problem.WriteHuma(ctx, problem.GuidelinesRequired, "guidelines agreement required")
 			return
 		}
 
-		ctx = huma.WithValue(ctx, userIDKey{}, id)
 		next(huma.WithValue(ctx, profileKey{}, profile))
 	}
 }
@@ -122,10 +146,10 @@ func requiresAuth(op *huma.Operation) bool {
 	return false
 }
 
-// requiredLevel は、op に付けた認可レベルを返す。Require を使わずに Security だけを宣言したものは Authenticated。
-func requiredLevel(op *huma.Operation) Level {
-	if level, ok := op.Metadata[levelMetadataKey].(Level); ok {
-		return level
+// requirement は、op に付けた認可の条件を返す。Require を使わずに Security だけを宣言したものは Authenticated。
+func requirement(op *huma.Operation) Requirement {
+	if req, ok := op.Metadata[requirementMetadataKey].(Requirement); ok {
+		return req
 	}
 	return Authenticated
 }

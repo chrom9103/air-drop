@@ -65,7 +65,8 @@ func newAPI(t *testing.T, db sqlcgen.DBTX, profile auth.Profile) humatest.TestAP
 		p.ID = id
 		return p, nil
 	})
-	api.UseMiddleware(auth.Middleware(api, verifier, profiles))
+	api.UseMiddleware(auth.Authenticate(api, verifier))
+	api.UseMiddleware(auth.Authorize(api, profiles))
 	me.New(db).Register(api)
 	return api
 }

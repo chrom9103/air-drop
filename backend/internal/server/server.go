@@ -44,7 +44,6 @@ type Deps struct {
 // CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
 // profiles は、認証に成功するたびに、その利用者の profiles の行を用意する（なければ DB に作る）。
-// レート制限は利用者 ID で数えるので、認証の後に付ける。
 // deps は、各リソースのエンドポイントに渡す。
 func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, deps Deps, opts Options) http.Handler {
 	problem.SetLogger(logger)
@@ -55,9 +54,13 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 	}))
 	router.Use(middleware.CORS(opts.CORSAllowedOrigins))
 	api := humachi.New(router, APIConfig())
-	// 認証とレート制限はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
-	api.UseMiddleware(auth.Middleware(api, verifier, profiles))
+	// 認証とレート制限はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）。
+	// 順番は、トークンの確認 → レート制限 → profiles の行の読み込みと認可の確認。
+	// レート制限は利用者 ID で数えるので、トークンの確認（DB を使わない）の後に付ける。
+	// 認可の確認より前に付けるのは、上限を超えたら DB を使わずに断り、認可で断るリクエスト（403 guidelines_required など）も数えるため。
+	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
+	api.UseMiddleware(auth.Authorize(api, profiles))
 	RegisterAll(api, deps)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
