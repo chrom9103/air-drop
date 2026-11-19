@@ -19,6 +19,10 @@ describe("checkNickname", () => {
     expect(checkNickname("あ".repeat(17))).toEqual({ ok: false });
   });
 
+  it("U+0000 を含むものは受け付けない", () => {
+    expect(checkNickname("あお\u0000ぞら")).toEqual({ ok: false });
+  });
+
   it("絵文字は1字として数える", () => {
     expect(checkNickname("😀".repeat(16)).ok).toBe(true);
     expect(checkNickname("😀".repeat(17))).toEqual({ ok: false });
