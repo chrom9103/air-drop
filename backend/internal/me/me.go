@@ -26,9 +26,6 @@ import (
 // DB が受け付ける範囲に合わせている。決まったら、DB の check・フロント（frontend/src/lib/me/nickname.ts）と揃えて直す。
 const NicknameMaxRunes = 16
 
-// tankRefill は、O2 のタンクが空から満タンになるまでの時間（docs/db.md の profiles）。
-const tankRefill = time.Hour
-
 // Handler は、/v1/me のエンドポイントを持つ。profiles の読み書きは profile.Store に任せる。
 type Handler struct {
 	profiles *profile.Store
@@ -184,11 +181,9 @@ func state(p profile.Profile, now time.Time) meState {
 		Suspended:        p.SuspendedAt != nil,
 		O2:               meO2State{Ready: true},
 	}
-	if p.O2LastUsedAt != nil {
-		if readyAt := p.O2LastUsedAt.Add(tankRefill); readyAt.After(now) {
-			readyAt = readyAt.UTC()
-			s.O2 = meO2State{Ready: false, ReadyAt: &readyAt}
-		}
+	if fullAt, filling := p.TankFullAt(now); filling {
+		fullAt = fullAt.UTC()
+		s.O2 = meO2State{Ready: false, ReadyAt: &fullAt}
 	}
 	return s
 }
