@@ -2,6 +2,7 @@ package problem
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -20,10 +21,11 @@ type testInput struct {
 	Body testBody
 }
 
-// newRequestErrorAPI は、ボディを持つ操作を登録した API を返す。
+// newRequestErrorAPI は、本番と同じく DocumentRequestErrors を付けた API に、ボディを持つ操作を登録する。
 func newRequestErrorAPI(t *testing.T, op huma.Operation) humatest.TestAPI {
 	t.Helper()
 	config := huma.DefaultConfig("test", "1.0.0")
+	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, DocumentRequestErrors)
 	_, api := humatest.New(t, config)
 	huma.Register(api, op, func(context.Context, *testInput) (*struct{}, error) {
 		return &struct{}{}, nil
@@ -109,4 +111,69 @@ func TestRequestErrors_LocationErrorStays422(t *testing.T) {
 			}
 		})
 	}
+}
+
+// responsesOf は、OpenAPI に載った op のレスポンスのステータスを返す。
+func responsesOf(t *testing.T, api humatest.TestAPI, path, method string) map[string]json.RawMessage {
+	t.Helper()
+	spec, err := api.OpenAPI().MarshalJSON()
+	if err != nil {
+		t.Fatalf("marshal OpenAPI: %v", err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(spec, &doc); err != nil {
+		t.Fatalf("decode OpenAPI: %v", err)
+	}
+	return doc.Paths[path][strings.ToLower(method)].Responses
+}
+
+// TestDocumentRequestErrors は、Huma が自動で足す 422 を、OpenAPI では 400 に付け替えることを確かめる。
+// Huma を更新して自動で足す 422 の扱いが変わったら、このテストが落ちる。
+func TestDocumentRequestErrors(t *testing.T) {
+	t.Run("Huma が足した 422 は 400 にする", func(t *testing.T) {
+		api := newRequestErrorAPI(t, postOp())
+		res := responsesOf(t, api, "/test/{id}", http.MethodPost)
+		if _, ok := res["422"]; ok {
+			t.Errorf("responses has 422, want none")
+		}
+		for _, s := range []string{"400", "403", "500"} {
+			if _, ok := res[s]; !ok {
+				t.Errorf("responses has no %s", s)
+			}
+		}
+		if !strings.Contains(string(res["400"]), "ApiError") {
+			t.Errorf("400 response does not use ApiError: %s", res["400"])
+		}
+	})
+
+	t.Run("自分で入れた 422 は残す", func(t *testing.T) {
+		op := postOp()
+		op.Errors = []int{http.StatusUnprocessableEntity}
+		api := newRequestErrorAPI(t, op)
+		res := responsesOf(t, api, "/test/{id}", http.MethodPost)
+		for _, s := range []string{"400", "422", "500"} {
+			if _, ok := res[s]; !ok {
+				t.Errorf("responses has no %s", s)
+			}
+		}
+	})
+
+	t.Run("op.Errors がなければ変えない", func(t *testing.T) {
+		op := postOp()
+		op.Errors = nil
+		api := newRequestErrorAPI(t, op)
+		res := responsesOf(t, api, "/test/{id}", http.MethodPost)
+		if _, ok := res["default"]; !ok {
+			t.Errorf("responses has no default")
+		}
+		for _, s := range []string{"400", "422"} {
+			if _, ok := res[s]; ok {
+				t.Errorf("responses has %s, want none", s)
+			}
+		}
+	})
 }

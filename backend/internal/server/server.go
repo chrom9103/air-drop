@@ -63,10 +63,12 @@ func RegisterAll(api huma.API) {
 
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。
 // 認証方式（Bearer の JWT）もここで宣言し、openapi.json に載せる。
+// 入力の検証のエラーは 400 invalid_request で返すので、OpenAPI のレスポンスもそれに合わせる（problem.DocumentRequestErrors）。
 func APIConfig() huma.Config {
 	config := huma.DefaultConfig(apiTitle, apiVersion)
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		auth.SchemeName: {Type: "http", Scheme: "bearer", BearerFormat: "JWT"},
 	}
+	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, problem.DocumentRequestErrors)
 	return config
 }

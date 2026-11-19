@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -70,6 +71,27 @@ func TestAPIConfig_DeclaresBearer(t *testing.T) {
 	}
 	if scheme.Type != "http" || scheme.Scheme != "bearer" {
 		t.Errorf("security scheme = %s/%s, want http/bearer", scheme.Type, scheme.Scheme)
+	}
+}
+
+// TestAPIConfig_DocumentsRequestErrorsAs400 は、APIConfig を使うと、入力の検証のエラーが
+// OpenAPI に 422 ではなく 400 として載ることを確かめる（problem.DocumentRequestErrors を付けている）。
+func TestAPIConfig_DocumentsRequestErrorsAs400(t *testing.T) {
+	api := humachi.New(chi.NewRouter(), APIConfig())
+	huma.Register(api, huma.Operation{
+		OperationID: "post-test",
+		Method:      http.MethodPost,
+		Path:        "/test",
+		Errors:      []int{http.StatusForbidden},
+	}, func(context.Context, *struct{ Body struct{ Name string } }) (*struct{}, error) {
+		return &struct{}{}, nil
+	})
+	responses := api.OpenAPI().Paths["/test"].Post.Responses
+	if _, ok := responses["422"]; ok {
+		t.Error("responses has 422, want none")
+	}
+	if _, ok := responses["400"]; !ok {
+		t.Error("responses has no 400")
 	}
 }
 

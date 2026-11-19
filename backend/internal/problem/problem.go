@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -80,6 +81,45 @@ func init() {
 		}
 		return newError(status, defaultCodes[status], msg, errs...)
 	}
+}
+
+// DocumentRequestErrors は、huma.OpenAPI の OnAddOperation に付け、OpenAPI のエラーのレスポンスを、
+// huma.NewError で変えたステータスに合わせる。
+// Huma は、op.Errors があり、パラメーターかボディを持つ操作に、検証のエラーとして 422 を足す。
+// その 422 は 400 invalid_request で返るので、responses の 422 を 400 に付け替える。
+// 呼ぶ側が op.Errors に自分で 422 を入れた操作（位置の失敗を返すもの）は、422 も残す。
+func DocumentRequestErrors(_ *huma.OpenAPI, op *huma.Operation) {
+	unprocessable := strconv.Itoa(http.StatusUnprocessableEntity)
+	resp, ok := op.Responses[unprocessable]
+	if !ok {
+		return
+	}
+	hasInput := len(op.Parameters) > 0 || op.RequestBody != nil
+	declared := countStatus(op.Errors, http.StatusUnprocessableEntity)
+	if hasInput {
+		// Huma が足した分を除く
+		declared--
+	}
+	if declared <= 0 {
+		delete(op.Responses, unprocessable)
+	}
+	badRequest := strconv.Itoa(http.StatusBadRequest)
+	if _, ok := op.Responses[badRequest]; !ok && hasInput {
+		op.Responses[badRequest] = &huma.Response{
+			Description: http.StatusText(http.StatusBadRequest),
+			Content:     resp.Content,
+		}
+	}
+}
+
+func countStatus(statuses []int, status int) int {
+	n := 0
+	for _, s := range statuses {
+		if s == status {
+			n++
+		}
+	}
+	return n
 }
 
 // New は、コードに対応するステータスの、code 付きのエラーを返す。
