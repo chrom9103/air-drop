@@ -24,6 +24,8 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 通信は既定 15 秒でタイムアウトする（仮の値。`frontend/src/lib/api/client.ts` の `DEFAULT_TIMEOUT_MS`）。タイムアウトは、トークンの取得と通信の両方に効く。
    - 失敗の扱い（利用側はこの両方を書く）: HTTP のエラー応答は戻り値の `status` と `data.code` で判定する。投げられるのは、2xx の型どおりでない応答と通信失敗（`ApiClientError`、`network_error` または `internal_error`）と、呼び出し側の中断（呼び出し側が渡した reason をそのまま）の3種類。中断は画面の通信エラーにしない。
    - 401 の HTML などで `code` がない場合は、ステータスから `unauthorized`・`rate_limited`・`internal_error` を補う。
+   - API が 401 `unauthorized` を返したら、この端末のセッションを消してから（`signOutLocally`。`frontend/src/lib/supabase/auth.ts`）ログイン画面（A2）へ戻す。消さないと、再読み込みでログイン済みと判定され、ログインと A4 を行き来し続けるため（例：利用者の行が消えた）。
+   - `/v1/me` の通信（`frontend/src/lib/me/api.ts`）は、生成関数の結果も例外も `{ ok, me }` か `{ ok: false, code }` にそろえ、投げない。A4 で同意の後にニックネームが失敗しても、同意が通ったことを失わないため（送り直すときに同意を送り直さない）。
    - `AbortSignal.any` を使うため、対象ブラウザは主要なモダンブラウザ（2024 年以降の版）とする（推定。PR で確認する）。
 3. **位置情報**:
    - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。

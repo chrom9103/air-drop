@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PROVISIONAL_GUIDELINES } from "@/lib/guidelines/provisional";
@@ -9,12 +9,15 @@ import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_MIN_LENGTH,
 } from "@/lib/me/nickname";
-import { agreeToGuidelines, getMe, updateNickname } from "@/lib/me/stub";
+import { fetchMe } from "@/lib/me/api";
+import { onboardingFailure, submitOnboarding } from "@/lib/me/onboarding";
 import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 
 type GuidelinesStepProps = {
   // 同意とニックネームが済んだら呼ぶ（B1 の地図へ進む）。
   onDone: () => void;
+  // 401 unauthorized が返ったら呼ぶ（A2 のログインへ戻す。docs/api/README.md §5）。
+  onLoginRequired: () => void;
 };
 
 type Phase = "loading" | "form" | "error";
@@ -22,22 +25,45 @@ type Phase = "loading" | "form" | "error";
 // A4 同意とニックネーム（docs/pages/onboarding.md）。
 // 同意とニックネームを 1 つの画面にまとめ、「はじめる」は両方そろうまで押せない。
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
-// 通信は API-01 のスタブ（lib/me/stub.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
-export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
+// 通信は API-01（lib/me/api.ts、送る順と失敗の扱いは lib/me/onboarding.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
+// 読み込みの失敗はエラーの画面に出し、「もう一度試す」で読み込み直せるようにする（429 や通信の失敗は、待てば通るため）。
+// 送信の失敗はフォームを残したままボタンの上に出し、送り直せるようにする。
+// 401 のときはログインへ戻す。戻り終えるまで「はじめる」を押せないままにし、同じトークンで送り直さない。
+export function GuidelinesStep({
+  onDone,
+  onLoginRequired,
+}: GuidelinesStepProps) {
   const [phase, setPhase] = useState<Phase>("loading");
+  const [errorMessage, setErrorMessage] = useState("");
   const [alreadyAgreed, setAlreadyAgreed] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [nickname, setNickname] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [invalid, setInvalid] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  // 読み込み直すたびに増やす。useEffect がこれを見て、もう一度 GET /v1/me を送る。
+  const [loadCount, setLoadCount] = useState(0);
+
+  // 読み込みの失敗を画面に出す（401 はログインへ戻す）。
+  const failLoading = useCallback(
+    (code: string | undefined) => {
+      const f = onboardingFailure(code);
+      if (f.kind === "login") {
+        onLoginRequired();
+        return;
+      }
+      setErrorMessage(f.message);
+      setPhase("error");
+    },
+    [onLoginRequired],
+  );
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const r = await getMe();
+      const r = await fetchMe();
       if (!active) return;
       if (!r.ok) {
-        setPhase("error");
+        failLoading(r.code);
         return;
       }
       if (r.me.guidelines_agreed && r.me.nickname !== null) {
@@ -52,7 +78,12 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
     return () => {
       active = false;
     };
-  }, [onDone]);
+  }, [onDone, failLoading, loadCount]);
+
+  function reload() {
+    setPhase("loading");
+    setLoadCount((n) => n + 1);
+  }
 
   const nicknameOk = checkNickname(nickname).ok;
   const ready = agreed && nicknameOk;
@@ -65,27 +96,23 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!ready || submitting) return;
-    setInvalid(false);
+    setSubmitError("");
     setSubmitting(true);
-    if (!alreadyAgreed) {
-      const a = await agreeToGuidelines();
-      if (!a.ok) {
-        setSubmitting(false);
-        setPhase("error");
-        return;
-      }
-    }
-    const r = await updateNickname(nickname);
-    setSubmitting(false);
-    if (r.ok) {
+    const saved = await submitOnboarding(alreadyAgreed, nickname);
+    // ニックネームで失敗しても、送り直すときに同意を送り直さない
+    if (saved.agreed) setAlreadyAgreed(true);
+    if (saved.result.ok) {
       onDone();
       return;
     }
-    if (r.code === "invalid_request") {
-      setInvalid(true);
+    const f = onboardingFailure(saved.result.code);
+    if (f.kind === "login") {
+      // submitting は戻さない。ログインへ戻り終えるまで、送り直させない
+      onLoginRequired();
       return;
     }
-    setPhase("error");
+    setSubmitting(false);
+    setSubmitError(f.message);
   }
 
   if (phase === "loading") return null;
@@ -94,9 +121,10 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
     return (
       <OnboardingFrame>
         <OnboardingBody title="読み込めませんでした">
-          <Notice kind="error" title="通信できませんでした">
-            時間をおいて、もう一度お試しください。
-          </Notice>
+          <Notice kind="error" title={errorMessage} />
+          <Button type="button" className="w-full" onClick={reload}>
+            もう一度試す
+          </Button>
         </OnboardingBody>
       </OnboardingFrame>
     );
@@ -106,14 +134,17 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
     <form onSubmit={save} noValidate className="flex flex-1 flex-col">
       <OnboardingFrame
         footer={
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={!ready || submitting}
-            reason={reason}
-          >
-            はじめる
-          </Button>
+          <div className="flex flex-col gap-3">
+            {submitError && <Notice kind="error" title={submitError} />}
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={!ready || submitting}
+              reason={reason}
+            >
+              はじめる
+            </Button>
+          </div>
         }
       >
         <OnboardingBody
@@ -169,7 +200,6 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
               onChange={(e) => setNickname(e.target.value)}
               maxLength={NICKNAME_MAX_LENGTH * 2}
               autoComplete="nickname"
-              aria-invalid={invalid}
               aria-describedby="nickname-hint"
               className="h-12 rounded-xl border border-line bg-white px-3.5 text-[16px] text-ink outline-none focus-visible:outline-2 focus-visible:outline-primary"
             />
@@ -180,12 +210,6 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
               {NICKNAME_MIN_LENGTH}〜{NICKNAME_MAX_LENGTH}
               字（前後の空白は除きます）。他の人と同じ名前も使えます。Dropごとに、ハンドルネームを付けることもできます。
             </p>
-            {invalid && (
-              <Notice kind="error" title="ニックネームの字数を確認してください">
-                {NICKNAME_MIN_LENGTH}〜{NICKNAME_MAX_LENGTH}
-                字で入力してください。
-              </Notice>
-            )}
           </section>
         </OnboardingBody>
       </OnboardingFrame>
