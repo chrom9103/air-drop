@@ -38,20 +38,17 @@ export function onboardingFailure(code: string | undefined): OnboardingFailure {
 }
 
 // 「はじめる」の結果に対する画面の扱い。
-// done は B1 へ進む。invalid はニックネームの字数の誤りを出す（400 invalid_request）。
-// login・error は onboardingFailure と同じ。error のときも、画面はフォームを残して送り直せるようにする
+// done は B1 へ進む。login・error は onboardingFailure と同じ。error のときも、画面はフォームを残して送り直せるようにする
 // （通信の失敗や 429 で、入力したニックネームを失わないため）。
-export type OnboardingSubmitOutcome =
-  { kind: "done" } | { kind: "invalid" } | OnboardingFailure;
+// 400 invalid_request も error にする。字数はフロントで確かめてから送る（字数が範囲外なら「はじめる」を押せない）ので、
+// サーバーの 400 は字数の誤りとは限らない（読めないボディなど）。字数の誤りとして出すと、正しい名前を直し続けることになる。
+export type OnboardingSubmitOutcome = { kind: "done" } | OnboardingFailure;
 
 export function onboardingSubmitOutcome(
   saved: OnboardingSubmit,
 ): OnboardingSubmitOutcome {
   if (saved.result.ok) {
     return { kind: "done" };
-  }
-  if (saved.result.code === "invalid_request") {
-    return { kind: "invalid" };
   }
   return onboardingFailure(saved.result.code);
 }

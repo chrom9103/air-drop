@@ -106,13 +106,13 @@ describe("onboardingSubmitOutcome", () => {
     ).toEqual({ kind: "done" });
   });
 
-  it("400 invalid_request は、ニックネームの字数の誤りとして出す", () => {
+  it("400 invalid_request は、字数の誤りとせず、送り直せるエラーとして code の文言を出す", () => {
     expect(
       onboardingSubmitOutcome({
         agreed: true,
         result: { ok: false, status: 400, code: "invalid_request" },
       }),
-    ).toEqual({ kind: "invalid" });
+    ).toEqual({ kind: "error", message: "入力内容を確認してください" });
   });
 
   it("401 unauthorized はログイン画面へ戻す", () => {

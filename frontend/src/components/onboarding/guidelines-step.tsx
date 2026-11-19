@@ -44,7 +44,6 @@ export function GuidelinesStep({
   const [agreed, setAgreed] = useState(false);
   const [nickname, setNickname] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [invalid, setInvalid] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
   // fail は、読み込みの失敗を画面に出す。code が分からない失敗（例外）は undefined。
@@ -103,7 +102,6 @@ export function GuidelinesStep({
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!ready || submitting) return;
-    setInvalid(false);
     setSubmitError("");
     setSubmitting(true);
     let saved: Awaited<ReturnType<typeof submitOnboarding>>;
@@ -121,9 +119,6 @@ export function GuidelinesStep({
     switch (outcome.kind) {
       case "done":
         onDone();
-        return;
-      case "invalid":
-        setInvalid(true);
         return;
       case "login":
         onLoginRequired();
@@ -220,7 +215,6 @@ export function GuidelinesStep({
               onChange={(e) => setNickname(e.target.value)}
               maxLength={NICKNAME_MAX_LENGTH * 2}
               autoComplete="nickname"
-              aria-invalid={invalid}
               aria-describedby="nickname-hint"
               className="h-12 rounded-xl border border-line bg-white px-3.5 text-[16px] text-ink outline-none focus-visible:outline-2 focus-visible:outline-primary"
             />
@@ -231,12 +225,6 @@ export function GuidelinesStep({
               {NICKNAME_MIN_LENGTH}〜{NICKNAME_MAX_LENGTH}
               字（前後の空白は除きます）。他の人と同じ名前も使えます。Dropごとに、ハンドルネームを付けることもできます。
             </p>
-            {invalid && (
-              <Notice kind="error" title="ニックネームの字数を確認してください">
-                {NICKNAME_MIN_LENGTH}〜{NICKNAME_MAX_LENGTH}
-                字で入力してください。
-              </Notice>
-            )}
           </section>
         </OnboardingBody>
       </OnboardingFrame>
