@@ -12,6 +12,7 @@ import (
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/health"
+	"github.com/chrom9103/air-drop/backend/internal/me"
 	"github.com/chrom9103/air-drop/backend/internal/middleware"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/ratelimit"
@@ -30,6 +31,13 @@ type Options struct {
 	RateLimitPerMinute int
 }
 
+// Profiles は、profiles の行の読み書き。認証のミドルウェア（auth.ProfileEnsurer）と、
+// /v1/me のハンドラー（me.Profiles）が使う。本番は profile.Store。テストでは偽物を渡せる。
+type Profiles interface {
+	auth.ProfileEnsurer
+	me.Profiles
+}
+
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
@@ -39,7 +47,7 @@ type Options struct {
 // ミドルウェアは、認証（auth.Authenticate）→ レート制限 → 認可（auth.Authorize）の順に付ける。
 // レート制限は利用者 ID で数えるので認証の後に付け、上限を超えたリクエストは DB を使わずに断る。
 // 認可で断るリクエスト（未同意の 403 など）も、上限に数える。
-func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, opts Options) http.Handler {
+func New(logger *slog.Logger, verifier auth.Verifier, profiles Profiles, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -52,7 +60,7 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
 	api.UseMiddleware(auth.Authorize(api, profiles))
-	RegisterAll(api)
+	RegisterAll(api, profiles)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
 	})
@@ -60,8 +68,11 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 }
 
 // RegisterAll は、Huma API にすべてのリソースのエンドポイントを登録する。
-func RegisterAll(api huma.API) {
+// profiles は、認証のミドルウェアと同じものを渡す（server.New）。OpenAPI の生成では呼ばれないので、
+// DB を持たない profile.NewStore(nil) でもよい。
+func RegisterAll(api huma.API, profiles Profiles) {
 	health.Register(api)
+	me.New(profiles).Register(api)
 }
 
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。

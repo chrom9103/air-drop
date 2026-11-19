@@ -141,13 +141,9 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 			// クライアントが切断した。サーバーの障害ではないので、5xx として記録しない
 			ctx.SetStatus(statusClientClosedRequest)
 			return
-		case errors.Is(err, profile.ErrNotFound):
-			// トークンの確認の後に、利用者が削除された
-			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, unauthorizedMessage)
-			return
 		default:
-			// 5xx の原因は problem のロガーが型名だけ出す（利用者IDは出さない）
-			_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "internal server error", err)
+			se := ProfileError(ctx.Context(), err)
+			_ = huma.WriteErr(api, ctx, se.GetStatus(), se.Error(), err)
 			return
 		}
 

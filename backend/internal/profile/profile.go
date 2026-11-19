@@ -11,6 +11,9 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 )
 
+// TankRefill は、O2 のタンクが空から満タンになるまでの時間（docs/db.md の profiles）。
+const TankRefill = time.Hour
+
 // Profile は、利用者の profiles の行。ニックネームは個人情報なので、ログに渡さない。
 type Profile struct {
 	ID uuid.UUID
@@ -28,6 +31,19 @@ type Profile struct {
 
 // Agreed は、ガイドラインに同意しているかを返す。
 func (p Profile) Agreed() bool { return p.GuidelinesAgreedAt != nil }
+
+// TankFullAt は、now の時点でタンクが満タンでなければ、満タンになる時刻と true を返す。
+// 満タン（送ったことがない、または最後に送ってから TankRefill 以上たった）なら false を返す。
+func (p Profile) TankFullAt(now time.Time) (time.Time, bool) {
+	if p.O2LastUsedAt == nil {
+		return time.Time{}, false
+	}
+	fullAt := p.O2LastUsedAt.Add(TankRefill)
+	if !fullAt.After(now) {
+		return time.Time{}, false
+	}
+	return fullAt, true
+}
 
 // fromRow は、sqlc が返した profiles の行を Profile にする。
 func fromRow(row sqlcgen.Profile) Profile {

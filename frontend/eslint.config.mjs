@@ -17,6 +17,9 @@ const eslintConfig = defineConfig([
     ".open-next/**",
     ".wrangler/**",
     "cloudflare-env.d.ts",
+    // Orval の生成物（npm run generate:api）。手で直さないので対象にしない。
+    // リクエストボディの型に使う NonReadonly などのヘルパーが any を含むため。
+    "src/lib/api/generated/**",
   ]),
 ]);
 

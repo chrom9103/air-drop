@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -22,19 +23,34 @@ import (
 // testOrigin は、テストで CORS を許可するフロントのオリジン。
 const testOrigin = "https://air-drop-frontend.example.workers.dev"
 
+// noProfiles は、呼ばれたらテストを失敗にする Profiles。認証のないルートが profiles に触れないことを確かめる。
+type noProfiles struct{ t *testing.T }
+
+func (n noProfiles) EnsureProfile(context.Context, uuid.UUID) (profile.Profile, error) {
+	n.t.Error("EnsureProfile must not be called for routes without security")
+	return profile.Profile{}, errors.New("noProfiles")
+}
+
+func (n noProfiles) AgreeGuidelines(context.Context, uuid.UUID) (profile.Profile, error) {
+	n.t.Error("AgreeGuidelines must not be called for routes without security")
+	return profile.Profile{}, errors.New("noProfiles")
+}
+
+func (n noProfiles) UpdateNickname(context.Context, uuid.UUID, string) (profile.Profile, error) {
+	n.t.Error("UpdateNickname must not be called for routes without security")
+	return profile.Profile{}, errors.New("noProfiles")
+}
+
 // newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、
-// トークンの検証が呼ばれたら失敗にする。認証そのものは internal/auth のテストで確かめる。
+// トークンの検証や profiles の読み書きが呼ばれたら失敗にする。DB は使わない。
+// 認証そのものは internal/auth のテストで確かめる。
 func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 	t.Helper()
 	noVerify := auth.VerifierFunc(func(context.Context, string) (uuid.UUID, error) {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
-		t.Error("profile ensurer must not be called for routes without security")
-		return profile.Profile{}, nil
-	})
-	return New(logger, noVerify, noProfiles, Options{
+	return New(logger, noVerify, noProfiles{t}, Options{
 		CORSAllowedOrigins: []string{testOrigin},
 		RateLimitPerMinute: 60,
 	})
@@ -53,12 +69,14 @@ func TestNew_ServesHealth(t *testing.T) {
 	}
 }
 
-// TestRegisterAll_RegistersHealth は、OpenAPI生成で使う共有登録処理に /health が含まれることを確かめる。
-func TestRegisterAll_RegistersHealth(t *testing.T) {
+// TestRegisterAll_RegistersEndpoints は、OpenAPI生成で使う共有登録処理に、各リソースのエンドポイントが含まれることを確かめる。
+func TestRegisterAll_RegistersEndpoints(t *testing.T) {
 	api := humachi.New(chi.NewRouter(), APIConfig())
-	RegisterAll(api)
-	if _, ok := api.OpenAPI().Paths["/health"]; !ok {
-		t.Fatal("OpenAPI does not contain /health")
+	RegisterAll(api, noProfiles{t})
+	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement"} {
+		if _, ok := api.OpenAPI().Paths[path]; !ok {
+			t.Errorf("OpenAPI does not contain %s", path)
+		}
 	}
 }
 
