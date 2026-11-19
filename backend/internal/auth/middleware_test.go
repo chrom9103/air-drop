@@ -19,7 +19,7 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 
-	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 	// 401 に code を付ける huma.NewError の差し替え（init）を、本番と同じく効かせる
 	_ "github.com/chrom9103/air-drop/backend/internal/problem"
 )
@@ -155,7 +155,7 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 }
 
 // noopProfiles は、何もしない ProfileEnsurer。トークンの検証だけを確かめるテストで使う。
-var noopProfiles = ProfileEnsurerFunc(func(context.Context, uuid.UUID) (Profile, error) { return Profile{}, nil })
+var noopProfiles = ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) { return profile.Profile{}, nil })
 
 // TestMiddleware_ValidToken は、正しいトークンなら処理に進み、利用者IDを取り出せることを確かめる。
 func TestMiddleware_ValidToken(t *testing.T) {
@@ -265,9 +265,9 @@ func TestMiddleware_EnsuresProfile(t *testing.T) {
 	key := newSigningKey(t)
 	userID := uuid.New()
 	var got uuid.UUID
-	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (Profile, error) {
+	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
 		got = id
-		return Profile{ID: id}, nil
+		return profile.Profile{ID: id}, nil
 	})
 	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 
@@ -281,34 +281,6 @@ func TestMiddleware_EnsuresProfile(t *testing.T) {
 	}
 }
 
-// TestMiddleware_EnsureProfileHasDeadline は、profiles の行を用意する呼び出しに期限が付いていることを確かめる。
-func TestMiddleware_EnsureProfileHasDeadline(t *testing.T) {
-	key := newSigningKey(t)
-	var (
-		deadline    time.Time
-		hasDeadline bool
-	)
-	profiles := ProfileEnsurerFunc(func(ctx context.Context, _ uuid.UUID) (Profile, error) {
-		deadline, hasDeadline = ctx.Deadline()
-		return Profile{}, nil
-	})
-	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
-
-	resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
-	end := time.Now()
-
-	if resp.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", resp.Code, http.StatusOK)
-	}
-	if !hasDeadline {
-		t.Fatal("EnsureProfile was called without a deadline")
-	}
-	// 期限はリクエストの処理中に付くので、終わった時刻から database.QueryTimeout より先にはならない
-	if limit := end.Add(database.QueryTimeout); deadline.After(limit) {
-		t.Errorf("deadline = %v, want no later than %v", deadline, limit)
-	}
-}
-
 // TestMiddleware_ProfileErrors は、profiles の行を用意できないときの応答を確かめる。
 func TestMiddleware_ProfileErrors(t *testing.T) {
 	tests := []struct {
@@ -317,14 +289,14 @@ func TestMiddleware_ProfileErrors(t *testing.T) {
 		wantStatus int
 		wantCode   string
 	}{
-		{"auth.users にいない（削除した直後など）", ErrUnknownUser, http.StatusUnauthorized, "unauthorized"},
+		{"auth.users にいない（削除した直後など）", profile.ErrNotFound, http.StatusUnauthorized, "unauthorized"},
 		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error"},
 		{"DB の呼び出しが期限を過ぎた", context.DeadlineExceeded, http.StatusInternalServerError, "internal_error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			key := newSigningKey(t)
-			profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) (Profile, error) { return Profile{}, tt.err })
+			profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) { return profile.Profile{}, tt.err })
 			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 
 			resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
@@ -355,8 +327,8 @@ func TestMiddleware_PutsProfileInContext(t *testing.T) {
 	key := newSigningKey(t)
 	userID := uuid.New()
 	agreedAt := time.Now()
-	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (Profile, error) {
-		return Profile{ID: id, Role: RoleUser, GuidelinesAgreedAt: &agreedAt}, nil
+	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
+		return profile.Profile{ID: id, Role: profile.RoleUser, GuidelinesAgreedAt: &agreedAt}, nil
 	})
 	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 
@@ -381,8 +353,8 @@ func TestMiddleware_PutsProfileInContext(t *testing.T) {
 func TestMiddleware_RequiresAgreement(t *testing.T) {
 	key := newSigningKey(t)
 	called := false
-	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (Profile, error) {
-		return Profile{ID: id, Role: RoleUser}, nil // 未同意
+	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
+		return profile.Profile{ID: id, Role: profile.RoleUser}, nil // 未同意
 	})
 	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 	huma.Register(api, Require(huma.Operation{
@@ -465,9 +437,9 @@ func TestRequire_CombinesIndependently(t *testing.T) {
 // 認証を飛ばしてハンドラーを呼ばずに 500 にすることを確かめる。
 func TestAuthorize_WithoutAuthenticate(t *testing.T) {
 	_, api := humatest.New(t)
-	api.UseMiddleware(Authorize(api, ProfileEnsurerFunc(func(context.Context, uuid.UUID) (Profile, error) {
+	api.UseMiddleware(Authorize(api, ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
 		t.Error("EnsureProfile was called without a user id")
-		return Profile{}, nil
+		return profile.Profile{}, nil
 	})))
 	huma.Register(api, Require(huma.Operation{
 		OperationID: "get-me",

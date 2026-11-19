@@ -25,6 +25,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/me"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
 )
 
@@ -62,15 +63,15 @@ type errRow struct{}
 func (errRow) Scan(...any) error { return errors.New(leakyMessage) }
 
 // newAPI は、認証のミドルウェアと /v1/me を持つ API を作る。トークンの値をそのまま利用者 ID として扱い、
-// profiles の行は profile を返す（ID はトークンの値にする）。
-func newAPI(t *testing.T, db sqlcgen.DBTX, profile auth.Profile) humatest.TestAPI {
+// profiles の行は row を返す（ID はトークンの値にする）。
+func newAPI(t *testing.T, db sqlcgen.DBTX, row profile.Profile) humatest.TestAPI {
 	t.Helper()
 	api := testutil.NewAPI(t)
 	verifier := auth.VerifierFunc(func(_ context.Context, token string) (uuid.UUID, error) {
 		return uuid.Parse(token)
 	})
-	profiles := auth.ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (auth.Profile, error) {
-		p := profile
+	profiles := auth.ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
+		p := row
 		p.ID = id
 		return p, nil
 	})
@@ -82,9 +83,9 @@ func newAPI(t *testing.T, db sqlcgen.DBTX, profile auth.Profile) humatest.TestAP
 
 func bearer(id uuid.UUID) string { return "Authorization: Bearer " + id.String() }
 
-func agreedProfile() auth.Profile {
+func agreedProfile() profile.Profile {
 	now := time.Now()
-	return auth.Profile{Role: auth.RoleUser, GuidelinesAgreedAt: &now}
+	return profile.Profile{Role: profile.RoleUser, GuidelinesAgreedAt: &now}
 }
 
 func decode(t *testing.T, body []byte) map[string]any {
@@ -100,7 +101,7 @@ func decode(t *testing.T, body []byte) map[string]any {
 // 未設定の nickname と満タンの ready_at を null として返すことを確かめる。DB は呼ばない。
 func TestGetMe_ReturnsProfileState(t *testing.T) {
 	db := &failingDB{}
-	api := newAPI(t, db, auth.Profile{Role: auth.RoleUser})
+	api := newAPI(t, db, profile.Profile{Role: profile.RoleUser})
 
 	resp := api.Get("/v1/me", bearer(uuid.New()))
 
@@ -169,7 +170,7 @@ func TestUpdateMe_InvalidBody(t *testing.T) {
 // TestUpdateMe_GuidelinesRequired は、未同意の利用者の PATCH /v1/me を、入力を読む前に 403 guidelines_required で断ることを確かめる。
 func TestUpdateMe_GuidelinesRequired(t *testing.T) {
 	db := &failingDB{}
-	api := newAPI(t, db, auth.Profile{Role: auth.RoleUser})
+	api := newAPI(t, db, profile.Profile{Role: profile.RoleUser})
 
 	for _, body := range []string{`{"nickname": "あおぞら"}`, `{}`} {
 		resp := api.Patch("/v1/me", bearer(uuid.New()), "Content-Type: application/json", strings.NewReader(body))
@@ -251,6 +252,37 @@ func TestHandlers_DBCallsHaveDeadline(t *testing.T) {
 			}
 			if db.noDeadline != 0 {
 				t.Errorf("DB calls without a deadline = %d, want 0", db.noDeadline)
+			}
+		})
+	}
+}
+
+// goneDB は、どの問い合わせも行を返さない DB。認証の後に利用者が消えた場合を作る。
+type goneDB struct{ failingDB }
+
+func (d *goneDB) QueryRow(ctx context.Context, _ string, _ ...any) pgx.Row {
+	d.record(ctx)
+	return noRow{}
+}
+
+type noRow struct{}
+
+func (noRow) Scan(...any) error { return pgx.ErrNoRows }
+
+// TestHandlers_UserGone は、DB を書き換えるエンドポイントで、認証の後に利用者が消えていたら
+// 500 ではなく 401 unauthorized を返すことを確かめる。
+func TestHandlers_UserGone(t *testing.T) {
+	for _, w := range dbWrites {
+		t.Run(w.name, func(t *testing.T) {
+			api := newAPI(t, &goneDB{}, agreedProfile())
+
+			resp := w.do(api)
+
+			if resp.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want %d", resp.Code, http.StatusUnauthorized)
+			}
+			if got := decode(t, resp.Body.Bytes())["code"]; got != string(problem.Unauthorized) {
+				t.Errorf("code = %v, want %q", got, problem.Unauthorized)
 			}
 		})
 	}

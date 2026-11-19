@@ -322,3 +322,27 @@ func TestWriteHuma(t *testing.T) {
 		t.Errorf("body.code = %v, want guidelines_required", body["code"])
 	}
 }
+
+// TestWriteHumaErr は、Huma のミドルウェアの中から、作り済みのエラーを、そのステータスと code で書けることを確かめる。
+func TestWriteHumaErr(t *testing.T) {
+	_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
+	api.UseMiddleware(func(ctx huma.Context, _ func(huma.Context)) {
+		WriteHumaErr(ctx, huma.Error401Unauthorized("missing or invalid access token"))
+	})
+	huma.Get(api, "/x", func(context.Context, *struct{}) (*struct{}, error) {
+		t.Error("handler must not be called")
+		return nil, nil
+	})
+
+	resp := api.Get("/x")
+
+	if resp.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want %d", resp.Code, http.StatusUnauthorized)
+	}
+	if ct := resp.Header().Get("Content-Type"); ct != "application/problem+json" {
+		t.Errorf("Content-Type = %q, want application/problem+json", ct)
+	}
+	if body := decodeProblem(t, resp); body["code"] != "unauthorized" {
+		t.Errorf("body.code = %v, want unauthorized", body["code"])
+	}
+}

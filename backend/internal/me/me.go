@@ -13,14 +13,12 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
-	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/jsonbody"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
 // NicknameMaxRunes は、ニックネームの文字数の上限（前後の空白を除く。コードポイントで数える）。
@@ -31,16 +29,16 @@ const NicknameMaxRunes = 16
 // tankRefill は、O2 のタンクが空から満タンになるまでの時間（docs/db.md の profiles）。
 const tankRefill = time.Hour
 
-// Handler は、/v1/me のエンドポイントを持つ。
+// Handler は、/v1/me のエンドポイントを持つ。profiles の読み書きは profile.Store に任せる。
 type Handler struct {
-	db  sqlcgen.DBTX
-	now func() time.Time
+	profiles *profile.Store
+	now      func() time.Time
 }
 
 // New は、db（本番は接続プール、テストはトランザクション）を使う Handler を返す。
 // OpenAPI の生成では DB を使わないので、nil でもよい。
 func New(db sqlcgen.DBTX) *Handler {
-	return &Handler{db: db, now: time.Now}
+	return &Handler{profiles: profile.NewStore(db), now: time.Now}
 }
 
 // meState は、自分の状態（GET /v1/me と、同意・ニックネームの設定のレスポンス）。
@@ -116,9 +114,7 @@ func (h *Handler) getMe(ctx context.Context, _ *struct{}) (*meOutput, error) {
 }
 
 func (h *Handler) agreeGuidelines(ctx context.Context, _ *struct{}) (*meOutput, error) {
-	return h.updateProfile(ctx, func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (sqlcgen.Profile, error) {
-		return q.AgreeGuidelines(ctx, id)
-	})
+	return h.updateProfile(ctx, h.profiles.AgreeGuidelines)
 }
 
 func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, error) {
@@ -131,32 +127,27 @@ func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, e
 		// 入力値は返さない（docs/logging-and-errors.md）
 		return nil, problem.New(problem.InvalidRequest, "nickname length is out of range")
 	}
-	return h.updateProfile(ctx, func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (sqlcgen.Profile, error) {
-		return q.UpdateNickname(ctx, sqlcgen.UpdateNicknameParams{
-			ID:       id,
-			Nickname: pgtype.Text{String: nickname, Valid: true},
-		})
+	return h.updateProfile(ctx, func(ctx context.Context, id uuid.UUID) (profile.Profile, error) {
+		return h.profiles.UpdateNickname(ctx, id, nickname)
 	})
 }
 
 // updateProfile は、自分の profiles の行を update で書き換え、書き換えた後の状態を返す。
-// update には期限（database.WithQueryTimeout）を付けた ctx を渡すので、DB はその ctx で呼ぶ。
-// DB のエラーは dbError でレスポンスにする。
+// エラーは auth.ProfileError でレスポンスにする（利用者が消えていれば 401）。
 func (h *Handler) updateProfile(
 	ctx context.Context,
-	update func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (sqlcgen.Profile, error),
+	update func(ctx context.Context, id uuid.UUID) (profile.Profile, error),
 ) (*meOutput, error) {
-	id, err := userID(ctx)
-	if err != nil {
-		return nil, err
+	id, ok := auth.UserID(ctx)
+	if !ok || id == uuid.Nil {
+		// 認証のミドルウェアを通っていれば入っている。
+		return nil, huma.Error500InternalServerError("internal server error", errors.New("me: user id is not in context"))
 	}
-	dbCtx, cancel := database.WithQueryTimeout(ctx)
-	defer cancel()
-	row, err := update(dbCtx, sqlcgen.New(h.db), id)
+	p, err := update(ctx, id)
 	if err != nil {
-		return nil, dbError(err)
+		return nil, auth.ProfileError(err)
 	}
-	return h.output(auth.ProfileFromRow(row)), nil
+	return h.output(p), nil
 }
 
 // normalizeNickname は、前後の空白を除き、文字数（コードポイント）が範囲内かを確かめる。
@@ -180,29 +171,12 @@ func isTrimSpace(r rune) bool {
 	return unicode.IsSpace(r)
 }
 
-func userID(ctx context.Context) (pgtype.UUID, error) {
-	id, ok := auth.UserID(ctx)
-	if !ok || id == uuid.Nil {
-		return pgtype.UUID{}, huma.Error500InternalServerError("internal server error", errors.New("me: user id is not in context"))
-	}
-	return pgtype.UUID{Bytes: id, Valid: true}, nil
-}
-
-// dbError は、DB のエラーをレスポンスにする。行がない（認証の後に利用者が消えた）ときは 401 にする。
-// どちらも DB のエラーの文言は返さない（5xx の原因は problem のロガーが型名だけ出す）。
-func dbError(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return huma.Error401Unauthorized("missing or invalid access token")
-	}
-	return huma.Error500InternalServerError("internal server error", err)
-}
-
-func (h *Handler) output(p auth.Profile) *meOutput {
+func (h *Handler) output(p profile.Profile) *meOutput {
 	return &meOutput{Body: state(p, h.now())}
 }
 
 // state は、profiles の行から自分の状態を作る。
-func state(p auth.Profile, now time.Time) meState {
+func state(p profile.Profile, now time.Time) meState {
 	s := meState{
 		Role:             p.Role,
 		Nickname:         p.Nickname,

@@ -16,6 +16,7 @@ import (
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
 // testOrigin は、テストで CORS を許可するフロントのオリジン。
@@ -29,9 +30,9 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) (auth.Profile, error) {
+	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
 		t.Error("profile ensurer must not be called for routes without security")
-		return auth.Profile{}, nil
+		return profile.Profile{}, nil
 	})
 	return New(logger, noVerify, noProfiles, Deps{}, Options{
 		CORSAllowedOrigins: []string{testOrigin},
@@ -197,9 +198,9 @@ func TestNew_RateLimitsBeforeProfile(t *testing.T) {
 		return uuid.Parse(token)
 	})
 	ensured := 0
-	profiles := auth.ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (auth.Profile, error) {
+	profiles := auth.ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
 		ensured++
-		return auth.Profile{ID: id, Role: auth.RoleUser}, nil // 未同意
+		return profile.Profile{ID: id, Role: profile.RoleUser}, nil // 未同意
 	})
 	h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo), verifier, profiles, Deps{}, Options{RateLimitPerMinute: limit})
 	user := uuid.New()

@@ -84,10 +84,15 @@ func Write(w http.ResponseWriter, code Code, msg string) {
 // huma.WriteErr はステータスから code を決めるので、同じステータスで code を区別するとき
 // （403 の guidelines_required と forbidden など）はこちらを使う。
 func WriteHuma(ctx huma.Context, code Code, msg string) {
-	body := newError(code.Status(), code, msg)
+	WriteHumaErr(ctx, newError(code.Status(), code, msg))
+}
+
+// WriteHumaErr は、Huma のミドルウェアの中で、作り済みのエラー（huma.Error401Unauthorized などで作ったもの）を ctx に書く。
+// ハンドラーと同じエラーを返す関数（auth.ProfileError など）を、ミドルウェアでも使うときに使う。
+func WriteHumaErr(ctx huma.Context, err huma.StatusError) {
 	ctx.SetHeader("Content-Type", "application/problem+json")
-	ctx.SetStatus(body.Status)
-	_ = json.NewEncoder(ctx.BodyWriter()).Encode(body)
+	ctx.SetStatus(err.GetStatus())
+	_ = json.NewEncoder(ctx.BodyWriter()).Encode(err)
 }
 
 // newError は Huma のエラー生成関数の差し替え先として、RFC 9457 形式のエラーを作る。

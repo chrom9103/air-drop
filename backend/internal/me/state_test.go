@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
 // TestState_Tank は、O2 のタンクの状態を、最後に O2 を送った時刻から 1 時間で満タンになるとして計算することを確かめる。
@@ -29,7 +29,7 @@ func TestState_Tank(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := state(auth.Profile{ID: uuid.New(), Role: auth.RoleUser, O2LastUsedAt: tt.lastUsed}, now)
+			got := state(profile.Profile{ID: uuid.New(), Role: profile.RoleUser, O2LastUsedAt: tt.lastUsed}, now)
 			if got.O2.Ready != tt.wantReady {
 				t.Errorf("ready = %v, want %v", got.O2.Ready, tt.wantReady)
 			}
@@ -48,9 +48,9 @@ func TestState_Profile(t *testing.T) {
 	now := time.Now()
 	nickname := "あおぞら"
 
-	got := state(auth.Profile{
+	got := state(profile.Profile{
 		ID:                 uuid.New(),
-		Role:               auth.RoleAdmin,
+		Role:               profile.RoleAdmin,
 		Nickname:           &nickname,
 		GuidelinesAgreedAt: &now,
 		SuspendedAt:        &now,
@@ -60,7 +60,7 @@ func TestState_Profile(t *testing.T) {
 			got.Role, got.Nickname != nil, got.GuidelinesAgreed, got.Suspended)
 	}
 
-	got = state(auth.Profile{ID: uuid.New(), Role: auth.RoleUser}, now)
+	got = state(profile.Profile{ID: uuid.New(), Role: profile.RoleUser}, now)
 	if got.Role != "user" || got.Nickname != nil || got.GuidelinesAgreed || got.Suspended {
 		t.Errorf("state = role %q, nickname set %v, agreed %v, suspended %v; want user, nil, false, false",
 			got.Role, got.Nickname != nil, got.GuidelinesAgreed, got.Suspended)

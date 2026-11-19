@@ -9,8 +9,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
-	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
 // SchemeName は、OpenAPI に載せる認証方式の名前。各エンドポイントの Security で使う。
@@ -36,7 +36,7 @@ const (
 // rule は、認可の条件1つの、確かめ方と、満たさないときに返すエラー。
 type rule struct {
 	req     Requirement
-	allowed func(Profile) bool
+	allowed func(profile.Profile) bool
 	code    problem.Code
 	message string
 }
@@ -44,7 +44,7 @@ type rule struct {
 // rules は、Authorize が上から順に確かめる条件。最初に満たさなかった条件のエラーを返す。
 // 前提になる条件（Agreed）を先に置く。
 var rules = []rule{
-	{Agreed, Profile.Agreed, problem.GuidelinesRequired, "guidelines agreement required"},
+	{Agreed, profile.Profile.Agreed, problem.GuidelinesRequired, "guidelines agreement required"},
 }
 
 // requirementMetadataKey は、Operation.Metadata に認可の条件を入れるキー。
@@ -78,8 +78,8 @@ func UserID(ctx context.Context) (uuid.UUID, bool) {
 
 // ProfileFrom は、認証済みの利用者の profiles の行（認証の時点のもの）を context から取り出す。
 // 認証のないエンドポイントでは ok が false。
-func ProfileFrom(ctx context.Context) (Profile, bool) {
-	p, ok := ctx.Value(profileKey{}).(Profile)
+func ProfileFrom(ctx context.Context) (profile.Profile, bool) {
+	p, ok := ctx.Value(profileKey{}).(profile.Profile)
 	return p, ok
 }
 
@@ -96,14 +96,14 @@ func Authenticate(api huma.API, v Verifier) func(huma.Context, func(huma.Context
 		// 1. トークンを取り出す
 		token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
 		if !ok || token == "" {
-			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, unauthorizedMessage)
 			return
 		}
 
 		// 2. トークンを確かめる。失敗したら、ここで必ず止める
 		id, err := v.Verify(ctx.Context(), token)
 		if err != nil {
-			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, unauthorizedMessage)
 			return
 		}
 
@@ -127,30 +127,23 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 			return
 		}
 
-		// 1. profiles の行を用意して読む。cancel は next より前に呼び、期限のタイマーを後続の処理まで持ち越さない
-		ensureCtx, cancel := database.WithQueryTimeout(ctx.Context())
-		profile, err := profiles.EnsureProfile(ensureCtx, id)
-		cancel()
+		// 1. profiles の行を用意して読む（期限は profile.Store が付ける）
+		p, err := profiles.EnsureProfile(ctx.Context(), id)
 		if err != nil {
-			if errors.Is(err, ErrUnknownUser) {
-				_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
-				return
-			}
-			// 5xx の原因は problem のロガーが型名だけ出す（利用者IDは出さない）
-			_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "internal server error", err)
+			problem.WriteHumaErr(ctx, ProfileError(err))
 			return
 		}
 
 		// 2. 認可の条件を確かめる
 		req := requirement(ctx.Operation())
 		for _, r := range rules {
-			if req&r.req != 0 && !r.allowed(profile) {
+			if req&r.req != 0 && !r.allowed(p) {
 				problem.WriteHuma(ctx, r.code, r.message)
 				return
 			}
 		}
 
-		next(huma.WithValue(ctx, profileKey{}, profile))
+		next(huma.WithValue(ctx, profileKey{}, p))
 	}
 }
 
