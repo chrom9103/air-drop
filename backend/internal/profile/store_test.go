@@ -6,6 +6,7 @@ package profile_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -124,8 +125,45 @@ func TestStore_GoneBeforeReread_FakeDB(t *testing.T) {
 	if !errors.Is(err, profile.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
-	if db.queries != 2 {
-		t.Errorf("queries = %d, want 2 (ensure and reread)", db.queries)
+	if db.queries != 3 {
+		t.Errorf("queries = %d, want 3 (read, ensure and reread)", db.queries)
+	}
+}
+
+// existingRowDB は、どの問い合わせにも1行を返す DB。行がすでにある利用者を作る。実行した SQL を覚える。
+type existingRowDB struct{ sqls []string }
+
+func (d *existingRowDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errors.New("unexpected Exec")
+}
+
+func (d *existingRowDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("unexpected Query")
+}
+
+func (d *existingRowDB) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	d.sqls = append(d.sqls, sql)
+	return existingRow{}
+}
+
+type existingRow struct{}
+
+func (existingRow) Scan(...any) error { return nil }
+
+// TestStore_ExistingProfileIsReadOnly_FakeDB は、行がすでにある利用者では、読むだけの問い合わせ1つで済ませ、
+// 行を作る問い合わせ（insert）を使わないことを確かめる。認証のたびに呼ばれるため。
+func TestStore_ExistingProfileIsReadOnly_FakeDB(t *testing.T) {
+	db := &existingRowDB{}
+
+	if _, err := profile.NewStore(db).EnsureProfile(context.Background(), uuid.New()); err != nil {
+		t.Fatalf("EnsureProfile error = %v", err)
+	}
+
+	if len(db.sqls) != 1 {
+		t.Fatalf("queries = %d, want 1", len(db.sqls))
+	}
+	if strings.Contains(strings.ToLower(db.sqls[0]), "insert") {
+		t.Error("EnsureProfile used an insert for an existing profile")
 	}
 }
 

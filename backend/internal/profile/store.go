@@ -32,11 +32,18 @@ func NewStore(db sqlcgen.DBTX) *Store {
 }
 
 // EnsureProfile は、利用者の行がなければ作り、その行を返す。利用者がいなければ ErrNotFound を返す。
+// 認証のたびに呼ばれ、ほとんどの場合は行がすでにあるので、まず読むだけの問い合わせ（GetProfile）で読み、
+// 行がないとき（初めてのリクエスト）だけ、行を作る問い合わせ（EnsureProfile）を使う。
 func (s *Store) EnsureProfile(ctx context.Context, userID uuid.UUID) (Profile, error) {
 	ctx, cancel := database.WithQueryTimeout(ctx)
 	defer cancel()
 	q := sqlcgen.New(s.db)
 	id := dbID(userID)
+
+	p, err := one(q.GetProfile(ctx, id))
+	if !errors.Is(err, ErrNotFound) {
+		return p, err
+	}
 
 	row, err := q.EnsureProfile(ctx, id)
 	switch {
