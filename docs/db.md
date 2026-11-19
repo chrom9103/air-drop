@@ -57,7 +57,7 @@ erDiagram
 | :--- | :--- | :--- |
 | `id` | uuid | PK。`auth.users(id)` を参照し、削除時は連鎖削除 |
 | `role` | text | `user` または `admin`。既定値 `user` |
-| `nickname` | text | ニックネーム。前後の空白を除いて1〜20字（文字数は未決）。他の人と同じ名前も許す。NULL＝未設定 |
+| `nickname` | text | ニックネーム。前後の空白を除いて1〜16字。他の人と同じ名前も許す。NULL＝未設定 |
 | `o2_last_used_at` | timestamptz | 最後にO2を送った時刻。NULL＝未使用（満タン） |
 | `guidelines_agreed_at` | timestamptz | A4でガイドラインに同意した時刻。NULLならA4を表示する |
 | `suspended_at` | timestamptz | 投稿停止にした時刻（F2、第2段階）。NULL＝通常 |
