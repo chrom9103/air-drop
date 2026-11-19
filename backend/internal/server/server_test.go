@@ -22,7 +22,7 @@ import (
 // testOrigin は、テストで CORS を許可するフロントのオリジン。
 const testOrigin = "https://air-drop-frontend.example.workers.dev"
 
-// newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、
+// newHandler は、テスト用に New と同じ組み立て（assemble）を呼ぶ。ここのテストは認証のないルートだけを叩くので、
 // トークンの検証が呼ばれたら失敗にする。認証そのものは internal/auth のテストで確かめる。
 func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 	t.Helper()
@@ -34,7 +34,7 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("profile ensurer must not be called for routes without security")
 		return profile.Profile{}, nil
 	})
-	return New(logger, noVerify, noProfiles, Deps{}, Options{
+	return assemble(logger, noVerify, noProfiles, Deps{}, Options{
 		CORSAllowedOrigins: []string{testOrigin},
 		RateLimitPerMinute: 60,
 	})
@@ -202,7 +202,7 @@ func TestNew_RateLimitsBeforeProfile(t *testing.T) {
 		ensured++
 		return profile.Profile{ID: id, Role: profile.RoleUser}, nil // 未同意
 	})
-	h := New(logging.New(&bytes.Buffer{}, slog.LevelInfo), verifier, profiles, Deps{}, Options{RateLimitPerMinute: limit})
+	h := assemble(logging.New(&bytes.Buffer{}, slog.LevelInfo), verifier, profiles, Deps{}, Options{RateLimitPerMinute: limit})
 	user := uuid.New()
 
 	patch := func() *httptest.ResponseRecorder {

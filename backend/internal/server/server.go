@@ -16,6 +16,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/me"
 	"github.com/chrom9103/air-drop/backend/internal/middleware"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/ratelimit"
 )
 
@@ -43,9 +44,14 @@ type Deps struct {
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
 // CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
-// profiles は、認証に成功するたびに、その利用者の profiles の行を用意する（なければ DB に作る）。
-// deps は、各リソースのエンドポイントに渡す。
-func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, deps Deps, opts Options) http.Handler {
+// deps は、各リソースのエンドポイントに渡す。認証に成功するたびに用意する profiles の行（なければ作る）も、
+// 同じ deps.DB で読み書きする（エンドポイントと別の DB を使わないよう、ここで作る）。
+func New(logger *slog.Logger, verifier auth.Verifier, deps Deps, opts Options) http.Handler {
+	return assemble(logger, verifier, profile.NewStore(deps.DB), deps, opts)
+}
+
+// assemble は New の中身。profiles を差し替えられるので、テストは DB を使わずに認可を通せる。
+func assemble(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, deps Deps, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
