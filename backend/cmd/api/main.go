@@ -19,6 +19,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/server"
+	"github.com/chrom9103/air-drop/backend/internal/storage"
 )
 
 // shutdownTimeout は、停止の合図を受けてから処理中のリクエストを待つ時間。
@@ -63,7 +64,13 @@ func run(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("load JWKS: %w", err)
 	}
 
-	handler := server.New(logger, verifier, profile.NewStore(pool), server.Options{
+	uploads := storage.New(storage.Config{
+		SupabaseURL:    cfg.SupabaseURL,
+		ServiceRoleKey: cfg.SupabaseServiceRoleKey,
+		SignedURLTTL:   cfg.StorageSignedURLTTL,
+	})
+
+	handler := server.New(logger, verifier, profile.NewStore(pool), uploads, server.Options{
 		CORSAllowedOrigins: cfg.CORSAllowedOrigins,
 		RateLimitPerMinute: cfg.RateLimitPerMinute,
 	})

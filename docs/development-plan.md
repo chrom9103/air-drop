@@ -74,11 +74,11 @@ flowchart LR
   S05 --> S08["S-08 フロントCI"]:::done
   S06 --> S09["S-09 バックエンドCI"]:::done
   S02["S-02 Supabase・Discord準備"]:::done & S03["S-03 GCP準備"]:::done --> OPS05["OPS-05 環境変数の整理"]:::done
-  S03 & S06 & S09 --> OPS01["OPS-01 Cloud Runデプロイ"]
-  S04["S-04 Cloudflare準備"]:::done & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]
-  S02 --> OPS03["OPS-03 マイグレーション自動適用<br/>（取りやめ）"]
+  S03 & S06 & S09 --> OPS01["OPS-01 Cloud Runデプロイ"]:::done
+  S04["S-04 Cloudflare準備"]:::done & S05 & S08 --> OPS02["OPS-02 Cloudflareデプロイ"]:::done
+  S02 --> OPS03["OPS-03 マイグレーション自動適用<br/>（取りやめ）"]:::done
   OPS01 --> OPS04["OPS-04 定期実行<br/>＋API-11"]
-  OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境<br/>（取りやめ）"]
+  OPS01 & OPS02 & OPS03 --> OPS06["OPS-06 本番環境<br/>（取りやめ）"]:::done
   OPS02 --> QA01["QA-01 GPS実測<br/>＋FE-03"]
   QA01 --> DEC06["DEC-06 誤差・速度のしきい値"]
   QA02["QA-02 総合テスト<br/>＋M4のすべて"] & QA03["QA-03 セキュリティ確認<br/>＋DB-11, API-09"] --> REL01["REL-01 公開"]
@@ -120,14 +120,14 @@ flowchart LR
   BE02["BE-02 sqlc<br/>＋DB-02"]:::done
   BE03["BE-03 エラー形式"]:::done
   BE04["BE-04 認証ミドルウェア<br/>＋S-02"]:::done
-  BE05["BE-05 CORS・レート制限"]
+  BE05["BE-05 CORS・レート制限"]:::done
   BE06["BE-06 OpenAPI・型生成<br/>＋S-05"]:::done
   BE07["BE-07 テスト基盤"]:::done
   BE08["BE-08 位置の確認<br/>＋DB-03, DB-08"]:::done
   BE09["BE-09 位置のぼかし<br/>＋DEC-05"]
-  BE10["BE-10 Storage部品<br/>＋DB-10"]
-  API01["API-01 me・同意"]:::crit
-  API02["API-02 アップロードURL<br/>＋DEC-08"]:::crit
+  BE10["BE-10 Storage部品<br/>＋DB-10"]:::done
+  API01["API-01 me・同意"]:::done
+  API02["API-02 アップロードURL<br/>＋DEC-08"]:::done
   API03["API-03 置く<br/>＋DB-05"]:::crit
   API04["API-04 拾う・読む<br/>＋DB-06"]
   API05["API-05 O2"]
@@ -198,7 +198,7 @@ flowchart LR
 | DEC-05 | 位置のぼかし方を決める | `display_location` の計算方法と、表示を遅らせるか。投稿ごとにランダムな方向と距離（0〜5m、仮の値）にずらし、表示は遅らせない（MVP）。結論を `docs/` に記録 | 1 | — | M1 |
 | DEC-06 | 誤差の上限と速度のしきい値を決める | QA-01の実測結果から決め、設定値を更新する | 1 | QA-01 | M3 |
 | DEC-07 | 通報の理由と自動非表示の件数を決める | `reports.reason` の選択肢（6種類）と未対応通報3件での自動非表示を確定 | 0 | — | M1 |
-| DEC-08 | 画像・音声の形式とサイズ上限を決める | 案：画像はWebPで1MB、音声はOpus | 0 | — | M1 |
+| DEC-08 | 画像・音声の形式とサイズ上限を決める | 画像はWebP（書き出せないブラウザはJPEG）で1MB、音声はWebM（Opus）かMP4（AAC）で512KBとする。結論を [api/v1/uploads.md](./api/v1/uploads.md) に記録 | 1 | — | M1 |
 | CON-01 | ガイドラインの文面を書く | A4と `/guidelines` で使う確定版文面（禁止事項・プライバシー注意点・通報と削除・免責事項）を `frontend/src/lib/guidelines/index.ts` に定義 | 1 | DEC-07 | M1 |
 | CON-02 | キャンパスの境界データを作る | OpenStreetMapからGeoJSONを作り、運営が目視で確認 | 1 | — | M1 |
 
@@ -359,6 +359,6 @@ M2「置いて拾える」は、次の一本道が一番長くなります。こ
 
 ### 5.4. リスクが高いタスク
 
-- **S-02**：Supabaseの無料枠は2プロジェクトまで。作成するアカウントが決まらないと、DBと認証の作業がすべて止まる。
-- **OPS-02**：OpenNextでのCloudflareへのデプロイは未検証。早めに試し、うまくいかなければ別の配信方法を検討する。
+- **S-02**（完了）：Supabaseの無料枠は2プロジェクトまで。作成するアカウントが決まらないと、DBと認証の作業がすべて止まる。開発用プロジェクトを作成済み。
+- **OPS-02**（完了）：OpenNextでのCloudflareへのデプロイは未検証だった。OPS-02でデプロイできるようにした（`.github/workflows/frontend-deploy.yaml`）。
 - **FE-13**：iOS Safariの録音は、対応する形式に種類がある。WebM（Opus）で録音できるのはiOS 18.4からで、それより前はMP4（AAC）になる（DEC-08で両方を許可した）。実機で両方の形式を録音・再生できるか確かめる。
