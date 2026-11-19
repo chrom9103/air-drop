@@ -484,3 +484,20 @@ func TestAuthorize_WithoutAuthenticate(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestRules は、認可の条件ごとに、満たさないときのエラーが 403 で、条件が重ならないことを確かめる。
+func TestRules(t *testing.T) {
+	var seen Requirement
+	for _, r := range rules {
+		if r.req == Authenticated {
+			t.Errorf("rule for %q has no requirement bit", r.code)
+		}
+		if seen&r.req != 0 {
+			t.Errorf("requirement %b appears twice", r.req)
+		}
+		seen |= r.req
+		if r.code.Status() != http.StatusForbidden {
+			t.Errorf("rule %q: status = %d, want 403", r.code, r.code.Status())
+		}
+	}
+}

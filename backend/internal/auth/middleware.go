@@ -20,6 +20,7 @@ const SchemeName = "bearer"
 // 条件はビットで表し、| で組み合わせる。Poster と Active は独立した条件なので、
 // 大小の順ではなく、要る条件の集まりとして持つ（例：Drop を置くのは Poster|Active、O2 は Active だけ）。
 // Authenticated より上の条件は、どれも Agreed を前提にする（Require が Agreed を足す）。
+// 条件を足すときは、定数と rules に1つずつ足す。
 type Requirement uint
 
 // Authenticated は、有効な Supabase のアクセストークンがあること。満たさなければ 401 unauthorized。
@@ -27,10 +28,24 @@ type Requirement uint
 const Authenticated Requirement = 0
 
 const (
-	// Agreed は、ガイドラインに同意していること。満たさなければ 403 guidelines_required。
+	// Agreed は、ガイドラインに同意していること。
 	Agreed Requirement = 1 << iota
-	// Poster（403 nickname_required）と Active（403 suspended）は、使うエンドポイントの PR で足す。
+	// Poster（nickname_required）と Active（suspended）は、使うエンドポイントの PR で足す。
 )
+
+// rule は、認可の条件1つの、確かめ方と、満たさないときに返すエラー。
+type rule struct {
+	req     Requirement
+	allowed func(Profile) bool
+	code    problem.Code
+	message string
+}
+
+// rules は、Authorize が上から順に確かめる条件。最初に満たさなかった条件のエラーを返す。
+// 前提になる条件（Agreed）を先に置く。
+var rules = []rule{
+	{Agreed, Profile.Agreed, problem.GuidelinesRequired, "guidelines agreement required"},
+}
 
 // requirementMetadataKey は、Operation.Metadata に認可の条件を入れるキー。
 const requirementMetadataKey = "auth.requirement"
@@ -97,7 +112,7 @@ func Authenticate(api huma.API, v Verifier) func(huma.Context, func(huma.Context
 }
 
 // Authorize は、Authenticate を通ったエンドポイントで、その利用者の profiles の行を用意して読み、
-// 認可の条件（Require）を確かめる。profiles の行は context に入れる（ProfileFrom）。
+// 認可の条件（Require、rules）を確かめる。profiles の行は context に入れる（ProfileFrom）。
 func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		if !requiresAuth(ctx.Operation()) {
@@ -128,9 +143,11 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 
 		// 2. 認可の条件を確かめる
 		req := requirement(ctx.Operation())
-		if req&Agreed != 0 && !profile.Agreed() {
-			problem.WriteHuma(ctx, problem.GuidelinesRequired, "guidelines agreement required")
-			return
+		for _, r := range rules {
+			if req&r.req != 0 && !r.allowed(profile) {
+				problem.WriteHuma(ctx, r.code, r.message)
+				return
+			}
 		}
 
 		next(huma.WithValue(ctx, profileKey{}, profile))
