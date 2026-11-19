@@ -32,12 +32,15 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `LOG_LEVEL` | Variable | ログの最低レベル（`debug`・`info`・`warn`・`error`）。省略時 `info` | `debug` | `info` | S-06 |
 | `DATABASE_URL` | **Secret** | DB の接続文字列。Supavisor（トランザクションモード、ポート `6543`）を使う。統合テスト（`go test`）も使う | 開発用 Supabase | 開発用 Supabase | BE-01 |
 | `SUPABASE_URL` | Variable | Supabase のプロジェクト URL。JWKS の取得、Storage・管理 API の呼び出しに使う | 開発用 Supabase | 開発用 Supabase | BE-04 |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Secret** | Supabase のサービス権限のキー。新しい形式の **secret key（`sb_secret_…`）** を入れる（従来の `service_role` の JWT は使わない）。Storage の署名付き URL、利用者の削除に使う | 開発用 Supabase | 開発用 Supabase | BE-10 |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Secret** | Supabase のサービス権限のキー。新しい形式の **secret key（`sb_secret_…`）** を入れる（従来の `service_role` の JWT は使わない）。Storage の署名付き URL、利用者の削除に使う。`sb_secret_` で始まらなければ起動しない | 開発用 Supabase | 開発用 Supabase | BE-10 |
 | `INTERNAL_API_SECRET` | **Secret** | 内部 API（`/internal/...`）の共有の秘密鍵。`openssl rand -base64 32` などで作る | 任意の値 | ローカルとは別の値 | API-11 |
 | `CORS_ALLOWED_ORIGINS` | Variable | CORS で許可するフロントのオリジン。複数あるときはカンマで区切る。スキームとホスト（とポート）だけを書き、末尾の `/`・パス・ワイルドカード（`*`）は書かない（書くと起動しない）。空ならどのオリジンも許可しない | `http://localhost:3000` | フロントの URL（`https://air-drop-frontend.<サブドメイン>.workers.dev`） | BE-05 |
 | `RATE_LIMIT_PER_MINUTE` | Variable | 利用者ごとに1分あたりに受け付けるリクエスト数の上限。省略時 `60`（仮） | 省略 | 省略（値を決めたら登録） | BE-05 |
+| `STORAGE_SIGNED_URL_TTL_SECONDS` | Variable | Storage の署名付き URL（アップロード用・読み取り用）の有効期限（秒）。省略時 `600`（仮） | 省略 | 省略（値を決めたら登録） | BE-10 |
 | `LOCATION_MAX_ACCURACY_M` | Variable | 位置の確認で受け付ける誤差の上限（m）。省略時 `50`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
 | `LOCATION_MAX_SPEED_MPS` | Variable | 位置の確認で受け付ける移動速度の上限（m/s）。省略時 `10`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
+
+署名付き URL の有効期限も値が未決のため（[api/README.md](./api/README.md#6-未決事項)）、当面はコードの省略時の値（仮）を使います。
 
 利用者ごとのリクエスト数の上限も値が未決のため（[api/README.md](./api/README.md#6-未決事項)）、当面はコードの省略時の値（仮）を使います。
 
