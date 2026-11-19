@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -110,5 +111,135 @@ func TestLoad_ErrorDoesNotContainDatabaseURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "s3cret") {
 		t.Errorf("error %q contains the database password", err)
+	}
+}
+
+func TestLoad_LocationDefaults(t *testing.T) {
+	cfg, err := Load(envFrom(validEnv()))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.LocationMaxAccuracyM != 50 {
+		t.Errorf("LocationMaxAccuracyM = %v, want 50", cfg.LocationMaxAccuracyM)
+	}
+	if cfg.LocationMaxSpeedMPS != 10 {
+		t.Errorf("LocationMaxSpeedMPS = %v, want 10", cfg.LocationMaxSpeedMPS)
+	}
+}
+
+func TestLoad_LocationFromEnv(t *testing.T) {
+	cfg, err := Load(envFrom(with(map[string]string{
+		"LOCATION_MAX_ACCURACY_M": "35.5",
+		"LOCATION_MAX_SPEED_MPS":  "8",
+	})))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.LocationMaxAccuracyM != 35.5 {
+		t.Errorf("LocationMaxAccuracyM = %v, want 35.5", cfg.LocationMaxAccuracyM)
+	}
+	if cfg.LocationMaxSpeedMPS != 8 {
+		t.Errorf("LocationMaxSpeedMPS = %v, want 8", cfg.LocationMaxSpeedMPS)
+	}
+}
+
+func TestLoad_LocationInvalid(t *testing.T) {
+	for _, name := range []string{"LOCATION_MAX_ACCURACY_M", "LOCATION_MAX_SPEED_MPS"} {
+		for _, v := range []string{"abc", "0", "-1", "NaN", "Inf"} {
+			t.Run(name+"="+v, func(t *testing.T) {
+				_, err := Load(envFrom(with(map[string]string{name: v})))
+				if err == nil {
+					t.Fatal("Load() error = nil, want error")
+				}
+				if !strings.Contains(err.Error(), name) {
+					t.Errorf("error %q does not name %s", err, name)
+				}
+				if strings.Contains(err.Error(), v) {
+					t.Errorf("error %q contains the value %q", err, v)
+				}
+			})
+		}
+	}
+}
+
+func TestLoad_CORSAllowedOrigins(t *testing.T) {
+	tests := []struct {
+		name string
+		v    string
+		want []string
+	}{
+		{"未設定", "", nil},
+		{"1つ", "http://localhost:3000", []string{"http://localhost:3000"}},
+		{"複数と空白と空の要素", " https://a.example.workers.dev , ,http://localhost:3000,", []string{"https://a.example.workers.dev", "http://localhost:3000"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(envFrom(with(map[string]string{"CORS_ALLOWED_ORIGINS": tt.v})))
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if !slices.Equal(cfg.CORSAllowedOrigins, tt.want) {
+				t.Errorf("CORSAllowedOrigins = %q, want %q", cfg.CORSAllowedOrigins, tt.want)
+			}
+		})
+	}
+}
+
+// TestLoad_CORSAllowedOriginsInvalid は、オリジンでない値やワイルドカードで起動しないことを確かめる。
+// *.workers.dev 全体を許すと、他人のワーカーからも呼べてしまう（docs/backend.md）。
+func TestLoad_CORSAllowedOriginsInvalid(t *testing.T) {
+	for _, v := range []string{
+		"*",
+		"https://*.workers.dev",
+		"https://a.example.workers.dev/",
+		"https://a.example.workers.dev/path",
+		"https://a.example.workers.dev?q=1",
+		"https://a.example.workers.dev#x",
+		"https://user@a.example.workers.dev",
+		"a.example.workers.dev",
+		"ftp://a.example.workers.dev",
+		"http://localhost:3000,https://*.workers.dev",
+	} {
+		t.Run(v, func(t *testing.T) {
+			_, err := Load(envFrom(with(map[string]string{"CORS_ALLOWED_ORIGINS": v})))
+			if err == nil {
+				t.Fatal("Load() error = nil, want error")
+			}
+			if !strings.Contains(err.Error(), "CORS_ALLOWED_ORIGINS") {
+				t.Errorf("error %q does not name CORS_ALLOWED_ORIGINS", err)
+			}
+		})
+	}
+}
+
+func TestLoad_RateLimitPerMinute(t *testing.T) {
+	cfg, err := Load(envFrom(validEnv()))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.RateLimitPerMinute != 60 {
+		t.Errorf("RateLimitPerMinute = %d, want 60", cfg.RateLimitPerMinute)
+	}
+
+	cfg, err = Load(envFrom(with(map[string]string{"RATE_LIMIT_PER_MINUTE": "120"})))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.RateLimitPerMinute != 120 {
+		t.Errorf("RateLimitPerMinute = %d, want 120", cfg.RateLimitPerMinute)
+	}
+}
+
+func TestLoad_RateLimitPerMinuteInvalid(t *testing.T) {
+	for _, v := range []string{"abc", "0", "-1", "1.5"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := Load(envFrom(with(map[string]string{"RATE_LIMIT_PER_MINUTE": v})))
+			if err == nil {
+				t.Fatal("Load() error = nil, want error")
+			}
+			if !strings.Contains(err.Error(), "RATE_LIMIT_PER_MINUTE") {
+				t.Errorf("error %q does not name RATE_LIMIT_PER_MINUTE", err)
+			}
+		})
 	}
 }

@@ -56,6 +56,8 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - リポジトリ直下で `go -C backend run ./cmd/openapi` を実行してHumaから `backend/openapi.json` を出力し、Orvalでフロントの型とFetch関数を生成する。`go -C backend` が生成コマンドの作業ディレクトリを `backend/` に固定する。CIで生成差分を検査する。
 6. **CORS・レート制限**:
    - CORSはフロントのURL（`*.workers.dev` のオリジン）だけ許可する。ワイルドカード（`*.workers.dev` 全体）は許可しない。利用者ごとに総リクエスト数の上限をかける。
+   - CORS（`internal/middleware/cors.go`、go-chi/cors）：`CORS_ALLOWED_ORIGINS` のオリジンと完全一致したものだけ許可する。メソッドは `GET`・`POST`・`PATCH`・`DELETE`、ヘッダーは `Authorization`・`Content-Type`。認証は Cookie を使わないので、credentials は許可しない。`Retry-After` をフロントから読めるようにする。プリフライトの結果は 600 秒キャッシュさせる。
+   - レート制限（`internal/ratelimit`、go-chi/httprate）：認証済みの利用者ごとに、1分あたり `RATE_LIMIT_PER_MINUTE` 回（仮：60回）まで受け付け、超えたら `429 rate_limited` と `Retry-After` を返す。認証のない操作（`/health`）と、401 で断ったリクエストは数えない。カウンターはインスタンスのメモリにあるので、Cloud Run のインスタンスごとに数える（最大 2 インスタンスなので、実際の上限は最大で 2 倍）。
 
 ### 守るべき決まり
 - **WebSocketを持たない**。リアルタイムはすべてSupabase Realtimeに任せる。
@@ -76,15 +78,21 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | Supabaseのサービス権限のキー（`SUPABASE_SERVICE_ROLE_KEY`） | 新しい形式のsecret key（`sb_secret_…`）を入れる。Storageの署名付きURL、利用者の削除 |
 | 内部APIの共有の秘密鍵（`INTERNAL_API_SECRET`） | `/internal/...` の認証 |
 | CORSで許可するオリジン（`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）とローカルのURL |
-| 位置の確認のしきい値（名前はBE-08で決める） | 誤差の上限（仮：50m）、移動速度 |
+| 位置の確認のしきい値（`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`） | 誤差の上限（仮：50m）、移動速度の上限（仮：秒速10m） |
+| 利用者ごとのリクエスト数の上限（`RATE_LIMIT_PER_MINUTE`） | 1分あたりの回数（仮：60回） |
 
-起動時に読み込むのは次の3つです（`DATABASE_URL` は BE-01 で追加）。
+起動時に読み込むのは次の8つです（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05 で追加）。
 
 | 環境変数 | 説明 | 省略時 |
 | :--- | :--- | :--- |
 | `PORT` | 待ち受けるポート。Cloud Runが指定する | `8080` |
 | `LOG_LEVEL` | ログの最低レベル（`debug`・`info`・`warn`・`error`） | `info` |
 | `DATABASE_URL` | DBの接続文字列。未設定ならエラーで起動しない。起動時に接続を確かめ、失敗したら起動を止める | 必須 |
+| `SUPABASE_URL` | SupabaseのプロジェクトURL。`https://` で始まらなければエラーで起動しない。起動時にJWKSを取得し、失敗したら起動を止める | 必須 |
+| `LOCATION_MAX_ACCURACY_M` | 位置の確認で受け付ける誤差の上限（m）。正の数でなければエラーで起動しない | `50`（仮。DEC-06で決める） |
+| `LOCATION_MAX_SPEED_MPS` | 位置の確認で受け付ける移動速度の上限（m/s）。正の数でなければエラーで起動しない | `10`（仮。DEC-06で決める） |
+| `CORS_ALLOWED_ORIGINS` | CORSで許可するオリジン（カンマ区切り）。`http`・`https` のスキームとホスト（とポート）だけでできていなければ、エラーで起動しない（ワイルドカード、パス、末尾の `/` は不可） | 空（どのオリジンも許可しない） |
+| `RATE_LIMIT_PER_MINUTE` | 利用者ごとに1分あたりに受け付けるリクエスト数の上限。正の整数でなければエラーで起動しない | `60`（仮。[api/README.md](./api/README.md#6-未決事項) の未決） |
 
 ---
 
@@ -113,6 +121,15 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 - `DATABASE_URL` がなければ、手元では統合テストを飛ばします（`t.Skip`）。CI（`CI=true`）では失敗させます。CIはリポジトリの Secret `DATABASE_URL` を読みます。
 - 手元で統合テストを流すときは、`DATABASE_URL` を環境変数に入れて `go test ./...` を実行します。開発用Supabaseに最新のマイグレーションが当たっていないと失敗します。
 
+### APIの受け入れテスト
+
+API-01〜11 の受け入れテストは `backend/acceptance/` にあります（ビルドタグ `acceptance`。普段の `go test ./...` と CI では動きません）。各 API の PR は、そのタスク ID の受け入れテストがすべて通ることを完了条件にします。
+
+- 実行：`DATABASE_URL` を環境変数に入れて、`go test -tags acceptance ./acceptance/ -run '^TestAPI04_'` のようにタスク ID で選びます。
+- サーバー全体をプロセスの中で組み立て（`buildHandler`）、`httptest` で呼びます。DB は統合テストと同じくロールバックするトランザクション、JWT は `testutil.NewIssuer`、Storage と Auth の管理 API は偽の Supabase です。
+- 前提のデータは DB に直接作るので、テストする API 以外の API ができていなくても流せます。
+- 詳しくは [backend/acceptance/README.md](../backend/acceptance/README.md) を見てください。
+
 ### テスト用のJWT
 
 認証が要るエンドポイントのテストでは、本物のSupabaseからJWTを取らず、`testutil.NewIssuer(t)` で発行します（BE-07）。
@@ -122,3 +139,78 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 - 期限切れや `aud` 違いなどは、`DefaultClaims(sub)` の値を書き換えて `Token(t, claims)` で作ります。空の文字列やゼロ値の時刻にしたクレームは、トークンに含めません。署名が違うトークンは、別の `NewIssuer` で作ります。
 
 ログは標準出力にJSONで出します。Cloud Loggingが読めるように、レベルは `severity`、本文は `message` というキーにします。アクセスログには、メソッド、ルートのパターン（`/v1/drops/{id}` の形）、ステータス、所要時間だけを出します（ロガーは `internal/logging`、アクセスログは `internal/middleware`）。
+
+---
+
+## 5. デプロイ（Cloud Run）
+
+API は Cloud Run に1つだけ置きます（OPS-01）。開発と本番は分けません。
+
+- `backend/` かデプロイのワークフロー自身を変えたコミットが main に入ると、`.github/workflows/backend-deploy.yaml` が動きます。イメージをビルドして Artifact Registry に push し、Cloud Run にデプロイします。手動では Actions の `workflow_dispatch` から実行できます（main のときだけ。Workload Identity の条件で main 以外は断られます）。
+- GCP への認証には Workload Identity 連携を使います。サービスアカウントのキー（JSON）は作りません。
+- 環境変数は GitHub の Secrets・Variables から、デプロイのたびに Cloud Run に渡します（[environment-variables.md](./environment-variables.md)）。ワークフローにない環境変数は Cloud Run から消えるので、ダッシュボードで直接足さないでください。
+- 公開の URL は `https://airdrop-api-….asia-northeast1.run.app` の形です。ワークフローの最後のステップ（Show service URL）に表示されます。
+
+| 項目 | 値 |
+| :--- | :--- |
+| リージョン | `asia-northeast1`（開発用 Supabase と同じ東京） |
+| Artifact Registry のリポジトリ | `airdrop`（Docker） |
+| Cloud Run のサービス | `airdrop-api` |
+| デプロイ用のサービスアカウント | `github-deployer`（`roles/run.admin`、リポジトリ `airdrop` への `roles/artifactregistry.writer`、実行用への `roles/iam.serviceAccountUser`） |
+| 実行用のサービスアカウント | `airdrop-api-runtime`（ロールなし。GCP の API を呼ばないため） |
+| インスタンス数 | 最小 0、最大 2（最大は無料枠を超えないための仮の値。ワークフローの `MAX_INSTANCES`） |
+| アクセス | 未認証の呼び出しを許可する（ブラウザから直接呼ぶため。認証は API が JWT で行う） |
+
+### GCP の準備
+
+最初に1回だけ、GCP のプロジェクトのオーナーが Cloud Shell で実行します。`<プロジェクトID>` は置き換えてください。
+
+```sh
+PROJECT_ID=<プロジェクトID>
+REGION=asia-northeast1
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+# GitHub のリポジトリ chrom9103/air-drop の数値の ID（名前と違い、作り直しても他人に使われない）
+REPO_ID=1429600508
+DEPLOYER="github-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
+RUNTIME="airdrop-api-runtime@${PROJECT_ID}.iam.gserviceaccount.com"
+
+# 1. API を有効にする
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
+  iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project "$PROJECT_ID"
+
+# 2. イメージを置くリポジトリを作る
+gcloud artifacts repositories create airdrop --repository-format=docker \
+  --location "$REGION" --project "$PROJECT_ID"
+
+# 3. サービスアカウントを作る
+gcloud iam service-accounts create github-deployer --project "$PROJECT_ID"
+gcloud iam service-accounts create airdrop-api-runtime --project "$PROJECT_ID"
+
+# 4. デプロイ用に権限を付ける
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member "serviceAccount:${DEPLOYER}" --role roles/run.admin
+gcloud artifacts repositories add-iam-policy-binding airdrop \
+  --location "$REGION" --project "$PROJECT_ID" \
+  --member "serviceAccount:${DEPLOYER}" --role roles/artifactregistry.writer
+gcloud iam service-accounts add-iam-policy-binding "$RUNTIME" --project "$PROJECT_ID" \
+  --member "serviceAccount:${DEPLOYER}" --role roles/iam.serviceAccountUser
+
+# 5. Workload Identity のプールと、GitHub のプロバイダーを作る（このリポジトリの main だけ通す）
+gcloud iam workload-identity-pools create github --location global --project "$PROJECT_ID"
+gcloud iam workload-identity-pools providers create-oidc air-drop \
+  --location global --workload-identity-pool github --project "$PROJECT_ID" \
+  --issuer-uri "https://token.actions.githubusercontent.com" \
+  --attribute-mapping "google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.ref=assertion.ref" \
+  --attribute-condition "assertion.repository_id == '${REPO_ID}' && assertion.ref == 'refs/heads/main'"
+
+# 6. GitHub Actions からデプロイ用のサービスアカウントを使えるようにする
+gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER" --project "$PROJECT_ID" \
+  --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository_id/${REPO_ID}"
+
+# GitHub の Variables に登録する値
+echo "GCP_WORKLOAD_IDENTITY_PROVIDER=projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/providers/air-drop"
+echo "GCP_SERVICE_ACCOUNT=${DEPLOYER}"
+```
+
+続けて、GitHub の Variables・Secrets を登録します（[environment-variables.md](./environment-variables.md#3-github-に登録するもの)）。

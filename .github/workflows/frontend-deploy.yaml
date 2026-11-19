@@ -1,0 +1,56 @@
+name: Frontend Deploy
+
+# main に入ったフロントの変更を、Cloudflare Workers（OpenNext）にデプロイする（OPS-02）。
+# 開発と本番を分けないので、デプロイ先は1つだけ。
+# 型チェック・Lint・整形チェックは frontend.yaml で行うので、ここでは繰り返さない。
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-deploy.yaml'
+  workflow_dispatch:
+
+# デプロイを途中で止めないよう、実行中のものは取り消さずに順番に処理する
+concurrency:
+  group: frontend-deploy
+  cancel-in-progress: false
+
+# リポジトリを読むだけなので、書き込み権限は与えない。Cloudflare へは API トークンで認証する
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare Workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # package.json の engines と同じ Node.js 24 系を使う
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # NEXT_PUBLIC_ で始まる値は、ビルド時にブラウザ向けのコードへ埋め込まれるので、ここで渡す
+      # （docs/environment-variables.md）
+      - name: Build and deploy
+        run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}

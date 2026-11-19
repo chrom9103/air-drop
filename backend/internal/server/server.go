@@ -14,6 +14,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/health"
 	"github.com/chrom9103/air-drop/backend/internal/middleware"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/ratelimit"
 )
 
 const (
@@ -21,21 +22,33 @@ const (
 	apiVersion = "1.0.0"
 )
 
+// Options は、New に渡す設定。
+type Options struct {
+	// CORSAllowedOrigins は、CORS で許可するフロントのオリジン。空なら、どれも許可しない。
+	CORSAllowedOrigins []string
+	// RateLimitPerMinute は、利用者ごとに1分あたりに受け付けるリクエスト数の上限。
+	RateLimitPerMinute int
+}
+
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
+// CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
 // profiles は、認証に成功するたびに、その利用者の profiles の行を用意する（なければ DB に作る）。
-func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer) http.Handler {
+// レート制限は利用者 ID で数えるので、認証の後に付ける。
+func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
 	router.Use(middleware.Recover(logger, func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.InternalError, "internal server error")
 	}))
+	router.Use(middleware.CORS(opts.CORSAllowedOrigins))
 	api := humachi.New(router, APIConfig())
-	// 認証はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
+	// 認証とレート制限はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
 	api.UseMiddleware(auth.Middleware(api, verifier, profiles))
+	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
 	RegisterAll(api)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")

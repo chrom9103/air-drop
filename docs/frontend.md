@@ -46,7 +46,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 - **アニメーション**：motion を使う。演出は最初は簡易版で作り、仕上げは別のタスクとして後から足す。
 - **HTTPS**：スマホの位置情報はHTTPSでないと使えないので、開発環境もHTTPSで用意する（OPS-02）。
 - APIの `detail` は利用者に見せない。エラーの詳細を `console` に出さない（[logging-and-errors.md](./logging-and-errors.md)）。
-- 配信はCloudflare Workers（OpenNext）で、標準URL（`*.workers.dev`）で公開する。OpenNextでのデプロイは未検証なので、早めに試す。
+- 配信はCloudflare Workers（OpenNext）で、標準URL（`https://air-drop-frontend.<アカウントのサブドメイン>.workers.dev`。ワーカー名は `wrangler.jsonc` の `name`）で公開する。`frontend/` かデプロイのワークフロー自身を変えたコミットが main に入ると、`.github/workflows/frontend-deploy.yaml` が `npm run deploy` でビルドとデプロイを行う（OPS-02）。手動では Actions の `workflow_dispatch` から実行できる。
 
 ---
 
@@ -80,4 +80,4 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | ビルド | `npm run build` |
 | Workers ランタイムでの preview | `npm run preview` |
 
-Node.js は24系を使います。`frontend/package.json`、開発用 [`Dockerfile.dev`](../frontend/Dockerfile.dev)、`.github/workflows/frontend.yaml` で同じメジャー版に揃えます。CIでは `frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。
+Node.js は24系を使います。`frontend/package.json`、開発用 [`Dockerfile.dev`](../frontend/Dockerfile.dev)、`.github/workflows/frontend.yaml` で同じメジャー版に揃えます。CIでは `frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。デプロイは別のワークフロー（`frontend-deploy.yaml`）で、mainへのpushのときだけ行います。

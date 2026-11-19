@@ -24,7 +24,7 @@ OpenNext の Workers ランタイムでローカル preview を起動します�
 npm run preview
 ```
 
-Cloudflare に認証済みの環境でデプロイします。
+通常のデプロイは、main に入ったときに GitHub Actions（`.github/workflows/frontend-deploy.yaml`）が行います。手元からデプロイするときは、Cloudflare に認証済みの環境で次を実行します。
 
 ```sh
 npm run deploy
