@@ -19,6 +19,12 @@ describe("checkNickname", () => {
     expect(checkNickname("あ".repeat(17))).toEqual({ ok: false });
   });
 
+  // サーバーも DB に保存できないため断る（backend/internal/me の normalizeNickname）
+  it("U+0000 を含むものは受け付けない", () => {
+    expect(checkNickname("あ\u0000お")).toEqual({ ok: false });
+    expect(checkNickname("\u0000")).toEqual({ ok: false });
+  });
+
   it("絵文字は1字として数える", () => {
     expect(checkNickname("😀".repeat(16)).ok).toBe(true);
     expect(checkNickname("😀".repeat(17))).toEqual({ ok: false });

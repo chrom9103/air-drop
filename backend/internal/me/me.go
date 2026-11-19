@@ -149,10 +149,12 @@ func (h *Handler) updateProfile(
 
 // normalizeNickname は、前後の空白を除き、文字数（コードポイント）が範囲内かを確かめる。
 // 空白の範囲は、フロントの検査（JavaScript の String.prototype.trim）と揃える（isTrimSpace）。
+// U+0000 を含むものも範囲外にする。PostgreSQL の text は U+0000 を保存できず、DB のエラー（500）になるため。
+// フロントの検査（frontend/src/lib/me/nickname.ts）も同じく断る。
 func normalizeNickname(raw string) (string, bool) {
 	s := strings.TrimFunc(raw, isTrimSpace)
 	n := utf8.RuneCountInString(s)
-	return s, utf8.ValidString(s) && n >= 1 && n <= NicknameMaxRunes
+	return s, utf8.ValidString(s) && !strings.ContainsRune(s, 0) && n >= 1 && n <= NicknameMaxRunes
 }
 
 // isTrimSpace は、JavaScript の String.prototype.trim が除く文字（ECMAScript の WhiteSpace と LineTerminator）かを返す。

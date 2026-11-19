@@ -137,6 +137,7 @@ func TestUpdateMe_InvalidBody(t *testing.T) {
 		{"空", `{"nickname": ""}`},
 		{"空白だけ", `{"nickname": "   "}`},
 		{"上限を超える", `{"nickname": "` + strings.Repeat("ひ", me.NicknameMaxRunes+1) + `"}`},
+		{"U+0000 を含む", `{"nickname": "ひ\u0000み"}`},
 		{"文字列ではない", `{"nickname": 123}`},
 		{"JSON ではない", `ひみつ`},
 	}
