@@ -47,7 +47,7 @@
 ガイドライン（特定の人を指す投稿の禁止、通報されたときの扱い）への同意と、ニックネームの設定を行います。ニックネームはD3で後から変更できます。
 
 ### 主要要件
-- ガイドラインの文面はCON-01で用意し、`/guidelines` と共通にする（[guidelines/index.md](./guidelines/index.md)）。
+- ガイドラインの文面はCON-01で確定した `frontend/src/lib/guidelines/index.ts` を使い、`/guidelines` と共通にする（[guidelines/index.md](./guidelines/index.md)）。
 - ニックネームは前後の空白を除いて1〜20字（文字数は未決）。他の人と同じ名前も使える。
 - Dropごとにハンドルネームを使えることを案内する（同じニックネームのDropから行動が推測されるのを避けるため）。
 - `guidelines_agreed` が `false`、または `nickname` が `null` のあいだは、A4を表示する。
