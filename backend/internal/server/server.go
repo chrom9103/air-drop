@@ -35,8 +35,10 @@ type Options struct {
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
 // CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
-// profiles は、認証に成功するたびに、その利用者の profiles の行を用意する（なければ DB に作る）。
-// レート制限は利用者 ID で数えるので、認証の後に付ける。
+// profiles は、認証に成功するたびに、その利用者の profiles の行を用意して返す（なければ DB に作る）。
+// ミドルウェアは、認証（auth.Authenticate）→ レート制限 → 認可（auth.Authorize）の順に付ける。
+// レート制限は利用者 ID で数えるので認証の後に付け、上限を超えたリクエストは DB を使わずに断る。
+// 認可で断るリクエスト（未同意の 403 など）も、上限に数える。
 func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
@@ -46,9 +48,10 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 	}))
 	router.Use(middleware.CORS(opts.CORSAllowedOrigins))
 	api := humachi.New(router, APIConfig())
-	// 認証とレート制限はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
-	api.UseMiddleware(auth.Middleware(api, verifier, profiles))
+	// ミドルウェアはエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
+	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
+	api.UseMiddleware(auth.Authorize(api, profiles))
 	RegisterAll(api)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
