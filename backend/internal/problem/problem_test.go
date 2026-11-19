@@ -360,6 +360,7 @@ func TestWriteHumaErr_SameAsWriteErr(t *testing.T) {
 		{"Accept なし", "", "application/problem+json"},
 		{"JSON", "application/json", "application/problem+json"},
 		{"ほかの形式", custom, custom},
+		{"選べない形式（406）", "text/x-unknown", "application/problem+json"},
 	}
 	serve := func(t *testing.T, accept string, write func(huma.API, huma.Context)) *httptest.ResponseRecorder {
 		t.Helper()
