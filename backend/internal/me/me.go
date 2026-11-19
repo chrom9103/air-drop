@@ -69,7 +69,7 @@ type meUpdate struct {
 
 // meUpdateInput は、PATCH /v1/me の入力。Huma の検証は、型の違う値や壊れた JSON を 422（code なし）にするので、
 // ボディはそのまま受け取って自分で読み、どれも 400 invalid_request にする（docs/api/README.md §5）。
-// OpenAPI のリクエストボディは、Register で meUpdate のスキーマを載せる。
+// OpenAPI のリクエストボディは、registerWithJSONBody で meUpdate のスキーマを載せる。
 type meUpdateInput struct {
 	RawBody []byte
 }
@@ -95,26 +95,32 @@ func (h *Handler) Register(api huma.API) {
 		Tags: []string{"me"},
 	}, auth.Authenticated), h.agreeGuidelines)
 
-	// RawBody で受けるので、Huma はリクエストボディを application/octet-stream として載せる。
-	// 載せたいのは JSON（meUpdate）なので、自分で作ったリクエストボディを渡し、登録した後で octet-stream を消す。
-	updateBody := &huma.RequestBody{
-		Required: true,
-		Content: map[string]*huma.MediaType{
-			"application/json": {Schema: api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[meUpdate](), true, "")},
-		},
-	}
-	huma.Register(api, auth.Require(huma.Operation{
+	registerWithJSONBody[meUpdate](api, auth.Require(huma.Operation{
 		OperationID: "update-me",
 		Method:      http.MethodPatch,
 		Path:        "/v1/me",
 		Summary:     "ニックネームを設定・変更する",
 		Description: "前後の空白を除いて保存する。範囲外は 400 invalid_request。過去の Drop の表示名は変わらない。",
 		Tags:        []string{"me"},
-		RequestBody: updateBody,
-		// ボディは updateMe で読んで確かめる（meUpdateInput）
-		SkipValidateBody: true,
 	}, auth.Agreed), h.updateMe)
-	delete(updateBody.Content, "application/octet-stream")
+}
+
+// registerWithJSONBody は、ボディを RawBody で受けて自分で読むエンドポイントを登録し、
+// OpenAPI には JSON（B のスキーマ）のリクエストボディを載せる。
+// RawBody で受けると、Huma はリクエストボディを application/octet-stream として載せる。
+// そのため、自分で作ったリクエストボディを渡し、登録した後で Huma が足した octet-stream を消す。
+// ボディの検証は Huma に任せず、ハンドラーで行う（Huma の検証は code のない 422 を返すため）。
+func registerWithJSONBody[B, I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	body := &huma.RequestBody{
+		Required: true,
+		Content: map[string]*huma.MediaType{
+			"application/json": {Schema: api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[B](), true, "")},
+		},
+	}
+	op.RequestBody = body
+	op.SkipValidateBody = true
+	huma.Register(api, op, handler)
+	delete(body.Content, "application/octet-stream")
 }
 
 func (h *Handler) getMe(ctx context.Context, _ *struct{}) (*meOutput, error) {
