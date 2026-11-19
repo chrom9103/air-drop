@@ -8,6 +8,6 @@
 export interface MeUpdate {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** ニックネーム。前後の空白を除いて1〜16字（仮の値）。他の人と同じ名前も使える */
+  /** ニックネーム。前後の空白を除いて1〜16字。他の人と同じ名前も使える */
   nickname: string;
 }

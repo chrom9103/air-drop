@@ -22,8 +22,7 @@ import (
 )
 
 // NicknameMaxRunes は、ニックネームの文字数の上限（前後の空白を除く。コードポイントで数える）。
-// 仮の値。docs/api/v1/me.md・docs/db.md は「1〜20字（文字数は未決）」だが、profiles の check が 1〜16字のため、
-// DB が受け付ける範囲に合わせている。決まったら、DB の check・フロント（frontend/src/lib/me/nickname.ts）と揃えて直す。
+// profiles の check（1〜16字）に合わせる。フロント（frontend/src/lib/me/nickname.ts）と揃えて変える。
 const NicknameMaxRunes = 16
 
 // Handler は、/v1/me のエンドポイントを持つ。profiles の読み書きは profile.Store に任せる。
@@ -60,7 +59,7 @@ type meOutput struct {
 
 // meUpdate は、PATCH /v1/me のリクエストボディ。型名は OpenAPI のスキーマ名（MeUpdate）になる。
 type meUpdate struct {
-	Nickname string `json:"nickname" doc:"ニックネーム。前後の空白を除いて1〜16字（仮の値）。他の人と同じ名前も使える"`
+	Nickname string `json:"nickname" doc:"ニックネーム。前後の空白を除いて1〜16字。他の人と同じ名前も使える"`
 }
 
 // meUpdateInput は、PATCH /v1/me の入力。Huma の検証は、型の違う値や壊れた JSON を 422（code なし）にするので、

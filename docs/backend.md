@@ -54,7 +54,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
      - O2 を送るときの満タンかの確認（API-05 の SQL）にも、`profile.TankRefill` を渡して使い、規則を1か所にする。
    - 部品（`internal/jsonbody`、API-01）：ボディを Huma の検証に任せず、ハンドラーで読むエンドポイントを登録する（`jsonbody.Register`）。OpenAPI には JSON のリクエストボディを載せる。ボディを検証しないので、Huma が足す 422 は responses から消す。
    - `/v1/me`（`internal/me`、API-01）：
-     - `PATCH /v1/me` は、ボディをそのまま受け取って読み、`nickname` がない・文字列でない・壊れた JSON・範囲外を、どれも `400 invalid_request` にする（Huma の検証に任せると、`code` のない 422 になるため）。登録は `jsonbody.Register` で行う。前後の空白は、フロントの検査（JavaScript の `trim`）と同じ文字を除き（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）、文字数はコードポイントで数える。上限は仮の 16 字（`me.NicknameMaxRunes`。`profiles` の check に合わせている。docs は「1〜20字（未決）」）。
+     - `PATCH /v1/me` は、ボディをそのまま受け取って読み、`nickname` がない・文字列でない・壊れた JSON・範囲外を、どれも `400 invalid_request` にする（Huma の検証に任せると、`code` のない 422 になるため）。登録は `jsonbody.Register` で行う。前後の空白は、フロントの検査（JavaScript の `trim`）と同じ文字を除き（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）、文字数はコードポイントで数える。上限は 16 字（`me.NicknameMaxRunes`。`profiles` の check と同じ）。
      - `POST /v1/me/guidelines-agreement` は、仮で `GET /v1/me` と同じ形を 200 で返す（レスポンスは未定）。すでに同意していれば、最初に同意した時刻のままにする。
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。

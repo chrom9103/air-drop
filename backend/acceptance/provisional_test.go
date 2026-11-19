@@ -12,8 +12,8 @@ import (
 // 値が決まったら、ここと仕様書を同じ PR で直す。テストの本体には仮の値を直接書かない。
 const (
 	// provisionalNicknameMaxRunes は、ニックネームとハンドルネームの文字数の上限（前後の空白を除く）。
-	// docs/db.md・docs/api/v1/me.md は「1〜20字（未決）」だが、profiles の check は 1〜16字。
-	// DB が受け付ける範囲に合わせて 16 にしている（食い違いは別に直す）。
+	// 1〜16字に決まった（docs/api/v1/me.md。ハンドルネームは docs/api/v1/drops.md でニックネームと同じ）。
+	// 仮の値ではなくなったが、使っているテストが多いため、名前は変えずにここに置いている。
 	provisionalNicknameMaxRunes = 16
 
 	// provisionalAccuracyLimitM は、位置の誤差の上限（docs/db.md §4.1、案：50m。DEC-06 で決める）。
