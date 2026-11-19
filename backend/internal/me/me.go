@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"reflect"
 	"strings"
 	"time"
 	"unicode"
@@ -20,6 +19,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
+	"github.com/chrom9103/air-drop/backend/internal/jsonbody"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 )
 
@@ -70,7 +70,7 @@ type meUpdate struct {
 
 // meUpdateInput は、PATCH /v1/me の入力。Huma の検証は、型の違う値や壊れた JSON を 422（code なし）にするので、
 // ボディはそのまま受け取って自分で読み、どれも 400 invalid_request にする（docs/api/README.md §5）。
-// OpenAPI のリクエストボディは、registerWithJSONBody で meUpdate のスキーマを載せる。
+// OpenAPI のリクエストボディは、jsonbody.Register で meUpdate のスキーマを載せる。
 type meUpdateInput struct {
 	RawBody []byte
 }
@@ -96,7 +96,7 @@ func (h *Handler) Register(api huma.API) {
 		Tags: []string{"me"},
 	}, auth.Authenticated), h.agreeGuidelines)
 
-	registerWithJSONBody[meUpdate](api, auth.Require(huma.Operation{
+	jsonbody.Register[meUpdate](api, auth.Require(huma.Operation{
 		OperationID: "update-me",
 		Method:      http.MethodPatch,
 		Path:        "/v1/me",
@@ -104,24 +104,6 @@ func (h *Handler) Register(api huma.API) {
 		Description: "前後の空白を除いて保存する。範囲外は 400 invalid_request。過去の Drop の表示名は変わらない。",
 		Tags:        []string{"me"},
 	}, auth.Agreed), h.updateMe)
-}
-
-// registerWithJSONBody は、ボディを RawBody で受けて自分で読むエンドポイントを登録し、
-// OpenAPI には JSON（B のスキーマ）のリクエストボディを載せる。
-// RawBody で受けると、Huma はリクエストボディを application/octet-stream として載せる。
-// そのため、自分で作ったリクエストボディを渡し、登録した後で Huma が足した octet-stream を消す。
-// ボディの検証は Huma に任せず、ハンドラーで行う（Huma の検証は code のない 422 を返すため）。
-func registerWithJSONBody[B, I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
-	body := &huma.RequestBody{
-		Required: true,
-		Content: map[string]*huma.MediaType{
-			"application/json": {Schema: api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[B](), true, "")},
-		},
-	}
-	op.RequestBody = body
-	op.SkipValidateBody = true
-	huma.Register(api, op, handler)
-	delete(body.Content, "application/octet-stream")
 }
 
 func (h *Handler) getMe(ctx context.Context, _ *struct{}) (*meOutput, error) {
