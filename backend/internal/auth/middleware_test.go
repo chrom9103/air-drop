@@ -504,3 +504,22 @@ func TestRules(t *testing.T) {
 		}
 	}
 }
+
+// TestCurrentProfile は、認証のミドルウェアが入れた行を取り出せること、入っていなければ
+// 文言を隠した 500 のエラーを返すことを確かめる。
+func TestCurrentProfile(t *testing.T) {
+	want := profile.Profile{ID: uuid.New(), Role: profile.RoleUser}
+	got, err := CurrentProfile(context.WithValue(context.Background(), profileKey{}, want))
+	if err != nil || got != want {
+		t.Errorf("CurrentProfile = %+v, %v; want %+v, nil", got, err, want)
+	}
+
+	_, err = CurrentProfile(context.Background())
+	var se huma.StatusError
+	if !errors.As(err, &se) || se.GetStatus() != http.StatusInternalServerError {
+		t.Fatalf("err = %v, want a 500 StatusError", err)
+	}
+	if strings.Contains(se.Error(), "context") {
+		t.Errorf("error message = %q, want it hidden", se.Error())
+	}
+}

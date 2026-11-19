@@ -105,10 +105,9 @@ func (h *Handler) Register(api huma.API) {
 }
 
 func (h *Handler) getMe(ctx context.Context, _ *struct{}) (*meOutput, error) {
-	p, ok := auth.ProfileFrom(ctx)
-	if !ok {
-		// 認証のミドルウェアを通っていれば入っている。
-		return nil, huma.Error500InternalServerError("internal server error", errors.New("me: profile is not in context"))
+	p, err := auth.CurrentProfile(ctx)
+	if err != nil {
+		return nil, err
 	}
 	return h.output(p), nil
 }
@@ -138,10 +137,9 @@ func (h *Handler) updateProfile(
 	ctx context.Context,
 	update func(ctx context.Context, id uuid.UUID) (profile.Profile, error),
 ) (*meOutput, error) {
-	cur, ok := auth.ProfileFrom(ctx)
-	if !ok {
-		// 認証のミドルウェアを通っていれば入っている。
-		return nil, huma.Error500InternalServerError("internal server error", errors.New("me: profile is not in context"))
+	cur, err := auth.CurrentProfile(ctx)
+	if err != nil {
+		return nil, err
 	}
 	p, err := update(ctx, cur.ID)
 	if err != nil {

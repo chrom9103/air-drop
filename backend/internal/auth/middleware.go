@@ -102,6 +102,18 @@ func ProfileFrom(ctx context.Context) (profile.Profile, bool) {
 	return p, ok
 }
 
+// CurrentProfile は、ハンドラーで、認証済みの利用者の profiles の行（認証の時点のもの）を context から取り出す。
+// Require を付けたエンドポイントなら、認証のミドルウェアが入れているので、必ず取り出せる。
+// 取り出せなければ（ミドルウェアを付け忘れた）、そのまま返せる 500 のエラーを返す。
+func CurrentProfile(ctx context.Context) (profile.Profile, error) {
+	p, ok := ProfileFrom(ctx)
+	if !ok {
+		return profile.Profile{}, huma.Error500InternalServerError("internal server error",
+			errors.New("auth: profile is not in context"))
+	}
+	return p, nil
+}
+
 // Authenticate は、Security で bearer を宣言したエンドポイントだけ、トークンを確かめ、
 // 利用者IDを context に入れる（UserID）。DB は使わない。
 // Authorize とは分けてあり、間にレート制限を付ける（順番の理由は server.New）。
