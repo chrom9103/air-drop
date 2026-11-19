@@ -73,6 +73,12 @@ type Report struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type StorageCleanup struct {
+	ID         int64
+	Path       string
+	EnqueuedAt pgtype.Timestamptz
+}
+
 type UserLastPosition struct {
 	UserID     pgtype.UUID
 	Location   interface{}
