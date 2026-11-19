@@ -175,7 +175,7 @@ DBの行を消してもStorageのファイルは残るため、`drops` を削除
 
 - **非公開**：`public = false`。`storage.objects` にはポリシーを作らないので、クライアント（supabase-js）からは直接読み書きできません。アップロードと読み取りは、Goが発行する署名付きURLだけで行います。
 - **パス**：`<user_id>/<uuid>.<拡張子>`（例：`6f1c.../a3b9....webp`）。先頭のフォルダは投稿者の利用者IDで、GoはDropを置くときに自分のフォルダのファイルかを確かめます。`drops.image_path`・`audio_path` と `storage_cleanup.path` には、バケット名を含まないこのパスを入れます。
-- **サイズと形式**：上限と許可する形式は未決のため、バケットには設定せずGoで確認します（[uploads.md](./api/v1/uploads.md)）。
+- **サイズと形式**：画像はWebPかJPEGで1MBまで、音声はWebM（Opus）かMP4（AAC）で512KBまで（DEC-08）。Goが `POST /v1/uploads` で確認します（[uploads.md](./api/v1/uploads.md)）。バケットにも同じ制限を設定するかは、署名付きURLでのアップロードにも効くかを確かめてから決めます（未決）。
 
 ---
 

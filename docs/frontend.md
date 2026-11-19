@@ -32,7 +32,9 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:
-   - 画像はWebPの約1080px・150KB前後に、音声は15秒のOpusに、アップロード前にブラウザで圧縮する。
+   - 画像は約1080px・150KB前後に、音声は15秒・32kbpsに、アップロード前にブラウザで圧縮する。形式と上限は [uploads.md](./api/v1/uploads.md)（DEC-08）。
+   - 画像は `canvas.toBlob` で `image/webp` を指定し、出てきた `Blob.type` が `image/webp` でなければ `image/jpeg` で書き出し直す（Safari は WebP を書き出せず PNG になる）。
+   - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
    - 署名付きURLへ直接アップロードする。
 6. **管理画面（`/admin`）**:
    - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。
