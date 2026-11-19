@@ -44,7 +44,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - `profiles` に行がなければ作成する。
    - サービス権限で接続しRLSを素通りするので、**権限チェックは必ずGo側で行う**（ガイドラインへの同意、ニックネーム、投稿停止、自分のDropか、管理者か）。
    - ミドルウェアは、`auth.Authenticate`（トークンを確かめ、利用者IDを context に入れる。DB は使わない）→ レート制限 → `auth.Authorize`（`profiles` の行を用意して読み、認可の条件を確かめる）の順に付ける（`server.New`）。上限を超えたリクエストは DB を使わずに断り、認可で断るリクエストも上限に数える。
-   - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` や `auth.Require(op, auth.Agreed)` で付ける。`Require` は Security（bearer）と、ミドルウェアが返しうるエラー（401・429、条件があれば 403）を `op.Errors` に足し、OpenAPI に載せる。Poster・Active は、使うエンドポイント（API-03 など）で `auth.Requirement` に足す。
+   - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` や `auth.Require(op, auth.Agreed)` で付ける。`Require` は Security（bearer）と、ミドルウェアが返しうるエラー（401・429、条件があれば 403）を `op.Errors` に足し、OpenAPI に載せる。Poster・Active は、使うエンドポイント（API-03 など）で `auth.Requirement` に足す。Authenticated 以外の条件は、どれもガイドラインへの同意を前提にする（`auth.Authorize` は、Authenticated 以外なら同意を確かめる）。Security は直接書かず `Require` で付ける。付け忘れて Security だけを書いた操作は、同意の確認を飛ばさないよう `auth.Agreed` として扱う（403 は `op.Errors` に入らない）。
    - `auth.Authorize` は、読んだ `profiles` の行を context に入れる。ハンドラーは `auth.CurrentProfile` で取り出し、自分の行を読み直さない。利用者が消えていれば（トークンの確認の後に削除された）401、クライアントが切断したら 5xx にせず 499 で終える。
    - `profiles` の型と読み書きは `internal/profile` に置く（`profile.Profile`、`profile.Store`）。`Store` は DB の呼び出しごとに `profile.QueryTimeout`（5秒）の期限を付け、利用者がいなければ `profile.ErrNotFound` を返す。
    - ミドルウェアで、ステータスだけでは決まらない `code`（403 の `guidelines_required` など）を返すときは `problem.WriteHuma` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
