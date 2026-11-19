@@ -130,7 +130,7 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 		// 1. profiles の行を用意して読む（期限は profile.Store が付ける）
 		p, err := profiles.EnsureProfile(ctx.Context(), id)
 		if err != nil {
-			problem.WriteHumaErr(ctx, ProfileError(err))
+			problem.WriteHumaErr(api, ctx, ProfileError(err))
 			return
 		}
 
@@ -138,7 +138,7 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 		req := requirement(ctx.Operation())
 		for _, r := range rules {
 			if req&r.req != 0 && !r.allowed(p) {
-				problem.WriteHuma(ctx, r.code, r.message)
+				problem.WriteHuma(api, ctx, r.code, r.message)
 				return
 			}
 		}

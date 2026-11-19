@@ -305,7 +305,7 @@ func TestHumaNoDefaultCode(t *testing.T) {
 func TestWriteHuma(t *testing.T) {
 	_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
 	api.UseMiddleware(func(ctx huma.Context, _ func(huma.Context)) {
-		WriteHuma(ctx, GuidelinesRequired, "guidelines agreement required")
+		WriteHuma(api, ctx, GuidelinesRequired, "guidelines agreement required")
 	})
 	huma.Get(api, "/x", func(context.Context, *struct{}) (*struct{}, error) {
 		t.Error("handler must not be called")
@@ -327,7 +327,7 @@ func TestWriteHuma(t *testing.T) {
 func TestWriteHumaErr(t *testing.T) {
 	_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
 	api.UseMiddleware(func(ctx huma.Context, _ func(huma.Context)) {
-		WriteHumaErr(ctx, huma.Error401Unauthorized("missing or invalid access token"))
+		WriteHumaErr(api, ctx, huma.Error401Unauthorized("missing or invalid access token"))
 	})
 	huma.Get(api, "/x", func(context.Context, *struct{}) (*struct{}, error) {
 		t.Error("handler must not be called")
@@ -344,5 +344,61 @@ func TestWriteHumaErr(t *testing.T) {
 	}
 	if body := decodeProblem(t, resp); body["code"] != "unauthorized" {
 		t.Errorf("body.code = %v, want unauthorized", body["code"])
+	}
+}
+
+// TestWriteHumaErr_SameAsWriteErr は、WriteHumaErr の応答が、huma.WriteErr で同じエラーを書いたときと
+// 同じ（Content-Type と本文）であることを確かめる。認証のミドルウェアは両方を使うので、応答の形を揃えるため。
+// Accept に合わせて形式を選ぶことも確かめる（独自の形式を足した設定で、その形式を求める）。
+func TestWriteHumaErr_SameAsWriteErr(t *testing.T) {
+	const custom = "application/x-test"
+	tests := []struct {
+		name   string
+		accept string
+		wantCT string
+	}{
+		{"Accept なし", "", "application/problem+json"},
+		{"JSON", "application/json", "application/problem+json"},
+		{"ほかの形式", custom, custom},
+	}
+	serve := func(t *testing.T, accept string, write func(huma.API, huma.Context)) *httptest.ResponseRecorder {
+		t.Helper()
+		config := huma.DefaultConfig("test", "1.0.0")
+		config.Formats = map[string]huma.Format{
+			"application/json": huma.DefaultJSONFormat,
+			"json":             huma.DefaultJSONFormat, // application/problem+json などの接尾辞で使う
+			custom:             huma.DefaultJSONFormat,
+		}
+		_, api := humatest.New(t, config)
+		api.UseMiddleware(func(ctx huma.Context, _ func(huma.Context)) { write(api, ctx) })
+		huma.Get(api, "/x", func(context.Context, *struct{}) (*struct{}, error) {
+			t.Error("handler must not be called")
+			return nil, nil
+		})
+		var headers []any
+		if accept != "" {
+			headers = append(headers, "Accept: "+accept)
+		}
+		return api.Get("/x", headers...)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := serve(t, tt.accept, func(api huma.API, ctx huma.Context) {
+				WriteHumaErr(api, ctx, huma.Error401Unauthorized("missing or invalid access token"))
+			})
+			want := serve(t, tt.accept, func(api huma.API, ctx huma.Context) {
+				_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing or invalid access token")
+			})
+
+			if got.Code != want.Code {
+				t.Errorf("status = %d, want %d", got.Code, want.Code)
+			}
+			if ct := got.Header().Get("Content-Type"); ct != tt.wantCT || ct != want.Header().Get("Content-Type") {
+				t.Errorf("Content-Type = %q, want %q (huma.WriteErr: %q)", ct, tt.wantCT, want.Header().Get("Content-Type"))
+			}
+			if got.Body.String() != want.Body.String() {
+				t.Errorf("body = %s, want %s", got.Body.String(), want.Body.String())
+			}
+		})
 	}
 }

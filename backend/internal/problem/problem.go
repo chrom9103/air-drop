@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -83,16 +84,31 @@ func Write(w http.ResponseWriter, code Code, msg string) {
 // WriteHuma は、Huma のミドルウェアの中で、コードに対応するステータスの code 付きのエラーを ctx に書く。
 // huma.WriteErr はステータスから code を決めるので、同じステータスで code を区別するとき
 // （403 の guidelines_required と forbidden など）はこちらを使う。
-func WriteHuma(ctx huma.Context, code Code, msg string) {
-	WriteHumaErr(ctx, newError(code.Status(), code, msg))
+func WriteHuma(api huma.API, ctx huma.Context, code Code, msg string) {
+	WriteHumaErr(api, ctx, newError(code.Status(), code, msg))
 }
 
 // WriteHumaErr は、Huma のミドルウェアの中で、作り済みのエラー（huma.Error401Unauthorized などで作ったもの）を ctx に書く。
 // ハンドラーと同じエラーを返す関数（auth.ProfileError など）を、ミドルウェアでも使うときに使う。
-func WriteHumaErr(ctx huma.Context, err huma.StatusError) {
-	ctx.SetHeader("Content-Type", "application/problem+json")
-	ctx.SetStatus(err.GetStatus())
-	_ = json.NewEncoder(ctx.BodyWriter()).Encode(err)
+// 書き方は huma.WriteErr と揃える：Accept から形式を選び（JSON なら application/problem+json、CBOR なら application/problem+cbor）、
+// api の Transform を通す。選べる形式がなければ、huma.WriteErr と同じく 406 を返す。
+func WriteHumaErr(api huma.API, ctx huma.Context, err huma.StatusError) {
+	ct, nerr := api.Negotiate(ctx.Header("Accept"))
+	if nerr != nil {
+		_ = huma.WriteErr(api, ctx, http.StatusNotAcceptable, "unable to marshal response", nerr)
+		return
+	}
+	if f, ok := err.(huma.ContentTypeFilter); ok {
+		ct = f.ContentType(ct)
+	}
+	status := err.GetStatus()
+	body, terr := api.Transform(ctx, strconv.Itoa(status), err)
+	if terr != nil {
+		body = err
+	}
+	ctx.SetHeader("Content-Type", ct)
+	ctx.SetStatus(status)
+	_ = api.Marshal(ctx.BodyWriter(), ct, body)
 }
 
 // newError は Huma のエラー生成関数の差し替え先として、RFC 9457 形式のエラーを作る。
