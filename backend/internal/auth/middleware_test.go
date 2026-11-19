@@ -262,6 +262,34 @@ func TestMiddleware_EnsuresProfile(t *testing.T) {
 	}
 }
 
+// TestMiddleware_EnsureProfileHasDeadline は、profiles の行を用意する呼び出しに期限が付いていることを確かめる。
+func TestMiddleware_EnsureProfileHasDeadline(t *testing.T) {
+	key := newSigningKey(t)
+	var (
+		deadline    time.Time
+		hasDeadline bool
+	)
+	profiles := ProfileEnsurerFunc(func(ctx context.Context, _ uuid.UUID) error {
+		deadline, hasDeadline = ctx.Deadline()
+		return nil
+	})
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+	resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+	end := time.Now()
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", resp.Code, http.StatusOK)
+	}
+	if !hasDeadline {
+		t.Fatal("EnsureProfile was called without a deadline")
+	}
+	// 期限はリクエストの処理中に付くので、終わった時刻から ensureProfileTimeout より先にはならない
+	if limit := end.Add(ensureProfileTimeout); deadline.After(limit) {
+		t.Errorf("deadline = %v, want no later than %v", deadline, limit)
+	}
+}
+
 // TestMiddleware_ProfileErrors は、profiles の行を用意できないときの応答を確かめる。
 func TestMiddleware_ProfileErrors(t *testing.T) {
 	tests := []struct {
@@ -272,6 +300,7 @@ func TestMiddleware_ProfileErrors(t *testing.T) {
 	}{
 		{"auth.users にいない（削除した直後など）", ErrUnknownUser, http.StatusUnauthorized, "unauthorized"},
 		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error"},
+		{"DB の呼び出しが期限を過ぎた", context.DeadlineExceeded, http.StatusInternalServerError, "internal_error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -25,6 +25,7 @@ const (
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
+// profiles は、認証に成功するたびに、その利用者の profiles の行を用意する（なければ DB に作る）。
 func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
