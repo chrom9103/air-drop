@@ -135,12 +135,12 @@ func (h *Handler) updateProfile(
 	ctx context.Context,
 	update func(ctx context.Context, id uuid.UUID) (profile.Profile, error),
 ) (*meOutput, error) {
-	id, ok := auth.UserID(ctx)
-	if !ok || id == uuid.Nil {
+	cur, ok := auth.ProfileFrom(ctx)
+	if !ok {
 		// 認証のミドルウェアを通っていれば入っている。
-		return nil, huma.Error500InternalServerError("internal server error", errors.New("me: user id is not in context"))
+		return nil, huma.Error500InternalServerError("internal server error", errors.New("me: profile is not in context"))
 	}
-	p, err := update(ctx, id)
+	p, err := update(ctx, cur.ID)
 	if err != nil {
 		return nil, auth.ProfileError(err)
 	}
