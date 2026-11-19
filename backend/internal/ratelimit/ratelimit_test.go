@@ -26,7 +26,7 @@ func newTestAPI(t *testing.T) humatest.TestAPI {
 		return uuid.Parse(token)
 	})
 	// レート制限のテストでは profiles の行を作らない
-	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) error { return nil })
+	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) (auth.Profile, error) { return auth.Profile{}, nil })
 	api.UseMiddleware(auth.Middleware(api, verifier, noProfiles))
 	api.UseMiddleware(Middleware(api, testLimit))
 

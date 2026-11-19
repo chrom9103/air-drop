@@ -300,3 +300,25 @@ func TestHumaNoDefaultCode(t *testing.T) {
 		})
 	}
 }
+
+// TestWriteHuma は、Huma のミドルウェアの中から、ステータスが同じでも code を区別して書けることを確かめる。
+func TestWriteHuma(t *testing.T) {
+	_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
+	api.UseMiddleware(func(ctx huma.Context, _ func(huma.Context)) {
+		WriteHuma(ctx, GuidelinesRequired, "guidelines agreement required")
+	})
+	huma.Get(api, "/x", func(context.Context, *struct{}) (*struct{}, error) {
+		t.Error("handler must not be called")
+		return nil, nil
+	})
+
+	resp := api.Get("/x")
+
+	if resp.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want %d", resp.Code, http.StatusForbidden)
+	}
+	body := decodeProblem(t, resp)
+	if body["code"] != "guidelines_required" {
+		t.Errorf("body.code = %v, want guidelines_required", body["code"])
+	}
+}

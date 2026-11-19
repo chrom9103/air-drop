@@ -80,6 +80,16 @@ func Write(w http.ResponseWriter, code Code, msg string) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// WriteHuma は、Huma のミドルウェアの中で、コードに対応するステータスの code 付きのエラーを ctx に書く。
+// huma.WriteErr はステータスから code を決めるので、同じステータスで code を区別するとき
+// （403 の guidelines_required と forbidden など）はこちらを使う。
+func WriteHuma(ctx huma.Context, code Code, msg string) {
+	body := newError(code.Status(), code, msg)
+	ctx.SetHeader("Content-Type", "application/problem+json")
+	ctx.SetStatus(body.Status)
+	_ = json.NewEncoder(ctx.BodyWriter()).Encode(body)
+}
+
 // newError は Huma のエラー生成関数の差し替え先として、RFC 9457 形式のエラーを作る。
 // errs はどのステータスでもレスポンスに含めず、5xx のときだけ型名をログに出す（#91、#112）。
 func newError(status int, code Code, msg string, errs ...error) *ApiError {

@@ -122,6 +122,20 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 		return out, nil
 	})
 
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-agreed",
+		Method:      http.MethodGet,
+		Path:        "/agreed",
+	}, Agreed), func(ctx context.Context, _ *struct{}) (*meOutput, error) {
+		p, ok := ProfileFrom(ctx)
+		if !ok || !p.Agreed() {
+			t.Error("an agreed profile is not set in a handler that requires Agreed")
+		}
+		out := &meOutput{}
+		out.Body.UserID = p.ID.String()
+		return out, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID: "get-open",
 		Method:      http.MethodGet,
@@ -130,13 +144,16 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 		if _, ok := UserID(ctx); ok {
 			t.Error("UserID is set in a handler without security")
 		}
+		if _, ok := ProfileFrom(ctx); ok {
+			t.Error("profile is set in a handler without security")
+		}
 		return nil, nil
 	})
 	return api
 }
 
 // noopProfiles は、何もしない ProfileEnsurer。トークンの検証だけを確かめるテストで使う。
-var noopProfiles = ProfileEnsurerFunc(func(context.Context, uuid.UUID) error { return nil })
+var noopProfiles = ProfileEnsurerFunc(func(context.Context, uuid.UUID) (Profile, error) { return Profile{}, nil })
 
 // TestMiddleware_ValidToken は、正しいトークンなら処理に進み、利用者IDを取り出せることを確かめる。
 func TestMiddleware_ValidToken(t *testing.T) {
@@ -246,9 +263,9 @@ func TestMiddleware_EnsuresProfile(t *testing.T) {
 	key := newSigningKey(t)
 	userID := uuid.New()
 	var got uuid.UUID
-	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) error {
+	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (Profile, error) {
 		got = id
-		return nil
+		return Profile{ID: id}, nil
 	})
 	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 
@@ -269,9 +286,9 @@ func TestMiddleware_EnsureProfileHasDeadline(t *testing.T) {
 		deadline    time.Time
 		hasDeadline bool
 	)
-	profiles := ProfileEnsurerFunc(func(ctx context.Context, _ uuid.UUID) error {
+	profiles := ProfileEnsurerFunc(func(ctx context.Context, _ uuid.UUID) (Profile, error) {
 		deadline, hasDeadline = ctx.Deadline()
-		return nil
+		return Profile{}, nil
 	})
 	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 
@@ -305,7 +322,7 @@ func TestMiddleware_ProfileErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			key := newSigningKey(t)
-			profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) error { return tt.err })
+			profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) (Profile, error) { return Profile{}, tt.err })
 			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 
 			resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
@@ -328,5 +345,99 @@ func TestMiddleware_ProfileErrors(t *testing.T) {
 				t.Errorf("detail %q leaks the database error", body.Detail)
 			}
 		})
+	}
+}
+
+// TestMiddleware_PutsProfileInContext は、用意した profiles の行を context に入れることを確かめる。
+func TestMiddleware_PutsProfileInContext(t *testing.T) {
+	key := newSigningKey(t)
+	userID := uuid.New()
+	agreedAt := time.Now()
+	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (Profile, error) {
+		return Profile{ID: id, Role: RoleUser, GuidelinesAgreedAt: &agreedAt}, nil
+	})
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+	resp := api.Get("/agreed", "Authorization: Bearer "+sign(t, key, validClaims(userID)))
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d: %s", resp.Code, http.StatusOK, resp.Body.String())
+	}
+	var body struct {
+		UserID string `json:"user_id"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.UserID != userID.String() {
+		t.Errorf("profile id in context = %q, want %q", body.UserID, userID)
+	}
+}
+
+// TestMiddleware_RequiresAgreement は、認可レベルが Agreed のエンドポイントで、
+// ガイドラインに未同意の利用者を 403 guidelines_required で断り、Authenticated のエンドポイントでは通すことを確かめる。
+func TestMiddleware_RequiresAgreement(t *testing.T) {
+	key := newSigningKey(t)
+	called := false
+	profiles := ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (Profile, error) {
+		return Profile{ID: id, Role: RoleUser}, nil // 未同意
+	})
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-authenticated",
+		Method:      http.MethodGet,
+		Path:        "/authenticated",
+	}, Authenticated), func(context.Context, *struct{}) (*struct{}, error) {
+		called = true
+		return nil, nil
+	})
+	header := "Authorization: Bearer " + sign(t, key, validClaims(uuid.New()))
+
+	resp := api.Get("/agreed", header)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d", resp.Code, http.StatusForbidden)
+	}
+	if ct := resp.Header().Get("Content-Type"); ct != "application/problem+json" {
+		t.Errorf("Content-Type = %q, want application/problem+json", ct)
+	}
+	var body struct {
+		Status int    `json:"status"`
+		Code   string `json:"code"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Status != http.StatusForbidden || body.Code != "guidelines_required" {
+		t.Errorf("body = %+v, want status 403 and code guidelines_required", body)
+	}
+
+	if resp := api.Get("/authenticated", header); resp.Code < 200 || resp.Code > 299 {
+		t.Errorf("Authenticated: status = %d, want 2xx", resp.Code)
+	}
+	if !called {
+		t.Error("Authenticated handler was not called for a user who has not agreed")
+	}
+}
+
+// TestRequire は、Require が Security を宣言し、もとの Metadata を書き換えずに認可レベルを足すことを確かめる。
+func TestRequire(t *testing.T) {
+	original := map[string]any{"other": 1}
+	op := Require(huma.Operation{Metadata: original}, Agreed)
+
+	if !requiresAuth(&op) {
+		t.Error("Require did not declare the bearer security")
+	}
+	if got := requiredLevel(&op); got != Agreed {
+		t.Errorf("level = %v, want Agreed", got)
+	}
+	if op.Metadata["other"] != 1 {
+		t.Error("Require dropped existing metadata")
+	}
+	if _, ok := original[levelMetadataKey]; ok {
+		t.Error("Require modified the caller's metadata map")
+	}
+	// Security だけを宣言したものは Authenticated
+	if got := requiredLevel(&huma.Operation{Security: op.Security}); got != Authenticated {
+		t.Errorf("level without Require = %v, want Authenticated", got)
 	}
 }

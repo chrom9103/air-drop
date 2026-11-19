@@ -28,9 +28,9 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) error {
+	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) (auth.Profile, error) {
 		t.Error("profile ensurer must not be called for routes without security")
-		return nil
+		return auth.Profile{}, nil
 	})
 	return New(logger, noVerify, noProfiles, Options{
 		CORSAllowedOrigins: []string{testOrigin},

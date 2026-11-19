@@ -13,8 +13,8 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
 )
 
-// TestDBProfileEnsurer_CreatesProfile は、profiles の行がない利用者に行を作ること、
-// 2回目以降に呼んでもエラーにならないことを確かめる。
+// TestDBProfileEnsurer_CreatesProfile は、profiles の行がない利用者に行を作り、作った行を返すこと、
+// 2回目以降に呼んでも同じ行を返すことを確かめる。
 func TestDBProfileEnsurer_CreatesProfile(t *testing.T) {
 	tx := testutil.NewTx(t)
 	id := testutil.CreateAuthUser(t, tx) // auth.users にだけいる（ログインしたばかり）
@@ -22,8 +22,14 @@ func TestDBProfileEnsurer_CreatesProfile(t *testing.T) {
 	ctx := context.Background()
 
 	for i := range 2 {
-		if err := ensurer.EnsureProfile(ctx, uuid.UUID(id.Bytes)); err != nil {
+		p, err := ensurer.EnsureProfile(ctx, uuid.UUID(id.Bytes))
+		if err != nil {
 			t.Fatalf("EnsureProfile (call %d) error = %v", i+1, err)
+		}
+		// 作成直後は一般の利用者で、未同意・ニックネーム未設定・満タン
+		want := auth.Profile{ID: uuid.UUID(id.Bytes), Role: auth.RoleUser}
+		if p != want {
+			t.Errorf("EnsureProfile (call %d) = %+v, want %+v", i+1, p, want)
 		}
 	}
 
@@ -36,17 +42,27 @@ func TestDBProfileEnsurer_CreatesProfile(t *testing.T) {
 	}
 }
 
-// TestDBProfileEnsurer_KeepsExistingProfile は、すでにある行を書き換えないことを確かめる。
+// TestDBProfileEnsurer_KeepsExistingProfile は、すでにある行を書き換えず、その行の値を返すことを確かめる。
 func TestDBProfileEnsurer_KeepsExistingProfile(t *testing.T) {
 	tx := testutil.NewTx(t)
 	id := testutil.CreateUser(t, tx) // profiles の行もある
 	ctx := context.Background()
-	if _, err := tx.Exec(ctx, `update public.profiles set nickname = 'テスト' where id = $1`, id); err != nil {
+	if _, err := tx.Exec(ctx, `update public.profiles
+		set nickname = 'テスト', role = 'admin', guidelines_agreed_at = now(), o2_last_used_at = now()
+		where id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := auth.NewProfileEnsurer(tx).EnsureProfile(ctx, uuid.UUID(id.Bytes)); err != nil {
+	p, err := auth.NewProfileEnsurer(tx).EnsureProfile(ctx, uuid.UUID(id.Bytes))
+	if err != nil {
 		t.Fatalf("EnsureProfile error = %v", err)
+	}
+	if p.Nickname == nil || *p.Nickname != "テスト" {
+		t.Error("returned nickname is not the stored value")
+	}
+	if p.Role != auth.RoleAdmin || !p.Agreed() || p.O2LastUsedAt == nil || p.SuspendedAt != nil {
+		t.Errorf("EnsureProfile = role %q, agreed %v, o2_last_used_at set %v, suspended_at set %v; want the stored values",
+			p.Role, p.Agreed(), p.O2LastUsedAt != nil, p.SuspendedAt != nil)
 	}
 
 	var nickname string
@@ -63,7 +79,7 @@ func TestDBProfileEnsurer_KeepsExistingProfile(t *testing.T) {
 func TestDBProfileEnsurer_UnknownUser(t *testing.T) {
 	tx := testutil.NewTx(t)
 
-	err := auth.NewProfileEnsurer(tx).EnsureProfile(context.Background(), uuid.New())
+	_, err := auth.NewProfileEnsurer(tx).EnsureProfile(context.Background(), uuid.New())
 
 	if !errors.Is(err, auth.ErrUnknownUser) {
 		t.Errorf("EnsureProfile error = %v, want ErrUnknownUser", err)
