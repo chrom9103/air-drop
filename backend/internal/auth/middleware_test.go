@@ -6,7 +6,11 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +23,7 @@ import (
 
 	// 401 に code を付ける huma.NewError の差し替え（init）を、本番と同じく効かせる
 	_ "github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
 const testIssuer = "https://example.supabase.co/auth/v1"
@@ -100,26 +105,52 @@ type meOutput struct {
 	}
 }
 
-// newTestAPI は、認証が要る /me と、要らない /open を持つ API を作る。
-func newTestAPI(t *testing.T, v Verifier) humatest.TestAPI {
+// newTestAPI は、認証が要る /me（Authenticated）と /agreed（Agreed）、要らない /open を持つ API を作る。
+// ほかに、Agreed のビットを持たない条件の /other-bit と、Require を使わず Security だけを宣言した /bare も持つ。
+// ミドルウェアは本番（server.New）と同じく Authenticate → Authorize の順に付ける（間のレート制限は internal/ratelimit で確かめる）。
+func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.TestAPI {
 	t.Helper()
 	_, api := humatest.New(t)
-	api.UseMiddleware(Middleware(api, v))
-
-	huma.Register(api, huma.Operation{
-		OperationID: "get-me",
-		Method:      http.MethodGet,
-		Path:        "/me",
-		Security:    []map[string][]string{{SchemeName: {}}},
-	}, func(ctx context.Context, _ *struct{}) (*meOutput, error) {
+	api.UseMiddleware(Authenticate(api, v))
+	api.UseMiddleware(Authorize(api, profiles))
+	handler := func(ctx context.Context, _ *struct{}) (*meOutput, error) {
 		id, ok := UserID(ctx)
 		if !ok {
 			t.Error("UserID is not set in a protected handler")
 		}
+		p, err := CurrentProfile(ctx)
+		if err != nil {
+			t.Errorf("CurrentProfile error = %v", err)
+		}
+		if p.ID != id {
+			t.Errorf("CurrentProfile().ID = %v, want %v", p.ID, id)
+		}
 		out := &meOutput{}
 		out.Body.UserID = id.String()
 		return out, nil
-	})
+	}
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-me",
+		Method:      http.MethodGet,
+		Path:        "/me",
+	}, Authenticated), handler)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-agreed",
+		Method:      http.MethodGet,
+		Path:        "/agreed",
+	}, Agreed), handler)
+	// 今後足す Poster などの条件の代わり。Agreed のビットを含めずに作る
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-other-bit",
+		Method:      http.MethodGet,
+		Path:        "/other-bit",
+	}, Requirement(1<<1)), handler)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-bare",
+		Method:      http.MethodGet,
+		Path:        "/bare",
+		Security:    []map[string][]string{{SchemeName: {}}},
+	}, handler)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-open",
@@ -129,15 +160,43 @@ func newTestAPI(t *testing.T, v Verifier) humatest.TestAPI {
 		if _, ok := UserID(ctx); ok {
 			t.Error("UserID is set in a handler without security")
 		}
+		if _, err := CurrentProfile(ctx); err == nil {
+			t.Error("CurrentProfile is set in a handler without security")
+		}
 		return nil, nil
 	})
 	return api
 }
 
-// TestMiddleware_ValidToken は、正しいトークンなら処理に進み、利用者IDを取り出せることを確かめる。
+// profilesOf は、渡された利用者 ID の行を返す ProfileEnsurer。agreed なら同意済みの行にする。
+func profilesOf(agreed bool) ProfileEnsurerFunc {
+	return func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
+		p := profile.Profile{ID: id, Role: "user"}
+		if agreed {
+			at := time.Now()
+			p.GuidelinesAgreedAt = &at
+		}
+		return p, nil
+	}
+}
+
+// decodeError は、エラーのレスポンスの code と detail を読む。
+func decodeError(t *testing.T, body []byte) (code, detail string) {
+	t.Helper()
+	var e struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(body, &e); err != nil {
+		t.Fatalf("body is not JSON: %q", body)
+	}
+	return e.Code, e.Detail
+}
+
+// TestMiddleware_ValidToken は、正しいトークンなら処理に進み、利用者IDと profiles の行を取り出せることを確かめる。
 func TestMiddleware_ValidToken(t *testing.T) {
 	key := newSigningKey(t)
-	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer))
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profilesOf(false))
 	userID := uuid.New()
 
 	resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(userID)))
@@ -156,7 +215,7 @@ func TestMiddleware_ValidToken(t *testing.T) {
 	}
 }
 
-// TestMiddleware_Rejects は、不正なトークンを 401 と code=unauthorized で断ることを確かめる。
+// TestMiddleware_Rejects は、不正なトークンを 401 と code=unauthorized で断り、profiles の行を用意しないことを確かめる。
 func TestMiddleware_Rejects(t *testing.T) {
 	key := newSigningKey(t)
 	otherKey := newSigningKey(t) // 同じ kid でも、鍵そのものが違う
@@ -194,7 +253,11 @@ func TestMiddleware_Rejects(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer))
+			profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
+				t.Error("EnsureProfile was called for an invalid token")
+				return profile.Profile{}, nil
+			})
+			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
 			var args []any
 			if tt.header != "" {
 				args = append(args, tt.header)
@@ -205,35 +268,210 @@ func TestMiddleware_Rejects(t *testing.T) {
 			if resp.Code != http.StatusUnauthorized {
 				t.Fatalf("status = %d, want %d", resp.Code, http.StatusUnauthorized)
 			}
-			var body struct {
-				Code string `json:"code"`
-			}
-			if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			if body.Code != "unauthorized" {
-				t.Errorf("code = %q, want %q", body.Code, "unauthorized")
+			if code, _ := decodeError(t, resp.Body.Bytes()); code != "unauthorized" {
+				t.Errorf("code = %q, want %q", code, "unauthorized")
 			}
 		})
 	}
 }
 
 // TestMiddleware_SkipsOperationsWithoutSecurity は、認証を宣言していないエンドポイントでは
-// トークンを確かめず、そのまま通すことを確かめる。
+// トークンを確かめず、profiles の行も用意せず、そのまま通すことを確かめる。
 func TestMiddleware_SkipsOperationsWithoutSecurity(t *testing.T) {
 	called := false
 	v := VerifierFunc(func(context.Context, string) (uuid.UUID, error) {
 		called = true
 		return uuid.Nil, ErrInvalidToken
 	})
-	api := newTestAPI(t, v)
-
+	profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
+		called = true
+		return profile.Profile{}, nil
+	})
+	api := newTestAPI(t, v, profiles)
 	resp := api.Get("/open")
 
 	if resp.Code != http.StatusNoContent && resp.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 2xx", resp.Code)
 	}
 	if called {
-		t.Error("verifier was called for an operation without security")
+		t.Error("verifier or profile ensurer was called for an operation without security")
+	}
+}
+
+// TestMiddleware_EnsuresProfile は、認証に成功したら、その利用者の ID で profiles の行を用意することを確かめる。
+func TestMiddleware_EnsuresProfile(t *testing.T) {
+	key := newSigningKey(t)
+	userID := uuid.New()
+	var got uuid.UUID
+	profiles := ProfileEnsurerFunc(func(ctx context.Context, id uuid.UUID) (profile.Profile, error) {
+		got = id
+		return profilesOf(false)(ctx, id)
+	})
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+	resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(userID)))
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", resp.Code, http.StatusOK)
+	}
+	if got != userID {
+		t.Errorf("EnsureProfile called with %v, want %v", got, userID)
+	}
+}
+
+// TestMiddleware_Requirement は、認可の条件ごとに、同意の有無で通すか断るかを確かめる。
+func TestMiddleware_Requirement(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		agreed     bool
+		wantStatus int
+		wantCode   string
+	}{
+		{"Authenticated は未同意でも通す", "/me", false, http.StatusOK, ""},
+		{"Agreed は同意済みなら通す", "/agreed", true, http.StatusOK, ""},
+		{"Agreed は未同意なら 403 guidelines_required", "/agreed", false, http.StatusForbidden, "guidelines_required"},
+		{"Agreed のビットがない条件も同意済みなら通す", "/other-bit", true, http.StatusOK, ""},
+		{"Agreed のビットがない条件も未同意なら 403 guidelines_required", "/other-bit", false, http.StatusForbidden, "guidelines_required"},
+		{"Require を使わない操作は同意済みなら通す", "/bare", true, http.StatusOK, ""},
+		{"Require を使わない操作は未同意なら 403 guidelines_required", "/bare", false, http.StatusForbidden, "guidelines_required"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := newSigningKey(t)
+			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profilesOf(tt.agreed))
+
+			resp := api.Get(tt.path, "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+			if resp.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", resp.Code, tt.wantStatus, resp.Body.String())
+			}
+			if tt.wantCode != "" {
+				if code, _ := decodeError(t, resp.Body.Bytes()); code != tt.wantCode {
+					t.Errorf("code = %q, want %q", code, tt.wantCode)
+				}
+			}
+		})
+	}
+}
+
+// TestMiddleware_ProfileErrors は、profiles の行を用意できないときの応答を確かめる。
+func TestMiddleware_ProfileErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{"利用者がいない（削除した直後など）", profile.ErrNotFound, http.StatusUnauthorized, "unauthorized"},
+		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error"},
+		{"DB の呼び出しが期限を過ぎた", context.DeadlineExceeded, http.StatusInternalServerError, "internal_error"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := newSigningKey(t)
+			profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
+				return profile.Profile{}, tt.err
+			})
+			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+			resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+			if resp.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.Code, tt.wantStatus)
+			}
+			code, detail := decodeError(t, resp.Body.Bytes())
+			if code != tt.wantCode {
+				t.Errorf("code = %q, want %q", code, tt.wantCode)
+			}
+			// DB のエラーの文言を利用者に返さない
+			if strings.Contains(detail, "connection refused") {
+				t.Errorf("detail %q leaks the database error", detail)
+			}
+		})
+	}
+}
+
+// TestMiddleware_ClientCanceled は、profiles の行を読んでいる間にクライアントが切断したら、
+// 500 にせず（5xx として記録せず）、本文を書かずに 499 で終えることを確かめる。
+func TestMiddleware_ClientCanceled(t *testing.T) {
+	key := newSigningKey(t)
+	reqCtx, cancel := context.WithCancel(context.Background())
+	profiles := ProfileEnsurerFunc(func(ctx context.Context, _ uuid.UUID) (profile.Profile, error) {
+		cancel() // 読んでいる間に切断された
+		<-ctx.Done()
+		return profile.Profile{}, ctx.Err()
+	})
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+	req := httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/me", nil)
+	req.Header.Set("Authorization", "Bearer "+sign(t, key, validClaims(uuid.New())))
+	resp := httptest.NewRecorder()
+	api.Adapter().ServeHTTP(resp, req)
+
+	if resp.Code != statusClientClosedRequest {
+		t.Errorf("status = %d, want %d", resp.Code, statusClientClosedRequest)
+	}
+	if resp.Body.Len() != 0 {
+		t.Errorf("body = %q, want empty", resp.Body.String())
+	}
+}
+
+// TestAuthorize_WithoutAuthenticate は、Authenticate を付けずに Authorize だけを付けたら、
+// 認証を飛ばさずに 500 で止めることを確かめる。
+func TestAuthorize_WithoutAuthenticate(t *testing.T) {
+	_, api := humatest.New(t)
+	api.UseMiddleware(Authorize(api, profilesOf(true)))
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-me",
+		Method:      http.MethodGet,
+		Path:        "/me",
+	}, Agreed), func(context.Context, *struct{}) (*struct{}, error) {
+		t.Error("handler must not be called")
+		return nil, nil
+	})
+
+	resp := api.Get("/me")
+
+	if resp.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", resp.Code, http.StatusInternalServerError)
+	}
+}
+
+// TestRequire は、Require が Security と、ミドルウェアが返しうるエラーのステータスを op に付け、
+// 呼ぶ側の op.Errors・op.Metadata を書き換えないことを確かめる。
+func TestRequire(t *testing.T) {
+	errs := []int{http.StatusBadRequest}
+	metadata := map[string]any{"other": 1}
+	base := huma.Operation{Errors: errs, Metadata: metadata}
+
+	tests := []struct {
+		name string
+		req  Requirement
+		want []int
+	}{
+		{"Authenticated", Authenticated, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests}},
+		{"Agreed", Agreed, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusForbidden}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			op := Require(base, tt.req)
+
+			if !requiresAuth(&op) {
+				t.Error("Security does not declare bearer")
+			}
+			if !slices.Equal(op.Errors, tt.want) {
+				t.Errorf("Errors = %v, want %v", op.Errors, tt.want)
+			}
+			if got := requirement(&op); got != tt.req {
+				t.Errorf("requirement = %v, want %v", got, tt.req)
+			}
+			if op.Metadata["other"] != 1 {
+				t.Error("Require dropped existing metadata")
+			}
+		})
+	}
+	if len(errs) != 1 || len(metadata) != 1 {
+		t.Errorf("Require modified the caller's Errors %v or Metadata %v", errs, metadata)
 	}
 }

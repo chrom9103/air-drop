@@ -24,6 +24,8 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 通信は既定 15 秒でタイムアウトする（仮の値。`frontend/src/lib/api/client.ts` の `DEFAULT_TIMEOUT_MS`）。タイムアウトは、トークンの取得と通信の両方に効く。
    - 失敗の扱い（利用側はこの両方を書く）: HTTP のエラー応答は戻り値の `status` と `data.code` で判定する。投げられるのは、2xx の型どおりでない応答と通信失敗（`ApiClientError`、`network_error` または `internal_error`）と、呼び出し側の中断（呼び出し側が渡した reason をそのまま）の3種類。中断は画面の通信エラーにしない。
    - 401 の HTML などで `code` がない場合は、ステータスから `unauthorized`・`rate_limited`・`internal_error` を補う。
+   - API が 401 `unauthorized` を返したら、この端末のセッションを消し（`signOutLocally`。`frontend/src/lib/supabase/auth.ts`）、ログイン画面（A2）へ戻す。消すのは Auth サーバーとの通信で期限がないので、終わるのを待たずにログイン画面を出す（`frontend/src/lib/onboarding/leave.ts`）。消さないと、再読み込みでログイン済みと判定され、ログインと A4 を行き来し続けるため（例：利用者の行が消えた）。
+   - `/v1/me` の通信（`frontend/src/lib/me/api.ts`）は、生成関数の結果も例外も `{ ok, me }` か `{ ok: false, code }` にそろえ、投げない。A4 で同意の後にニックネームが失敗しても、同意が通ったことを失わないため（送り直すときに同意を送り直さない）。
    - `AbortSignal.any` を使うため、対象ブラウザは主要なモダンブラウザ（2024 年以降の版）とする（推定。PR で確認する）。
 3. **位置情報**:
    - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
@@ -32,7 +34,9 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:
-   - 画像はWebPの約1080px・150KB前後に、音声は15秒のOpusに、アップロード前にブラウザで圧縮する。
+   - 画像は約1080px・150KB前後に、音声は15秒・32kbpsに、アップロード前にブラウザで圧縮する。形式と上限は [uploads.md](./api/v1/uploads.md)（DEC-08）。
+   - 画像は `canvas.toBlob` で `image/webp` を指定し、出てきた `Blob.type` が `image/webp` でなければ `image/jpeg` で書き出し直す（Safari は WebP を書き出せず PNG になる）。
+   - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
    - 署名付きURLへ直接アップロードする。
 6. **管理画面（`/admin`）**:
    - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。

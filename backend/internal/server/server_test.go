@@ -4,31 +4,53 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
 // testOrigin は、テストで CORS を許可するフロントのオリジン。
 const testOrigin = "https://air-drop-frontend.example.workers.dev"
 
+// noProfiles は、呼ばれたらテストを失敗にする Profiles。認証のないルートが profiles に触れないことを確かめる。
+type noProfiles struct{ t *testing.T }
+
+func (n noProfiles) EnsureProfile(context.Context, uuid.UUID) (profile.Profile, error) {
+	n.t.Error("EnsureProfile must not be called for routes without security")
+	return profile.Profile{}, errors.New("noProfiles")
+}
+
+func (n noProfiles) AgreeGuidelines(context.Context, uuid.UUID) (profile.Profile, error) {
+	n.t.Error("AgreeGuidelines must not be called for routes without security")
+	return profile.Profile{}, errors.New("noProfiles")
+}
+
+func (n noProfiles) UpdateNickname(context.Context, uuid.UUID, string) (profile.Profile, error) {
+	n.t.Error("UpdateNickname must not be called for routes without security")
+	return profile.Profile{}, errors.New("noProfiles")
+}
+
 // newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、
-// トークンの検証が呼ばれたら失敗にする。認証そのものは internal/auth のテストで確かめる。
+// トークンの検証や profiles の読み書きが呼ばれたら失敗にする。DB は使わない。
+// 認証そのものは internal/auth のテストで確かめる。
 func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 	t.Helper()
 	noVerify := auth.VerifierFunc(func(context.Context, string) (uuid.UUID, error) {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	return New(logger, noVerify, Options{
+	return New(logger, noVerify, noProfiles{t}, Options{
 		CORSAllowedOrigins: []string{testOrigin},
 		RateLimitPerMinute: 60,
 	})
@@ -47,12 +69,14 @@ func TestNew_ServesHealth(t *testing.T) {
 	}
 }
 
-// TestRegisterAll_RegistersHealth は、OpenAPI生成で使う共有登録処理に /health が含まれることを確かめる。
-func TestRegisterAll_RegistersHealth(t *testing.T) {
+// TestRegisterAll_RegistersEndpoints は、OpenAPI生成で使う共有登録処理に、各リソースのエンドポイントが含まれることを確かめる。
+func TestRegisterAll_RegistersEndpoints(t *testing.T) {
 	api := humachi.New(chi.NewRouter(), APIConfig())
-	RegisterAll(api)
-	if _, ok := api.OpenAPI().Paths["/health"]; !ok {
-		t.Fatal("OpenAPI does not contain /health")
+	RegisterAll(api, noProfiles{t})
+	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement"} {
+		if _, ok := api.OpenAPI().Paths[path]; !ok {
+			t.Errorf("OpenAPI does not contain %s", path)
+		}
 	}
 }
 
@@ -66,6 +90,27 @@ func TestAPIConfig_DeclaresBearer(t *testing.T) {
 	}
 	if scheme.Type != "http" || scheme.Scheme != "bearer" {
 		t.Errorf("security scheme = %s/%s, want http/bearer", scheme.Type, scheme.Scheme)
+	}
+}
+
+// TestAPIConfig_DocumentsRequestErrorsAs400 は、APIConfig を使うと、入力の検証のエラーが
+// OpenAPI に 422 ではなく 400 として載ることを確かめる（problem.DocumentRequestErrors を付けている）。
+func TestAPIConfig_DocumentsRequestErrorsAs400(t *testing.T) {
+	api := humachi.New(chi.NewRouter(), APIConfig())
+	huma.Register(api, huma.Operation{
+		OperationID: "post-test",
+		Method:      http.MethodPost,
+		Path:        "/test",
+		Errors:      []int{http.StatusForbidden},
+	}, func(context.Context, *struct{ Body struct{ Name string } }) (*struct{}, error) {
+		return &struct{}{}, nil
+	})
+	responses := api.OpenAPI().Paths["/test"].Post.Responses
+	if _, ok := responses["422"]; ok {
+		t.Error("responses has 422, want none")
+	}
+	if _, ok := responses["400"]; !ok {
+		t.Error("responses has no 400")
 	}
 }
 

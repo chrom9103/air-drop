@@ -48,7 +48,7 @@
 
 ### 主要要件
 - ガイドラインの文面はCON-01で確定した `frontend/src/lib/guidelines/index.ts` を使い、`/guidelines` と共通にする（[guidelines/index.md](./guidelines/index.md)）。
-- ニックネームは前後の空白を除いて1〜20字（文字数は未決）。他の人と同じ名前も使える。
+- ニックネームは前後の空白を除いて1〜16字。他の人と同じ名前も使える。
 - Dropごとにハンドルネームを使えることを案内する（同じニックネームのDropから行動が推測されるのを避けるため）。
 - `guidelines_agreed` が `false`、または `nickname` が `null` のあいだは、A4を表示する。
 - APIから403 `guidelines_required` または `nickname_required` が返ったときも、A4を表示する。
@@ -71,4 +71,5 @@
 
 ## 未決事項
 
-- [ ] ニックネームの文字数、使えない言葉の扱い（案：1〜20字、重複は許す）
+- [x] ニックネームの文字数（1〜16字）
+- [ ] ニックネームで使えない言葉の扱い

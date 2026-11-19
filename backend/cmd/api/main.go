@@ -17,6 +17,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/config"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/server"
 )
 
@@ -62,7 +63,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("load JWKS: %w", err)
 	}
 
-	handler := server.New(logger, verifier, server.Options{
+	handler := server.New(logger, verifier, profile.NewStore(pool), server.Options{
 		CORSAllowedOrigins: cfg.CORSAllowedOrigins,
 		RateLimitPerMinute: cfg.RateLimitPerMinute,
 	})

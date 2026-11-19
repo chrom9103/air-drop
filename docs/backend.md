@@ -43,16 +43,30 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - SupabaseのJWKSでJWTの署名と有効期限を検証し、`sub` を利用者IDとして使う（lestrrat-go/jwx。AuthWebAppと同じ検証方式）。
    - `profiles` に行がなければ作成する。
    - サービス権限で接続しRLSを素通りするので、**権限チェックは必ずGo側で行う**（ガイドラインへの同意、ニックネーム、投稿停止、自分のDropか、管理者か）。
+   - ミドルウェアは、`auth.Authenticate`（トークンを確かめ、利用者IDを context に入れる。DB は使わない）→ レート制限 → `auth.Authorize`（`profiles` の行を用意して読み、認可の条件を確かめる）の順に付ける（`server.New`）。上限を超えたリクエストは DB を使わずに断り、認可で断るリクエストも上限に数える。
+   - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` や `auth.Require(op, auth.Agreed)` で付ける。`Require` は Security（bearer）と、ミドルウェアが返しうるエラー（401・429、条件があれば 403）を `op.Errors` に足し、OpenAPI に載せる。Poster・Active は、使うエンドポイント（API-03 など）で `auth.Requirement` に足す。Authenticated 以外の条件は、どれもガイドラインへの同意を前提にする（`auth.Authorize` は、Authenticated 以外なら同意を確かめる）。Security は直接書かず `Require` で付ける。付け忘れて Security だけを書いた操作は、同意の確認を飛ばさないよう `auth.Agreed` として扱う（403 は `op.Errors` に入らない）。
+   - `auth.Authorize` は、読んだ `profiles` の行を context に入れる。ハンドラーは `auth.CurrentProfile` で取り出し、自分の行を読み直さない。利用者が消えていれば（トークンの確認の後に削除された）401、クライアントが切断したら 5xx にせず 499 で終える。
+   - `profiles` の型と読み書きは `internal/profile` に置く（`profile.Profile`、`profile.Store`）。`Store` は DB の呼び出しごとに `profile.QueryTimeout`（5秒）の期限を付け、利用者がいなければ `profile.ErrNotFound` を返す。
+   - ハンドラーで `profiles` の書き換え（`profile.Store`）が失敗したら、`auth.ProfileError(ctx, err)` でレスポンスにする（クライアントが切断したら 499、利用者がいなければ 401、それ以外は 500。ミドルウェアと同じ対応）。
+   - `/v1/me`（`internal/me`、API-01）：`GET` は `auth.CurrentProfile` の行から状態を作り、DB を読み直さない。O2 のタンクは `profile.TankRefill`（1時間）で満タンになるとして計算する。`PATCH` のボディの形の誤りは Huma の検証が 400 にし、ハンドラーは前後の空白を除いた文字数（コードポイントで1〜16字、`me.NicknameMaxRunes`）と U+0000（DB に保存できない）を確かめる。除く空白はフロントの検査（JavaScript の `trim`）と揃える（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）。`POST /v1/me/guidelines-agreement` は、仮で `GET /v1/me` と同じ形を 200 で返す（レスポンスは未定）。
+   - ミドルウェアで、ステータスだけでは決まらない `code`（403 の `guidelines_required` など）を返すときは `problem.WriteHuma` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
    - しきい値は設定値にし、当面は仮の値（誤差50m）で作る。
    - `display_location`（ぼかした位置）を計算する。投稿ごとにランダムな方向と距離（0〜5m、仮の値で設定値にする）にずらす（[db.md](./db.md#46-ぼかした位置の計算go側)）。
 4. **Storage**:
    - アップロード用・読み取り用の署名付きURLの発行と、ファイルの削除。画像をGo経由で返さない。
+   - 部品（`internal/storage`、BE-10）：Supabase Storage の REST API を、サービス権限のキー（`apikey` ヘッダー）で呼ぶ。外部のパッケージは使わない。
+     - `SignUpload`（アップロード用）、`SignRead`・`SignReadMany`（読み取り用。1件・まとめて1回で）、`Delete`（ファイルの削除。1回に1000件ずつ送る）。バケットは `drops`。
+     - 返す URL は `<SUPABASE_URL>/storage/v1/object/...` の絶対 URL で、期限（`STORAGE_SIGNED_URL_TTL_SECONDS`、仮：10分）を一緒に返す。アップロード用の URL は Supabase 側で期限が2時間に決まる（開発用 Supabase で確かめた。指定する方法は見つかっていない）ので、返す期限より長く使える。
+     - `NewObjectPath` でパス（`<user_id>/<uuid>.<拡張子>`）を作り、`IsOwnedBy` で自分のフォルダのパスかを確かめる。
+     - エラーには処理名と HTTP ステータスだけを含め、署名付き URL・パス（利用者 ID を含む）・キー・Storage の応答本文は含めない。`SignedURL` は文字列にしたりログに渡したりしても URL を出さない。
    - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
    - Huma の `ErrorDetail` と `errors` 配列はAPIレスポンスに含めない（[logging-and-errors.md](./logging-and-errors.md#32-backend-の-api-エラーレスポンス)）。
+   - 入力の検証は Huma に任せ、エンドポイントごとにボディを読み直さない。Huma が作る検証のエラー（422）、大きすぎるボディ（413）、読めない Content-Type（415）は、`internal/problem` が `huma.NewError` の中で `400 invalid_request` にする。ボディのキーは大文字小文字を区別して検証し（`huma.ValidateStrictCasing`）、スキーマにないキーは Huma の既定（`additionalProperties: false`）で断る。位置の失敗の 422 は `problem.New` で作るので、変わらない。
+   - Huma は、`op.Errors` があり、パラメーターかボディを持つ操作の OpenAPI に 422 を足す。`problem.DocumentRequestErrors`（`server.APIConfig` で `OnAddOperation` に付ける）が、その 422 を 400 に付け替える。位置の失敗を返す操作は、`op.Errors` に自分で 422 を入れれば、422 も残る。
    - リポジトリ直下で `go -C backend run ./cmd/openapi` を実行してHumaから `backend/openapi.json` を出力し、Orvalでフロントの型とFetch関数を生成する。`go -C backend` が生成コマンドの作業ディレクトリを `backend/` に固定する。CIで生成差分を検査する。
 6. **CORS・レート制限**:
    - CORSはフロントのURL（`*.workers.dev` のオリジン）だけ許可する。ワイルドカード（`*.workers.dev` 全体）は許可しない。利用者ごとに総リクエスト数の上限をかける。
@@ -76,12 +90,13 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | DBの接続文字列（`DATABASE_URL`） | Supavisor（トランザクションモード）経由 |
 | SupabaseのプロジェクトURL（`SUPABASE_URL`） | JWKSの取得、Storage・管理APIの呼び出し |
 | Supabaseのサービス権限のキー（`SUPABASE_SERVICE_ROLE_KEY`） | 新しい形式のsecret key（`sb_secret_…`）を入れる。Storageの署名付きURL、利用者の削除 |
+| 署名付きURLの有効期限（`STORAGE_SIGNED_URL_TTL_SECONDS`） | アップロード用・読み取り用（仮：10分） |
 | 内部APIの共有の秘密鍵（`INTERNAL_API_SECRET`） | `/internal/...` の認証 |
 | CORSで許可するオリジン（`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）とローカルのURL |
 | 位置の確認のしきい値（`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`） | 誤差の上限（仮：50m）、移動速度の上限（仮：秒速10m） |
 | 利用者ごとのリクエスト数の上限（`RATE_LIMIT_PER_MINUTE`） | 1分あたりの回数（仮：60回） |
 
-起動時に読み込むのは次の8つです（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05 で追加）。
+起動時に読み込むのは次の10です（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05、サービス権限のキーと署名付きURLの期限は BE-10 で追加）。
 
 | 環境変数 | 説明 | 省略時 |
 | :--- | :--- | :--- |
@@ -89,6 +104,8 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | `LOG_LEVEL` | ログの最低レベル（`debug`・`info`・`warn`・`error`） | `info` |
 | `DATABASE_URL` | DBの接続文字列。未設定ならエラーで起動しない。起動時に接続を確かめ、失敗したら起動を止める | 必須 |
 | `SUPABASE_URL` | SupabaseのプロジェクトURL。`https://` で始まらなければエラーで起動しない。起動時にJWKSを取得し、失敗したら起動を止める | 必須 |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabaseのサービス権限のキー。新しい形式のsecret keyでなければ（`sb_secret_` で始まらなければ）エラーで起動しない | 必須 |
+| `STORAGE_SIGNED_URL_TTL_SECONDS` | Storageの署名付きURLの有効期限（秒）。正の整数でなければエラーで起動しない | `600`（仮。[api/README.md](./api/README.md#6-未決事項) の未決） |
 | `LOCATION_MAX_ACCURACY_M` | 位置の確認で受け付ける誤差の上限（m）。正の数でなければエラーで起動しない | `50`（仮。DEC-06で決める） |
 | `LOCATION_MAX_SPEED_MPS` | 位置の確認で受け付ける移動速度の上限（m/s）。正の数でなければエラーで起動しない | `10`（仮。DEC-06で決める） |
 | `CORS_ALLOWED_ORIGINS` | CORSで許可するオリジン（カンマ区切り）。`http`・`https` のスキームとホスト（とポート）だけでできていなければ、エラーで起動しない（ワイルドカード、パス、末尾の `/` は不可） | 空（どのオリジンも許可しない） |

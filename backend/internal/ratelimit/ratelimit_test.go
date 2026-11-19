@@ -18,14 +18,14 @@ import (
 const testLimit = 3
 
 // newTestAPI は、認証が要る /me と、要らない /open を持ち、1分あたり testLimit 回の上限をかけた API を作る。
-// トークンの値をそのまま利用者 ID として扱う verifier を使う。
+// トークンの値をそのまま利用者 ID として扱う verifier を使う。認可（profiles の行）は使わない。
 func newTestAPI(t *testing.T) humatest.TestAPI {
 	t.Helper()
 	_, api := humatest.New(t)
 	verifier := auth.VerifierFunc(func(_ context.Context, token string) (uuid.UUID, error) {
 		return uuid.Parse(token)
 	})
-	api.UseMiddleware(auth.Middleware(api, verifier))
+	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(Middleware(api, testLimit))
 
 	huma.Register(api, huma.Operation{

@@ -27,6 +27,10 @@ var (
 	meStateKeys = []string{"role", "nickname", "guidelines_agreed", "suspended", "o2"}
 )
 
+// nicknameMaxRunes は、ニックネームとハンドルネームの文字数の上限（前後の空白を除く）。
+// docs/api/v1/me.md（ハンドルネームは docs/api/v1/drops.md でニックネームと同じ制限）。
+const nicknameMaxRunes = 16
+
 func TestAPI01_OpenAPI(t *testing.T) {
 	checkInOpenAPI(t, api01All...)
 }
@@ -140,7 +144,7 @@ func TestAPI01_PatchNickname_Length(t *testing.T) {
 	h := newHarness(t)
 	u := h.newUser(agreed())
 
-	maxName := strings.Repeat("あ", provisionalNicknameMaxRunes)
+	maxName := strings.Repeat("あ", nicknameMaxRunes)
 	expectStatus(t, h.as(u, http.MethodPatch, "/v1/me", map[string]any{"nickname": maxName}), http.StatusOK)
 	expectStatus(t, h.as(u, http.MethodPatch, "/v1/me", map[string]any{"nickname": "あ"}), http.StatusOK)
 
@@ -150,7 +154,7 @@ func TestAPI01_PatchNickname_Length(t *testing.T) {
 	}{
 		{"空", map[string]any{"nickname": ""}},
 		{"空白だけ", map[string]any{"nickname": "   "}},
-		{"上限を超える", map[string]any{"nickname": strings.Repeat("あ", provisionalNicknameMaxRunes+1)}},
+		{"上限を超える", map[string]any{"nickname": strings.Repeat("あ", nicknameMaxRunes+1)}},
 		{"nickname がない", map[string]any{}},
 	}
 	for _, c := range invalid {
