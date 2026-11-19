@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { readLocationPermission } from "@/lib/geolocation/permission";
 import {
   type OnboardingScreen,
   firstOnboardingScreen,
 } from "@/lib/onboarding/flow";
+import { createLeaveToLogin } from "@/lib/onboarding/leave";
 import { signOutLocally } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/client";
 import { GuidelinesStep } from "./guidelines-step";
@@ -47,18 +48,13 @@ export function Onboarding() {
 
   const goToMap = useCallback(() => setScreen("map"), []);
   const goToGuidelines = useCallback(() => setScreen("guidelines"), []);
-  // API が 401 を返したときに呼ぶ。この端末のセッションを消してからログインへ戻す
+  // API が 401 を返したときに呼ぶ。この端末のセッションを消し、ログインへ戻す
   // （消さないと、再読み込みでログイン済みと判定され、A4 との行き来が続く。lib/supabase/auth.ts）。
-  // 消し終えるまでに何度呼ばれても、消すのとログインへ戻すのは1回だけにする。
-  const leavingRef = useRef(false);
-  const goToLogin = useCallback(() => {
-    if (leavingRef.current) return;
-    leavingRef.current = true;
-    void signOutLocally().then(() => {
-      leavingRef.current = false;
-      setScreen("login");
-    });
-  }, []);
+  // 消し終えるのは待たない。何度呼ばれても1回だけにする（lib/onboarding/leave.ts）。
+  const goToLogin = useMemo(
+    () => createLeaveToLogin(() => setScreen("login"), signOutLocally),
+    [],
+  );
 
   if (screen === "checking") return null;
 
