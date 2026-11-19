@@ -61,6 +61,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
      - 返す URL は `<SUPABASE_URL>/storage/v1/object/...` の絶対 URL で、期限（`STORAGE_SIGNED_URL_TTL_SECONDS`、仮：10分）を一緒に返す。アップロード用の URL は Supabase 側で期限が2時間に決まる（開発用 Supabase で確かめた。指定する方法は見つかっていない）ので、返す期限より長く使える。
      - `NewObjectPath` でパス（`<user_id>/<uuid>.<拡張子>`）を作り、`IsOwnedBy` で自分のフォルダのパスかを確かめる。
      - エラーには処理名と HTTP ステータスだけを含め、署名付き URL・パス（利用者 ID を含む）・キー・Storage の応答本文は含めない。`SignedURL` は文字列にしたりログに渡したりしても URL を出さない。
+   - `/v1/uploads`（`internal/upload`、API-02）：ボディの形の誤り（`kind` が `image`・`audio` 以外、`size_bytes` が 1 未満など）は Huma の検証が 400 にし、ハンドラーは `kind` と `content_type` の組み合わせとサイズの上限（`upload.ImageMaxBytes`・`upload.AudioMaxBytes`。DEC-08 で決まった値なので設定値にしない）を確かめる。`content_type` は `mime.ParseMediaType` でパラメーター（`;codecs=opus` など）を除き、小文字にして比べ、拡張子もここから決める。`server.New` には `upload.Signer`（本番は `storage.Client`）を渡す。Storage の失敗は 500、発行の途中でクライアントが切断したら 499。
    - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。

@@ -161,6 +161,78 @@
           "nickname"
         ],
         "type": "object"
+      },
+      "UploadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UploadRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "content_type": {
+            "description": "ファイルの形式。image は image/webp か image/jpeg、audio は audio/webm か audio/mp4。;codecs=opus などのパラメーターは除いて比べる",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "kind": {
+            "description": "ファイルの種類",
+            "enum": [
+              "image",
+              "audio"
+            ],
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "ファイルのサイズ（バイト）。image は 1,048,576、audio は 524,288 まで",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "content_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "UploadTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UploadTicket.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "署名付き URL の有効期限",
+            "format": "date-time",
+            "type": "string"
+          },
+          "path": {
+            "description": "非公開バケット drops 内のパス（\u003cuser_id\u003e/\u003cuuid\u003e.\u003c拡張子\u003e）。POST /v1/drops に渡す",
+            "type": "string"
+          },
+          "upload_url": {
+            "description": "アップロード用の署名付き URL。秘密情報なので、ログに出さない",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "upload_url",
+          "expires_at"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -404,6 +476,93 @@
         "summary": "ガイドラインに同意する",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/v1/uploads": {
+      "post": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。kind と content_type の組み合わせが許可されていない、またはサイズが上限を超えるときは 400 invalid_request。ブラウザは受け取った upload_url に、ファイルを直接アップロードする。",
+        "operationId": "create-upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "アップロード用の署名付き URL を発行する",
+        "tags": [
+          "uploads"
         ]
       }
     }
