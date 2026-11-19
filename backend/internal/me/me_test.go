@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -31,20 +32,28 @@ import (
 const leakyMessage = `new row for relation "profiles" violates check constraint: nickname=ひみつ`
 
 // failingDB は、どの呼び出しも leakyMessage のエラーで失敗する DB。
-type failingDB struct{ calls int }
+// 期限のない context で呼ばれた回数（noDeadline）も数える。
+type failingDB struct{ calls, noDeadline int }
 
-func (d *failingDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+func (d *failingDB) record(ctx context.Context) {
 	d.calls++
+	if _, ok := ctx.Deadline(); !ok {
+		d.noDeadline++
+	}
+}
+
+func (d *failingDB) Exec(ctx context.Context, _ string, _ ...any) (pgconn.CommandTag, error) {
+	d.record(ctx)
 	return pgconn.CommandTag{}, errors.New(leakyMessage)
 }
 
-func (d *failingDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
-	d.calls++
+func (d *failingDB) Query(ctx context.Context, _ string, _ ...any) (pgx.Rows, error) {
+	d.record(ctx)
 	return nil, errors.New(leakyMessage)
 }
 
-func (d *failingDB) QueryRow(context.Context, string, ...any) pgx.Row {
-	d.calls++
+func (d *failingDB) QueryRow(ctx context.Context, _ string, _ ...any) pgx.Row {
+	d.record(ctx)
 	return errRow{}
 }
 
@@ -179,30 +188,15 @@ func TestUpdateMe_GuidelinesRequired(t *testing.T) {
 // TestHandlers_HideDBError は、DB のエラーで失敗したとき、500 internal_error を返し、
 // エラーの文言をレスポンスにもログにも出さず、ログに原因（エラーの型）を出すことを確かめる（#91）。
 func TestHandlers_HideDBError(t *testing.T) {
-	tests := []struct {
-		name   string
-		method string
-		body   string
-	}{
-		{"ガイドラインに同意する", http.MethodPost, ""},
-		{"ニックネームを設定する", http.MethodPatch, `{"nickname": "あおぞら"}`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, w := range dbWrites {
+		t.Run(w.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			problem.SetLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
 			t.Cleanup(func() { problem.SetLogger(slog.New(slog.DiscardHandler)) })
 			db := &failingDB{}
 			api := newAPI(t, db, agreedProfile())
 
-			path := "/v1/me"
-			args := []any{bearer(uuid.New())}
-			if tt.method == http.MethodPost {
-				path = "/v1/me/guidelines-agreement"
-			} else {
-				args = append(args, "Content-Type: application/json", strings.NewReader(tt.body))
-			}
-			resp := api.Do(tt.method, path, args...)
+			resp := w.do(api)
 
 			if resp.Code != http.StatusInternalServerError {
 				t.Fatalf("status = %d, want %d", resp.Code, http.StatusInternalServerError)
@@ -223,6 +217,40 @@ func TestHandlers_HideDBError(t *testing.T) {
 			}
 			if db.calls == 0 {
 				t.Error("DB was not called")
+			}
+		})
+	}
+}
+
+// dbWrites は、DB を書き換えるエンドポイントの呼び出し。DB の呼び出し方を確かめるテストで使う。
+var dbWrites = []struct {
+	name string
+	do   func(api humatest.TestAPI) *httptest.ResponseRecorder
+}{
+	{"ガイドラインに同意する", func(api humatest.TestAPI) *httptest.ResponseRecorder {
+		return api.Post("/v1/me/guidelines-agreement", bearer(uuid.New()))
+	}},
+	{"ニックネームを設定する", func(api humatest.TestAPI) *httptest.ResponseRecorder {
+		return api.Patch("/v1/me", bearer(uuid.New()), "Content-Type: application/json",
+			strings.NewReader(`{"nickname": "あおぞら"}`))
+	}},
+}
+
+// TestHandlers_DBCallsHaveDeadline は、DB を書き換えるエンドポイントが、期限を付けて DB を呼ぶことを確かめる。
+// DB や pooler が応答しないときに、リクエストと接続が止まったままにならないように。
+func TestHandlers_DBCallsHaveDeadline(t *testing.T) {
+	for _, w := range dbWrites {
+		t.Run(w.name, func(t *testing.T) {
+			db := &failingDB{}
+			api := newAPI(t, db, agreedProfile())
+
+			w.do(api)
+
+			if db.calls == 0 {
+				t.Fatal("DB was not called")
+			}
+			if db.noDeadline != 0 {
+				t.Errorf("DB calls without a deadline = %d, want 0", db.noDeadline)
 			}
 		})
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 )
@@ -133,22 +134,12 @@ func (h *Handler) getMe(ctx context.Context, _ *struct{}) (*meOutput, error) {
 }
 
 func (h *Handler) agreeGuidelines(ctx context.Context, _ *struct{}) (*meOutput, error) {
-	id, err := userID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	row, err := sqlcgen.New(h.db).AgreeGuidelines(ctx, id)
-	if err != nil {
-		return nil, dbError(err)
-	}
-	return h.output(auth.ProfileFromRow(row)), nil
+	return h.updateProfile(ctx, func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (sqlcgen.Profile, error) {
+		return q.AgreeGuidelines(ctx, id)
+	})
 }
 
 func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, error) {
-	id, err := userID(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var body meUpdate
 	if err := json.Unmarshal(in.RawBody, &body); err != nil {
 		return nil, problem.New(problem.InvalidRequest, "request body must be a JSON object with nickname")
@@ -158,10 +149,28 @@ func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, e
 		// 入力値は返さない（docs/logging-and-errors.md）
 		return nil, problem.New(problem.InvalidRequest, "nickname length is out of range")
 	}
-	row, err := sqlcgen.New(h.db).UpdateNickname(ctx, sqlcgen.UpdateNicknameParams{
-		ID:       id,
-		Nickname: pgtype.Text{String: nickname, Valid: true},
+	return h.updateProfile(ctx, func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (sqlcgen.Profile, error) {
+		return q.UpdateNickname(ctx, sqlcgen.UpdateNicknameParams{
+			ID:       id,
+			Nickname: pgtype.Text{String: nickname, Valid: true},
+		})
 	})
+}
+
+// updateProfile は、自分の profiles の行を update で書き換え、書き換えた後の状態を返す。
+// update には期限（database.WithQueryTimeout）を付けた ctx を渡すので、DB はその ctx で呼ぶ。
+// DB のエラーは dbError でレスポンスにする。
+func (h *Handler) updateProfile(
+	ctx context.Context,
+	update func(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID) (sqlcgen.Profile, error),
+) (*meOutput, error) {
+	id, err := userID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dbCtx, cancel := database.WithQueryTimeout(ctx)
+	defer cancel()
+	row, err := update(dbCtx, sqlcgen.New(h.db), id)
 	if err != nil {
 		return nil, dbError(err)
 	}
