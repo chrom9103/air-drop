@@ -23,4 +23,18 @@ describe("checkNickname", () => {
     expect(checkNickname("😀".repeat(16)).ok).toBe(true);
     expect(checkNickname("😀".repeat(17))).toEqual({ ok: false });
   });
+
+  // 除く空白は、サーバー（backend/internal/me の isTrimSpace）と揃える
+  it("U+FEFF は除き、U+0085 は除かない（サーバーと同じ）", () => {
+    expect(checkNickname("\uFEFFあおぞら\uFEFF")).toEqual({
+      ok: true,
+      value: "あおぞら",
+    });
+    expect(checkNickname("あ".repeat(16) + "\uFEFF").ok).toBe(true);
+    expect(checkNickname("\u0085")).toEqual({ ok: true, value: "\u0085" });
+    expect(checkNickname("\n\u2028\u3000あおぞら\r")).toEqual({
+      ok: true,
+      value: "あおぞら",
+    });
+  });
 });

@@ -86,6 +86,13 @@ func TestNormalizeNickname(t *testing.T) {
 		{"空白だけ", " 　 ", "", false},
 		{"上限を超える", strings.Repeat("あ", NicknameMaxRunes+1), "", false},
 		{"UTF-8 として壊れている", "\xff\xfe", "", false},
+		// 除く空白は、フロント（JavaScript の trim）と揃える
+		{"改行・タブも除く", "\n\tあおぞら\r\n", "あおぞら", true},
+		{"U+FEFF（BOM）は除く", "\uFEFFあおぞら\uFEFF", "あおぞら", true},
+		{"U+FEFF を除けば上限ちょうど", strings.Repeat("あ", NicknameMaxRunes) + "\uFEFF", strings.Repeat("あ", NicknameMaxRunes), true},
+		{"U+0085（NEL）は除かない", "\u0085あおぞら", "\u0085あおぞら", true},
+		{"U+0085 だけでも1字", "\u0085", "\u0085", true},
+		{"U+2028・U+3000 は除く", "\u2028\u3000あおぞら", "あおぞら", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

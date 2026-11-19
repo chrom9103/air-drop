@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -162,10 +163,24 @@ func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, e
 }
 
 // normalizeNickname は、前後の空白を除き、文字数（コードポイント）が範囲内かを確かめる。
+// 空白の範囲は、フロントの検査（JavaScript の String.prototype.trim）と揃える（isTrimSpace）。
 func normalizeNickname(raw string) (string, bool) {
-	s := strings.TrimSpace(raw)
+	s := strings.TrimFunc(raw, isTrimSpace)
 	n := utf8.RuneCountInString(s)
 	return s, utf8.ValidString(s) && n >= 1 && n <= NicknameMaxRunes
+}
+
+// isTrimSpace は、JavaScript の String.prototype.trim が除く文字（ECMAScript の WhiteSpace と LineTerminator）かを返す。
+// unicode.IsSpace との違いは2つだけ：U+0085（NEL）は除かず、U+FEFF（BOM）は除く。
+// フロントとサーバーで除く文字が違うと、フロントで通った名前がサーバーで 400 になる（またはその逆）ため。
+func isTrimSpace(r rune) bool {
+	switch r {
+	case '\u0085':
+		return false
+	case '\uFEFF':
+		return true
+	}
+	return unicode.IsSpace(r)
 }
 
 func userID(ctx context.Context) (pgtype.UUID, error) {
