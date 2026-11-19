@@ -12,8 +12,10 @@ import (
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/health"
+	"github.com/chrom9103/air-drop/backend/internal/me"
 	"github.com/chrom9103/air-drop/backend/internal/middleware"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/ratelimit"
 )
 
@@ -39,7 +41,7 @@ type Options struct {
 // ミドルウェアは、認証（auth.Authenticate）→ レート制限 → 認可（auth.Authorize）の順に付ける。
 // レート制限は利用者 ID で数えるので認証の後に付け、上限を超えたリクエストは DB を使わずに断る。
 // 認可で断るリクエスト（未同意の 403 など）も、上限に数える。
-func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, opts Options) http.Handler {
+func New(logger *slog.Logger, verifier auth.Verifier, profiles *profile.Store, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -52,7 +54,7 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
 	api.UseMiddleware(auth.Authorize(api, profiles))
-	RegisterAll(api)
+	RegisterAll(api, profiles)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
 	})
@@ -60,8 +62,11 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 }
 
 // RegisterAll は、Huma API にすべてのリソースのエンドポイントを登録する。
-func RegisterAll(api huma.API) {
+// profiles は、認証のミドルウェアと同じ Store を渡す（server.New）。OpenAPI の生成では DB を使わないので、
+// profile.NewStore(nil) でもよい。
+func RegisterAll(api huma.API, profiles *profile.Store) {
 	health.Register(api)
+	me.New(profiles).Register(api)
 }
 
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。

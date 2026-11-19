@@ -47,6 +47,8 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` や `auth.Require(op, auth.Agreed)` で付ける。`Require` は Security（bearer）と、ミドルウェアが返しうるエラー（401・429、条件があれば 403）を `op.Errors` に足し、OpenAPI に載せる。Poster・Active は、使うエンドポイント（API-03 など）で `auth.Requirement` に足す。Authenticated 以外の条件は、どれもガイドラインへの同意を前提にする（`auth.Authorize` は、Authenticated 以外なら同意を確かめる）。Security は直接書かず `Require` で付ける。付け忘れて Security だけを書いた操作は、同意の確認を飛ばさないよう `auth.Agreed` として扱う（403 は `op.Errors` に入らない）。
    - `auth.Authorize` は、読んだ `profiles` の行を context に入れる。ハンドラーは `auth.CurrentProfile` で取り出し、自分の行を読み直さない。利用者が消えていれば（トークンの確認の後に削除された）401、クライアントが切断したら 5xx にせず 499 で終える。
    - `profiles` の型と読み書きは `internal/profile` に置く（`profile.Profile`、`profile.Store`）。`Store` は DB の呼び出しごとに `profile.QueryTimeout`（5秒）の期限を付け、利用者がいなければ `profile.ErrNotFound` を返す。
+   - ハンドラーで `profiles` の書き換え（`profile.Store`）が失敗したら、`auth.ProfileError` でレスポンスにする（利用者がいなければ 401、それ以外は 500。ミドルウェアと同じ対応）。
+   - `/v1/me`（`internal/me`、API-01）：`GET` は `auth.CurrentProfile` の行から状態を作り、DB を読み直さない。O2 のタンクは `profile.TankRefill`（1時間）で満タンになるとして計算する。`PATCH` のボディの形の誤りは Huma の検証が 400 にし、ハンドラーは前後の空白を除いた文字数（コードポイントで1〜16字、`me.NicknameMaxRunes`）と U+0000（DB に保存できない）を確かめる。除く空白はフロントの検査（JavaScript の `trim`）と揃える（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）。`POST /v1/me/guidelines-agreement` は、仮で `GET /v1/me` と同じ形を 200 で返す（レスポンスは未定）。
    - ミドルウェアで、ステータスだけでは決まらない `code`（403 の `guidelines_required` など）を返すときは `problem.WriteHuma` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。

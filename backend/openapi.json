@@ -68,6 +68,99 @@
           "status"
         ],
         "type": "object"
+      },
+      "MeO2State": {
+        "additionalProperties": false,
+        "properties": {
+          "ready": {
+            "description": "満タンか（満タンのときだけ O2 を送れる）",
+            "type": "boolean"
+          },
+          "ready_at": {
+            "description": "タンクが満タンになる時刻。満タンなら null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ready",
+          "ready_at"
+        ],
+        "type": "object"
+      },
+      "MeState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MeState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "guidelines_agreed": {
+            "description": "ガイドラインに同意したか",
+            "type": "boolean"
+          },
+          "nickname": {
+            "description": "ニックネーム。未設定なら null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "o2": {
+            "$ref": "#/components/schemas/MeO2State",
+            "description": "O2 のタンク"
+          },
+          "role": {
+            "description": "権限",
+            "enum": [
+              "user",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "suspended": {
+            "description": "投稿停止にされているか（第2段階）",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "nickname",
+          "guidelines_agreed",
+          "suspended",
+          "o2"
+        ],
+        "type": "object"
+      },
+      "MeUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MeUpdate.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nickname": {
+            "description": "ニックネーム。前後の空白を除いて1〜16字。他の人と同じ名前も使える",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nickname"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -112,6 +205,205 @@
         "summary": "死活監視",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "description": "ガイドラインに未同意でも使える。profiles に行がなければ作る（作成直後は満タン、ニックネームは未設定）。",
+        "operationId": "get-me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "自分の状態を取得する",
+        "tags": [
+          "me"
+        ]
+      },
+      "patch": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。前後の空白を除いて保存する。範囲外や形の誤ったボディは 400 invalid_request。過去の Drop の表示名は変わらない。",
+        "operationId": "update-me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ニックネームを設定・変更する",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/guidelines-agreement": {
+      "post": {
+        "description": "ガイドラインに未同意でも使える。すでに同意していれば、最初に同意した時刻のままにする。レスポンスは仮で、GET /v1/me と同じ形を返す。",
+        "operationId": "agree-guidelines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ガイドラインに同意する",
+        "tags": [
+          "me"
         ]
       }
     }
