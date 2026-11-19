@@ -46,6 +46,7 @@ export function Onboarding() {
 
   const goToMap = useCallback(() => setScreen("map"), []);
   const goToGuidelines = useCallback(() => setScreen("guidelines"), []);
+  const goToLogin = useCallback(() => setScreen("login"), []);
 
   if (screen === "checking") return null;
 
@@ -62,7 +63,7 @@ export function Onboarding() {
   }
 
   if (screen === "guidelines") {
-    return <GuidelinesStep onDone={goToMap} />;
+    return <GuidelinesStep onDone={goToMap} onLoginRequired={goToLogin} />;
   }
 
   // B1 の地図は未実装。

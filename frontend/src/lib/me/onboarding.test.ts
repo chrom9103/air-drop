@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agreeToGuidelines, updateNickname } from "./api";
-import { submitOnboarding } from "./onboarding";
+import { onboardingFailure, submitOnboarding } from "./onboarding";
 
 vi.mock("./api", () => ({
   agreeToGuidelines: vi.fn(),
@@ -68,5 +68,29 @@ describe("submitOnboarding", () => {
     await submitOnboarding(first.agreed, "そら");
     expect(agreeToGuidelines).toHaveBeenCalledTimes(1);
     expect(updateNickname).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("onboardingFailure", () => {
+  it("401 unauthorized はログイン画面へ戻す", () => {
+    expect(onboardingFailure("unauthorized")).toEqual({ kind: "login" });
+  });
+
+  it("ほかの code は、その code の文言を出す", () => {
+    expect(onboardingFailure("rate_limited")).toEqual({
+      kind: "error",
+      message: "少し待ってから試してください",
+    });
+    expect(onboardingFailure("network_error")).toEqual({
+      kind: "error",
+      message: "通信できませんでした。少し待ってから試してください",
+    });
+  });
+
+  it("code が分からない失敗は、既定の文言にする", () => {
+    expect(onboardingFailure(undefined)).toEqual({
+      kind: "error",
+      message: "エラーが起きました。少し待ってから試してください",
+    });
   });
 });

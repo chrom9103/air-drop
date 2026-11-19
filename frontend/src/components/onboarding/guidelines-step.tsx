@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PROVISIONAL_GUIDELINES } from "@/lib/guidelines/provisional";
@@ -10,12 +10,14 @@ import {
   NICKNAME_MIN_LENGTH,
 } from "@/lib/me/nickname";
 import { fetchMe } from "@/lib/me/api";
-import { submitOnboarding } from "@/lib/me/onboarding";
+import { onboardingFailure, submitOnboarding } from "@/lib/me/onboarding";
 import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 
 type GuidelinesStepProps = {
   // 同意とニックネームが済んだら呼ぶ（B1 の地図へ進む）。
   onDone: () => void;
+  // 401 unauthorized が返ったら呼ぶ（A2 のログインへ戻す。docs/api/README.md §5）。
+  onLoginRequired: () => void;
 };
 
 type Phase = "loading" | "form" | "error";
@@ -24,21 +26,47 @@ type Phase = "loading" | "form" | "error";
 // 同意とニックネームを 1 つの画面にまとめ、「はじめる」は両方そろうまで押せない。
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
 // 通信は API-01（lib/me/api.ts、送る順は lib/me/onboarding.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
-export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
+// 通信の失敗は onboardingFailure で扱いを決める（401 はログインへ、ほかは code の文言を出す）。
+// 例外（ApiClientError 以外の失敗）も、読み込み中や送信中のまま止めず、失敗として出す。
+export function GuidelinesStep({
+  onDone,
+  onLoginRequired,
+}: GuidelinesStepProps) {
   const [phase, setPhase] = useState<Phase>("loading");
+  const [errorMessage, setErrorMessage] = useState("");
   const [alreadyAgreed, setAlreadyAgreed] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [nickname, setNickname] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [invalid, setInvalid] = useState(false);
 
+  // fail は、通信の失敗を画面に出す。code が分からない失敗（例外）は undefined。
+  const fail = useCallback(
+    (code: string | undefined) => {
+      const f = onboardingFailure(code);
+      if (f.kind === "login") {
+        onLoginRequired();
+        return;
+      }
+      setErrorMessage(f.message);
+      setPhase("error");
+    },
+    [onLoginRequired],
+  );
+
   useEffect(() => {
     let active = true;
     async function load() {
-      const r = await fetchMe();
+      let r: Awaited<ReturnType<typeof fetchMe>>;
+      try {
+        r = await fetchMe();
+      } catch {
+        if (active) fail(undefined);
+        return;
+      }
       if (!active) return;
       if (!r.ok) {
-        setPhase("error");
+        fail(r.code);
         return;
       }
       if (r.me.guidelines_agreed && r.me.nickname !== null) {
@@ -53,7 +81,7 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
     return () => {
       active = false;
     };
-  }, [onDone]);
+  }, [onDone, fail]);
 
   const nicknameOk = checkNickname(nickname).ok;
   const ready = agreed && nicknameOk;
@@ -68,10 +96,17 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
     if (!ready || submitting) return;
     setInvalid(false);
     setSubmitting(true);
-    const saved = await submitOnboarding(alreadyAgreed, nickname);
-    setSubmitting(false);
+    let saved: Awaited<ReturnType<typeof submitOnboarding>>;
+    try {
+      saved = await submitOnboarding(alreadyAgreed, nickname);
+    } catch {
+      fail(undefined);
+      return;
+    } finally {
+      setSubmitting(false);
+    }
     if (!saved.agreed) {
-      setPhase("error");
+      fail(saved.result.ok ? undefined : saved.result.code);
       return;
     }
     // ニックネームで失敗しても、送り直すときに同意を送り直さない
@@ -84,7 +119,7 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
       setInvalid(true);
       return;
     }
-    setPhase("error");
+    fail(saved.result.code);
   }
 
   if (phase === "loading") return null;
@@ -93,9 +128,7 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
     return (
       <OnboardingFrame>
         <OnboardingBody title="読み込めませんでした">
-          <Notice kind="error" title="通信できませんでした">
-            時間をおいて、もう一度お試しください。
-          </Notice>
+          <Notice kind="error" title={errorMessage} />
         </OnboardingBody>
       </OnboardingFrame>
     );
