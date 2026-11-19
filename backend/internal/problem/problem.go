@@ -76,6 +76,12 @@ func init() {
 	// 区別すると、そうしたキーは知らないキー（additionalProperties: false）として 400 invalid_request になる。
 	huma.ValidateStrictCasing = true
 	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
+		// WriteHuma が code を指定したエラーは、その code とステータスで作る
+		for _, err := range errs {
+			if c, ok := err.(codeError); ok {
+				return newError(c.code.Status(), c.code, msg)
+			}
+		}
 		if requestErrorStatuses[status] {
 			status = http.StatusBadRequest
 		}
@@ -136,6 +142,20 @@ func Write(w http.ResponseWriter, code Code, msg string) {
 	w.WriteHeader(body.Status)
 	_ = json.NewEncoder(w).Encode(body)
 }
+
+// WriteHuma は、Huma のミドルウェアの中で、code のエラーを ctx に書く。
+// huma.WriteErr はステータスから code を決めるので、同じステータスで code を区別するとき
+// （403 の guidelines_required と forbidden など）はこちらを使う。
+// 書き出し（形式の選び方など）は huma.WriteErr に任せ、code は codeError で huma.NewError に伝える。
+func WriteHuma(api huma.API, ctx huma.Context, code Code, msg string) {
+	_ = huma.WriteErr(api, ctx, code.Status(), msg, codeError{code})
+}
+
+// codeError は、WriteHuma が huma.WriteErr に渡し、huma.NewError に code を伝える。
+// このパッケージの外では作れないので、Huma が渡すほかのエラーと取り違えない。
+type codeError struct{ code Code }
+
+func (e codeError) Error() string { return string(e.code) }
 
 // newError は Huma のエラー生成関数の差し替え先として、RFC 9457 形式のエラーを作る。
 // errs はどのステータスでもレスポンスに含めず、5xx のときだけ型名をログに出す（#91、#112）。
