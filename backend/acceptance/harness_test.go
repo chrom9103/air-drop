@@ -21,6 +21,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/server"
+	"github.com/chrom9103/air-drop/backend/internal/storage"
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
 )
 
@@ -60,9 +61,15 @@ func buildHandler(d appDeps) (http.Handler, error) {
 	}
 	// profiles の行は本番と同じく DB に作る（テストのトランザクションの中なので、最後にロールバックされる）。
 	profiles := profile.NewStore(d.DB)
+	// Storage は偽の Supabase に向ける。署名付き URL の有効期限は、仕様書の案の値（provisional_test.go）にする。
+	uploads := storage.New(storage.Config{
+		SupabaseURL:    d.SupabaseURL,
+		ServiceRoleKey: d.ServiceRoleKey,
+		SignedURLTTL:   provisionalSignedURLTTL,
+	})
 	// レート制限は internal/ratelimit のテストで確かめる。ここでは各 API の受け入れ条件を見るので、
 	// 同じ利用者で何度呼んでも上限に届かない値にする。CORS はブラウザを使わないので許可しない。
-	return server.New(d.Logger, verifier, profiles, server.Options{RateLimitPerMinute: 1_000_000}), nil
+	return server.New(d.Logger, verifier, profiles, uploads, server.Options{RateLimitPerMinute: 1_000_000}), nil
 }
 
 // harness は、1つのテストで使う環境（トランザクション、JWT の発行、偽の Supabase、ハンドラー）。

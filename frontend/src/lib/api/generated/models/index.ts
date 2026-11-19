@@ -11,3 +11,6 @@ export * from "./meO2State";
 export * from "./meState";
 export * from "./meStateRole";
 export * from "./meUpdate";
+export * from "./uploadRequest";
+export * from "./uploadRequestKind";
+export * from "./uploadTicket";
