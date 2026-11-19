@@ -269,9 +269,9 @@ flowchart LR
 
 | ID | タスク | 内容 | PR | 依存 | M |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| API-01 | 自分の状態・同意・ニックネーム | `GET /v1/me`、`POST /v1/me/guidelines-agreement`、未同意のときの403、`PATCH /v1/me`（ニックネーム）、ニックネーム未設定のときの403 | 2 | BE-04 | M2 |
+| API-01 | 自分の状態・同意・ニックネーム | `GET /v1/me`、`POST /v1/me/guidelines-agreement`、未同意のときの403、`PATCH /v1/me`（ニックネーム） | 2 | BE-04 | M2 |
 | API-02 | アップロードURLの発行 | `POST /v1/uploads`。形式とサイズの確認 | 1 | API-01, BE-10, DEC-08 | M2 |
-| API-03 | Dropを置く | `POST /v1/drops`（ハンドルネームと表示名の保存を含む） | 2 | API-02, BE-08, BE-09, DB-05 | M2 |
+| API-03 | Dropを置く | `POST /v1/drops`（ハンドルネームと表示名の保存を含む）、ニックネーム未設定のときの403 | 2 | API-02, BE-08, BE-09, DB-05 | M2 |
 | API-04 | 拾う・読む | `POST /v1/drops/{id}/catch`、`GET /v1/drops/{id}` | 2 | API-01, BE-08, BE-10, DB-06 | M2 |
 | API-05 | O2を送る | `POST /v1/drops/{id}/o2`。タンクの行ロックと7日の上限を含むトランザクション | 1〜2 | API-04 | M3 |
 | API-06 | 自分のDrop | `GET /v1/me/drops`、`DELETE /v1/drops/{id}` | 2 | API-03 | M3 |
