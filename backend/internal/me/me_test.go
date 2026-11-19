@@ -1,9 +1,11 @@
 package me
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,8 +24,10 @@ import (
 // fakeProfiles は、Profiles の偽物。1人の利用者の行を持ち、書き換えの呼び出しを記録する。
 // 認証のミドルウェア（auth.Authorize）にも、同じ行を返す。
 type fakeProfiles struct {
-	p        profile.Profile
-	err      error // AgreeGuidelines・UpdateNickname が返すエラー
+	p   profile.Profile
+	err error // AgreeGuidelines・UpdateNickname が返すエラー
+	// onWrite は、AgreeGuidelines・UpdateNickname の中で呼ぶ（書き換えの途中でクライアントが切断した、などを作る）
+	onWrite  func()
 	agreed   int
 	nickname *string
 }
@@ -35,6 +39,9 @@ func (f *fakeProfiles) ensure(_ context.Context, id uuid.UUID) (profile.Profile,
 
 func (f *fakeProfiles) AgreeGuidelines(_ context.Context, id uuid.UUID) (profile.Profile, error) {
 	f.agreed++
+	if f.onWrite != nil {
+		f.onWrite()
+	}
 	if f.err != nil {
 		return profile.Profile{}, f.err
 	}
@@ -50,6 +57,9 @@ func (f *fakeProfiles) AgreeGuidelines(_ context.Context, id uuid.UUID) (profile
 
 func (f *fakeProfiles) UpdateNickname(_ context.Context, id uuid.UUID, nickname string) (profile.Profile, error) {
 	f.nickname = &nickname
+	if f.onWrite != nil {
+		f.onWrite()
+	}
 	if f.err != nil {
 		return profile.Profile{}, f.err
 	}
@@ -140,34 +150,63 @@ func TestAgreeGuidelines(t *testing.T) {
 	}
 }
 
-// TestUpdateErrors は、profiles の書き換えのエラーを、利用者がいなければ 401、それ以外は 500 にすることを確かめる。
+// writeRequest は、profiles を書き換えるリクエストと、その書き換えが起きる利用者の行。
+// 同意は、すでに同意していれば書き換えないので、未同意の利用者で送る。
+type writeRequest struct {
+	name   string
+	user   func() *fakeProfiles
+	method string
+	path   string
+	body   string // 空ならボディを付けない
+}
+
+var writeRequests = []writeRequest{
+	{"同意", func() *fakeProfiles { return &fakeProfiles{p: profile.Profile{Role: "user"}} },
+		http.MethodPost, "/v1/me/guidelines-agreement", ""},
+	{"ニックネーム", agreedUser, http.MethodPatch, "/v1/me", `{"nickname":"あおぞら"}`},
+}
+
+// send は、ctx（切断を作れる）で r を api に送る。
+func (r writeRequest) send(ctx context.Context, api humatest.TestAPI) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(ctx, r.method, r.path, strings.NewReader(r.body))
+	req.Header.Set("Authorization", "Bearer "+uuid.NewString())
+	if r.body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	api.Adapter().ServeHTTP(rec, req)
+	return rec
+}
+
+// captureProblemLogs は、problem のロガーの出力を、テストの間だけ取り出す。
+func captureProblemLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	problem.SetLogger(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { problem.SetLogger(slog.New(slog.DiscardHandler)) })
+	return &buf
+}
+
+// TestUpdateErrors は、profiles の書き換えのエラーを、利用者がいなければ 401、それ以外は 500 にし、
+// 5xx の原因のログを1回だけ出すことを確かめる。
 func TestUpdateErrors(t *testing.T) {
 	tests := []struct {
 		name       string
 		err        error
 		wantStatus int
 		wantCode   string
+		wantLogs   int
 	}{
-		{"利用者が消えた", profile.ErrNotFound, http.StatusUnauthorized, "unauthorized"},
-		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error"},
-	}
-	requests := []struct {
-		name string
-		do   func(api humatest.TestAPI) *httptest.ResponseRecorder
-	}{
-		{"同意", func(api humatest.TestAPI) *httptest.ResponseRecorder {
-			return api.Post("/v1/me/guidelines-agreement", bearer())
-		}},
-		{"ニックネーム", func(api humatest.TestAPI) *httptest.ResponseRecorder {
-			return api.Patch("/v1/me", bearer(), map[string]any{"nickname": "あおぞら"})
-		}},
+		{"利用者が消えた", profile.ErrNotFound, http.StatusUnauthorized, "unauthorized", 0},
+		{"DB のエラー", errors.New("connection refused"), http.StatusInternalServerError, "internal_error", 1},
 	}
 	for _, tt := range tests {
-		for _, r := range requests {
+		for _, r := range writeRequests {
 			t.Run(tt.name+"/"+r.name, func(t *testing.T) {
-				f := agreedUser()
+				logs := captureProblemLogs(t)
+				f := r.user()
 				f.err = tt.err
-				rec := r.do(newTestAPI(t, f))
+				rec := r.send(context.Background(), newTestAPI(t, f))
 
 				if rec.Code != tt.wantStatus {
 					t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
@@ -179,8 +218,35 @@ func TestUpdateErrors(t *testing.T) {
 				if strings.Contains(rec.Body.String(), "connection refused") {
 					t.Errorf("body leaks the database error: %s", rec.Body.String())
 				}
+				if n := strings.Count(logs.String(), `"msg":"error response"`); n != tt.wantLogs {
+					t.Errorf("error response logged %d times, want %d: %s", n, tt.wantLogs, logs.String())
+				}
 			})
 		}
+	}
+}
+
+// TestUpdateErrors_ClientCanceled は、書き換えの途中でクライアントが切断したら、
+// 500 にせず（5xx として記録せず）、499 で終えることを確かめる。
+func TestUpdateErrors_ClientCanceled(t *testing.T) {
+	for _, r := range writeRequests {
+		t.Run(r.name, func(t *testing.T) {
+			logs := captureProblemLogs(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			f := r.user()
+			f.onWrite = cancel // 書き換えている間に切断された
+			f.err = context.Canceled
+
+			rec := r.send(ctx, newTestAPI(t, f))
+
+			if rec.Code != 499 {
+				t.Errorf("status = %d, want 499", rec.Code)
+			}
+			if strings.Contains(logs.String(), `"msg":"error response"`) {
+				t.Errorf("client cancel is logged as a server error: %s", logs.String())
+			}
+		})
 	}
 }
 

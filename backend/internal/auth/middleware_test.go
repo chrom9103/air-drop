@@ -1,12 +1,14 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -22,7 +24,7 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jwt"
 
 	// 401 に code を付ける huma.NewError の差し替え（init）を、本番と同じく効かせる
-	_ "github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
@@ -389,6 +391,28 @@ func TestMiddleware_ProfileErrors(t *testing.T) {
 				t.Errorf("detail %q leaks the database error", detail)
 			}
 		})
+	}
+}
+
+// TestMiddleware_LogsServerErrorOnce は、profiles の行を用意できず 500 を返すとき、
+// 5xx の原因のログを1回だけ出すことを確かめる（2回出ると、5xx の件数が倍に数えられる）。
+func TestMiddleware_LogsServerErrorOnce(t *testing.T) {
+	var buf bytes.Buffer
+	problem.SetLogger(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { problem.SetLogger(slog.New(slog.DiscardHandler)) })
+	key := newSigningKey(t)
+	profiles := ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
+		return profile.Profile{}, errors.New("connection refused")
+	})
+	api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+	resp := api.Get("/me", "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+	if resp.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d", resp.Code, http.StatusInternalServerError)
+	}
+	if n := strings.Count(buf.String(), `"msg":"error response"`); n != 1 {
+		t.Errorf("error response logged %d times, want 1: %s", n, buf.String())
 	}
 }
 

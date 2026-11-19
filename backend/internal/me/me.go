@@ -117,7 +117,7 @@ func (h *Handler) agreeGuidelines(ctx context.Context, _ *struct{}) (*meOutput, 
 	}
 	p, err := h.profiles.AgreeGuidelines(ctx, cur.ID)
 	if err != nil {
-		return nil, auth.ProfileError(err)
+		return nil, auth.ProfileError(ctx, err)
 	}
 	return h.output(p), nil
 }
@@ -134,7 +134,7 @@ func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, e
 	}
 	p, err := h.profiles.UpdateNickname(ctx, cur.ID, nickname)
 	if err != nil {
-		return nil, auth.ProfileError(err)
+		return nil, auth.ProfileError(ctx, err)
 	}
 	return h.output(p), nil
 }
