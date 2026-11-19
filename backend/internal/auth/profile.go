@@ -45,19 +45,15 @@ func (p Profile) Agreed() bool { return p.GuidelinesAgreedAt != nil }
 
 // ProfileFromRow は、sqlc が返した profiles の行を Profile にする。
 func ProfileFromRow(row sqlcgen.Profile) Profile {
-	return newProfile(row.ID, row.Role, row.Nickname, row.O2LastUsedAt, row.GuidelinesAgreedAt, row.SuspendedAt)
-}
-
-func newProfile(id pgtype.UUID, role string, nickname pgtype.Text, o2LastUsedAt, agreedAt, suspendedAt pgtype.Timestamptz) Profile {
 	p := Profile{
-		ID:                 uuid.UUID(id.Bytes),
-		Role:               role,
-		O2LastUsedAt:       timePtr(o2LastUsedAt),
-		GuidelinesAgreedAt: timePtr(agreedAt),
-		SuspendedAt:        timePtr(suspendedAt),
+		ID:                 uuid.UUID(row.ID.Bytes),
+		Role:               row.Role,
+		O2LastUsedAt:       timePtr(row.O2LastUsedAt),
+		GuidelinesAgreedAt: timePtr(row.GuidelinesAgreedAt),
+		SuspendedAt:        timePtr(row.SuspendedAt),
 	}
-	if nickname.Valid {
-		p.Nickname = &nickname.String
+	if row.Nickname.Valid {
+		p.Nickname = &row.Nickname.String
 	}
 	return p
 }
@@ -98,22 +94,33 @@ func (e *DBProfileEnsurer) EnsureProfile(ctx context.Context, userID uuid.UUID) 
 	id := pgtype.UUID{Bytes: userID, Valid: true}
 
 	row, err := q.EnsureProfile(ctx, id)
-	if err == nil {
-		return newProfile(row.ID, row.Role, row.Nickname, row.O2LastUsedAt, row.GuidelinesAgreedAt, row.SuspendedAt), nil
-	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
+	switch {
+	case err == nil:
+		// EnsureProfileRow は profiles の全列を返すので、sqlcgen.Profile と同じ形（列を足して食い違えばコンパイルで気づく）
+		return ProfileFromRow(sqlcgen.Profile(row)), nil
+	case isForeignKeyViolation(err):
+		// auth.users にいない（削除した直後など）
 		return Profile{}, ErrUnknownUser
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	case errors.Is(err, pgx.ErrNoRows):
+		// 同じ利用者の初めてのリクエストが同時に来て、相手が先に行を作った（queries/profiles.sql）。下で読み直す
+	default:
 		return Profile{}, err
 	}
 
-	// 同じ利用者の初めてのリクエストが同時に来て、相手が先に行を作った（queries/profiles.sql）。
 	// 新しい文で読み直せば、相手の行が見える。
 	got, err := q.GetProfile(ctx, id)
-	if err != nil {
+	switch {
+	case err == nil:
+		return ProfileFromRow(got), nil
+	case errors.Is(err, pgx.ErrNoRows):
+		// 読み直す前に行が消えた（利用者を削除し、profiles もカスケードで消えた）
+		return Profile{}, ErrUnknownUser
+	default:
 		return Profile{}, err
 	}
-	return ProfileFromRow(got), nil
+}
+
+func isForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation
 }

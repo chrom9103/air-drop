@@ -1,4 +1,5 @@
-// profile_test.go は、DBProfileEnsurer を開発用 Supabase に対して確かめる統合テスト。
+// profile_test.go は、DBProfileEnsurer を開発用 Supabase に対して確かめる統合テスト
+// （TestDBProfileEnsurer_GoneBeforeReread だけは DB を使わない）。
 // testutil を使うので、import の循環を避けるため外側のパッケージ（auth_test）にする。
 package auth_test
 
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
@@ -83,5 +86,42 @@ func TestDBProfileEnsurer_UnknownUser(t *testing.T) {
 
 	if !errors.Is(err, auth.ErrUnknownUser) {
 		t.Errorf("EnsureProfile error = %v, want ErrUnknownUser", err)
+	}
+}
+
+// noRowsDB は、どの問い合わせも行を返さない DB。EnsureProfile（on conflict do nothing で行を返さない）と
+// 読み直し（GetProfile）の間に、行が消えた場合を作る。
+type noRowsDB struct{ queries int }
+
+func (d *noRowsDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errors.New("unexpected Exec")
+}
+
+func (d *noRowsDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("unexpected Query")
+}
+
+func (d *noRowsDB) QueryRow(context.Context, string, ...any) pgx.Row {
+	d.queries++
+	return noRow{}
+}
+
+type noRow struct{}
+
+func (noRow) Scan(...any) error { return pgx.ErrNoRows }
+
+// TestDBProfileEnsurer_GoneBeforeReread は、同時の初回リクエストで相手が先に行を作り、読み直す前に
+// その行が消えた（利用者の削除のカスケード）ときに、500 ではなく ErrUnknownUser（401）にすることを確かめる。
+// DB を使わない。
+func TestDBProfileEnsurer_GoneBeforeReread(t *testing.T) {
+	db := &noRowsDB{}
+
+	_, err := auth.NewProfileEnsurer(db).EnsureProfile(context.Background(), uuid.New())
+
+	if !errors.Is(err, auth.ErrUnknownUser) {
+		t.Errorf("err = %v, want ErrUnknownUser", err)
+	}
+	if db.queries != 2 {
+		t.Errorf("queries = %d, want 2 (ensure and reread)", db.queries)
 	}
 }
