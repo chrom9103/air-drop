@@ -46,11 +46,15 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - 部品（`internal/auth`、BE-04・API-01）：
      - ミドルウェアは、`auth.Authenticate`（トークンを確かめ、利用者IDを context に入れる。DB は使わない）→ レート制限 → `auth.Authorize`（`profiles` の行を用意して読み、認可の条件を確かめる）の順に付ける。上限を超えたリクエストは DB を使わずに断り、認可で断るリクエストも上限に数える。
      - `auth.Authorize` は、`profiles` の行を用意して読み（なければ作る。1回の問い合わせ）、行を context に入れる（`auth.UserID`・`auth.ProfileFrom`）。ハンドラーは自分の行を読み直さずに使える。
-     - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` か `auth.Require(op, auth.Agreed)` で付ける。条件はビット（`auth.Requirement`）で、Poster と Active のような独立した条件は `|` で組み合わせる。Authenticated より上の条件には、`Require` が Agreed を足す。`Agreed` で未同意なら、リクエストボディを読む前に `403 guidelines_required` を返す。Poster・Active は、使うエンドポイント（API-03 など）で足す。
-     - リクエストの処理中に DB を呼ぶときは、`database.WithQueryTimeout`（5秒）で期限を付ける（DB や pooler が応答しないときに、リクエストと接続が止まったままにならないように）。
-     - ミドルウェアで `code` を区別したエラーを返すときは `problem.WriteHuma` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
+     - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` か `auth.Require(op, auth.Agreed)` で付ける。条件はビット（`auth.Requirement`）で、Poster と Active のような独立した条件は `|` で組み合わせる。Authenticated より上の条件には、`Require` が Agreed を足す。`Agreed` で未同意なら、リクエストボディを読む前に `403 guidelines_required` を返す。Poster・Active は、使うエンドポイント（API-03 など）で、`auth.Requirement` の定数と `rules`（条件の確かめ方と返す `code` の表）に1つずつ足す。
+     - `profiles` の読み書きのエラーは `auth.ProfileError` でレスポンスにする（利用者がいなければ `401`、それ以外は `500`）。ミドルウェアとハンドラーの両方で使う。
+     - ミドルウェアで `code` を区別したエラーを返すときは `problem.WriteHuma`、作り済みのエラー（`auth.ProfileError` など）を返すときは `problem.WriteHumaErr` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
+   - 部品（`internal/profile`、API-01）：`profiles` の行の型（`profile.Profile`）と規則（O2 のタンクが満タンになるまでの時間 `profile.TankRefill`、`TankFullAt`）、DB の読み書き（`profile.Store`）を持つ。
+     - `Store` のメソッドは、どれも `database.WithQueryTimeout`（5秒）で期限を付けて DB を呼ぶ（DB や pooler が応答しないときに、リクエストと接続が止まったままにならないように）。行がない（利用者が消えた）ときは `profile.ErrNotFound` を返す。
+     - O2 を送るときの満タンかの確認（API-05 の SQL）にも、`profile.TankRefill` を渡して使い、規則を1か所にする。
+   - 部品（`internal/jsonbody`、API-01）：ボディを Huma の検証に任せず、ハンドラーで読むエンドポイントを登録する（`jsonbody.Register`）。OpenAPI には JSON のリクエストボディを載せる。
    - `/v1/me`（`internal/me`、API-01）：
-     - `PATCH /v1/me` は、ボディをそのまま受け取って読み、`nickname` がない・文字列でない・壊れた JSON・範囲外を、どれも `400 invalid_request` にする（Huma の検証に任せると、`code` のない 422 になるため）。OpenAPI に JSON のリクエストボディを載せるのは `registerWithJSONBody` が行う。前後の空白は、フロントの検査（JavaScript の `trim`）と同じ文字を除き（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）、文字数はコードポイントで数える。上限は仮の 16 字（`me.NicknameMaxRunes`。`profiles` の check に合わせている。docs は「1〜20字（未決）」）。
+     - `PATCH /v1/me` は、ボディをそのまま受け取って読み、`nickname` がない・文字列でない・壊れた JSON・範囲外を、どれも `400 invalid_request` にする（Huma の検証に任せると、`code` のない 422 になるため）。登録は `jsonbody.Register` で行う。前後の空白は、フロントの検査（JavaScript の `trim`）と同じ文字を除き（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）、文字数はコードポイントで数える。上限は仮の 16 字（`me.NicknameMaxRunes`。`profiles` の check に合わせている。docs は「1〜20字（未決）」）。
      - `POST /v1/me/guidelines-agreement` は、仮で `GET /v1/me` と同じ形を 200 で返す（レスポンスは未定）。すでに同意していれば、最初に同意した時刻のままにする。
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
