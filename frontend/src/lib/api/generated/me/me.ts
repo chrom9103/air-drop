@@ -36,62 +36,32 @@ type NonReadonly<T> = [T] extends [UnionToIntersection<T>]
     }
   : DistributeReadOnlyOverUnions<T>;
 
-export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
-export type HTTPStatusCode2xx = 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207;
-export type HTTPStatusCode3xx = 300 | 301 | 302 | 303 | 304 | 305 | 307 | 308;
-export type HTTPStatusCode4xx =
-  | 400
-  | 401
-  | 402
-  | 403
-  | 404
-  | 405
-  | 406
-  | 407
-  | 408
-  | 409
-  | 410
-  | 411
-  | 412
-  | 413
-  | 414
-  | 415
-  | 416
-  | 417
-  | 418
-  | 419
-  | 420
-  | 421
-  | 422
-  | 423
-  | 424
-  | 426
-  | 428
-  | 429
-  | 431
-  | 451;
-export type HTTPStatusCode5xx = 500 | 501 | 502 | 503 | 504 | 505 | 507 | 511;
-export type HTTPStatusCodes =
-  | HTTPStatusCode1xx
-  | HTTPStatusCode2xx
-  | HTTPStatusCode3xx
-  | HTTPStatusCode4xx
-  | HTTPStatusCode5xx;
-
 export type getMeResponse200 = {
   data: MeState;
   status: 200;
 };
 
-export type getMeResponseDefault = {
+export type getMeResponse401 = {
   data: ApiError;
-  status: Exclude<HTTPStatusCodes, 200>;
+  status: 401;
+};
+
+export type getMeResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type getMeResponse500 = {
+  data: ApiError;
+  status: 500;
 };
 
 export type getMeResponseSuccess = getMeResponse200 & {
   headers: Headers;
 };
-export type getMeResponseError = getMeResponseDefault & {
+export type getMeResponseError = (
+  getMeResponse401 | getMeResponse429 | getMeResponse500
+) & {
   headers: Headers;
 };
 
@@ -119,15 +89,41 @@ export type updateMeResponse200 = {
   status: 200;
 };
 
-export type updateMeResponseDefault = {
+export type updateMeResponse400 = {
   data: ApiError;
-  status: Exclude<HTTPStatusCodes, 200>;
+  status: 400;
+};
+
+export type updateMeResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type updateMeResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type updateMeResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type updateMeResponse500 = {
+  data: ApiError;
+  status: 500;
 };
 
 export type updateMeResponseSuccess = updateMeResponse200 & {
   headers: Headers;
 };
-export type updateMeResponseError = updateMeResponseDefault & {
+export type updateMeResponseError = (
+  | updateMeResponse400
+  | updateMeResponse401
+  | updateMeResponse403
+  | updateMeResponse429
+  | updateMeResponse500
+) & {
   headers: Headers;
 };
 
@@ -138,7 +134,7 @@ export const getUpdateMeUrl = () => {
 };
 
 /**
- * 前後の空白を除いて保存する。範囲外は 400 invalid_request。過去の Drop の表示名は変わらない。
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。前後の空白を除いて保存する。範囲外や読めないボディは 400 invalid_request。過去の Drop の表示名は変わらない。
  * @summary ニックネームを設定・変更する
  */
 export const updateMe = async (
@@ -182,15 +178,29 @@ export type agreeGuidelinesResponse200 = {
   status: 200;
 };
 
-export type agreeGuidelinesResponseDefault = {
+export type agreeGuidelinesResponse401 = {
   data: ApiError;
-  status: Exclude<HTTPStatusCodes, 200>;
+  status: 401;
+};
+
+export type agreeGuidelinesResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type agreeGuidelinesResponse500 = {
+  data: ApiError;
+  status: 500;
 };
 
 export type agreeGuidelinesResponseSuccess = agreeGuidelinesResponse200 & {
   headers: Headers;
 };
-export type agreeGuidelinesResponseError = agreeGuidelinesResponseDefault & {
+export type agreeGuidelinesResponseError = (
+  | agreeGuidelinesResponse401
+  | agreeGuidelinesResponse429
+  | agreeGuidelinesResponse500
+) & {
   headers: Headers;
 };
 

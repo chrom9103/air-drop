@@ -96,8 +96,10 @@ func (h *Handler) Register(api huma.API) {
 		Method:      http.MethodPatch,
 		Path:        "/v1/me",
 		Summary:     "ニックネームを設定・変更する",
-		Description: "前後の空白を除いて保存する。範囲外は 400 invalid_request。過去の Drop の表示名は変わらない。",
-		Tags:        []string{"me"},
+		Description: "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。" +
+			"前後の空白を除いて保存する。範囲外や読めないボディは 400 invalid_request。過去の Drop の表示名は変わらない。",
+		Tags:   []string{"me"},
+		Errors: []int{http.StatusBadRequest},
 	}, auth.Agreed), h.updateMe)
 }
 

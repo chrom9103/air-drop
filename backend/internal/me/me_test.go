@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -319,6 +321,7 @@ func TestAgreeGuidelines_KeepsFirstTime(t *testing.T) {
 
 // TestRegister_OpenAPI は、3つのエンドポイントが Bearer の認証付きで OpenAPI に載り、
 // PATCH /v1/me のリクエストボディが JSON（MeUpdate）だけになることを確かめる。フロントの生成コードがこれを使う。
+// 返しうるエラーのステータスが responses に載り、返さないもの（403 は PATCH だけ、422 はどれも返さない）が載らないことも確かめる。
 func TestRegister_OpenAPI(t *testing.T) {
 	api := testutil.NewAPI(t)
 	me.New(nil).Register(api)
@@ -329,6 +332,11 @@ func TestRegister_OpenAPI(t *testing.T) {
 		"POST /v1/me/guidelines-agreement": paths["/v1/me/guidelines-agreement"].Post,
 		"PATCH /v1/me":                     paths["/v1/me"].Patch,
 	}
+	wantResponses := map[string][]string{
+		"GET /v1/me":                       {"200", "401", "429", "500"},
+		"POST /v1/me/guidelines-agreement": {"200", "401", "429", "500"},
+		"PATCH /v1/me":                     {"200", "400", "401", "403", "429", "500"},
+	}
 	for name, op := range ops {
 		if op == nil {
 			t.Errorf("OpenAPI has no %s", name)
@@ -336,6 +344,9 @@ func TestRegister_OpenAPI(t *testing.T) {
 		}
 		if len(op.Security) != 1 || op.Security[0][auth.SchemeName] == nil {
 			t.Errorf("%s does not declare the bearer security", name)
+		}
+		if got := slices.Sorted(maps.Keys(op.Responses)); !slices.Equal(got, wantResponses[name]) {
+			t.Errorf("%s responses = %v, want %v", name, got, wantResponses[name])
 		}
 	}
 	if patch := ops["PATCH /v1/me"]; patch != nil {

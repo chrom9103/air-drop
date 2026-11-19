@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -52,11 +53,18 @@ const requirementMetadataKey = "auth.requirement"
 
 // Require は、op に認可の条件 req を付けて返す。Security（bearer）を宣言し、OpenAPI に載せる。
 // 確かめるのは Authorize が行う。
+// 認証と認可のミドルウェアが返しうるエラーのステータスも op.Errors に足し、OpenAPI に載せる
+// （401 unauthorized、レート制限の 429 rate_limited、条件を満たさないときの 403）。
+// Huma は op.Errors があると 500 も足す。エンドポイント固有のエラー（400 など）は、呼ぶ側が op.Errors に入れておく。
 func Require(op huma.Operation, req Requirement) huma.Operation {
 	if req != Authenticated {
 		req |= Agreed
 	}
 	op.Security = []map[string][]string{{SchemeName: {}}}
+	op.Errors = appendStatus(op.Errors, http.StatusUnauthorized, http.StatusTooManyRequests)
+	if req != Authenticated {
+		op.Errors = appendStatus(op.Errors, http.StatusForbidden)
+	}
 	metadata := make(map[string]any, len(op.Metadata)+1)
 	for k, v := range op.Metadata {
 		metadata[k] = v
@@ -64,6 +72,17 @@ func Require(op huma.Operation, req Requirement) huma.Operation {
 	metadata[requirementMetadataKey] = req
 	op.Metadata = metadata
 	return op
+}
+
+// appendStatus は、errs にない status だけを足した、新しいスライスを返す（呼ぶ側の op.Errors を書き換えない）。
+func appendStatus(errs []int, statuses ...int) []int {
+	out := slices.Clone(errs)
+	for _, s := range statuses {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 type userIDKey struct{}

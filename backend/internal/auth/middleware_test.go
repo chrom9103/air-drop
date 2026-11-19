@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -416,6 +417,36 @@ func TestRequire(t *testing.T) {
 	}
 	if got := requirement(ptr(Require(huma.Operation{}, Authenticated))); got != Authenticated {
 		t.Errorf("Require(Authenticated) = %v, want Authenticated", got)
+	}
+}
+
+// TestRequire_DeclaresErrors は、Require が、ミドルウェアの返しうるエラーのステータスを op.Errors に足すことを確かめる。
+// 401 と 429 はどれにも、403 は Authenticated より上の条件にだけ足す。呼ぶ側のステータスは残し、重ねて足さない。
+func TestRequire_DeclaresErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		errs []int
+		req  Requirement
+		want []int
+	}{
+		{"Authenticated", nil, Authenticated, []int{http.StatusUnauthorized, http.StatusTooManyRequests}},
+		{"Agreed", nil, Agreed, []int{http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusForbidden}},
+		{
+			"keeps the caller's statuses", []int{http.StatusBadRequest, http.StatusUnauthorized}, Agreed,
+			[]int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusForbidden},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := slices.Clone(tt.errs)
+			op := Require(huma.Operation{Errors: tt.errs}, tt.req)
+			if !slices.Equal(op.Errors, tt.want) {
+				t.Errorf("Errors = %v, want %v", op.Errors, tt.want)
+			}
+			if !slices.Equal(tt.errs, original) {
+				t.Errorf("Require modified the caller's Errors: %v", tt.errs)
+			}
+		})
 	}
 }
 

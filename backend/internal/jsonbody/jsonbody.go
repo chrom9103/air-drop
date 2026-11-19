@@ -5,7 +5,11 @@ package jsonbody
 
 import (
 	"context"
+	"maps"
+	"net/http"
 	"reflect"
+	"slices"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -14,6 +18,8 @@ import (
 // OpenAPI には JSON（B のスキーマ）のリクエストボディを載せる。
 // RawBody で受けると、Huma はリクエストボディを application/octet-stream として載せる。
 // そのため、自分で作ったリクエストボディを渡し、登録した後で Huma が足した octet-stream を消す。
+// また、Huma は op.Errors があるとボディのある操作に 422 を足すが、ボディを検証しないので 422 は返さない。
+// 呼ぶ側が op.Errors に 422 を入れていなければ、登録した後で消す。
 func Register[B, I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
 	body := &huma.RequestBody{
 		Required: true,
@@ -23,6 +29,14 @@ func Register[B, I, O any](api huma.API, op huma.Operation, handler func(context
 	}
 	op.RequestBody = body
 	op.SkipValidateBody = true
+	// Huma は op を値で受け取るので、登録した後に書き換えられるよう、Responses の map を先に作って渡す。
+	responses := make(map[string]*huma.Response, len(op.Responses))
+	maps.Copy(responses, op.Responses)
+	op.Responses = responses
+	keep422 := slices.Contains(op.Errors, http.StatusUnprocessableEntity)
 	huma.Register(api, op, handler)
 	delete(body.Content, "application/octet-stream")
+	if !keep422 {
+		delete(responses, strconv.Itoa(http.StatusUnprocessableEntity))
+	}
 }
