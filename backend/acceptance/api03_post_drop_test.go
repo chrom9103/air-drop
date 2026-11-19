@@ -182,7 +182,7 @@ func TestAPI03_InvalidBody(t *testing.T) {
 			b["audio_duration_ms"] = 15001
 		}), problem.InvalidRequest},
 		{"ハンドルネームが上限を超える", with(func(b map[string]any) {
-			b["handle_name"] = strings.Repeat("あ", provisionalNicknameMaxRunes+1)
+			b["handle_name"] = strings.Repeat("あ", nicknameMaxRunes+1)
 		}), problem.InvalidRequest},
 		{"位置がない", with(func(b map[string]any) { delete(b, "position") }), problem.InvalidRequest},
 		{"他人のフォルダの画像", with(func(b map[string]any) { b["image_path"] = storagePath(other, "webp") }), presumedForeignPathCode},

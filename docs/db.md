@@ -57,7 +57,7 @@ erDiagram
 | :--- | :--- | :--- |
 | `id` | uuid | PK。`auth.users(id)` を参照し、削除時は連鎖削除 |
 | `role` | text | `user` または `admin`。既定値 `user` |
-| `nickname` | text | ニックネーム。前後の空白を除いて1〜20字（文字数は未決）。他の人と同じ名前も許す。NULL＝未設定 |
+| `nickname` | text | ニックネーム。前後の空白を除いて1〜16字。他の人と同じ名前も許す。NULL＝未設定 |
 | `o2_last_used_at` | timestamptz | 最後にO2を送った時刻。NULL＝未使用（満タン） |
 | `guidelines_agreed_at` | timestamptz | A4でガイドラインに同意した時刻。NULLならA4を表示する |
 | `suspended_at` | timestamptz | 投稿停止にした時刻（F2、第2段階）。NULL＝通常 |
@@ -175,7 +175,7 @@ DBの行を消してもStorageのファイルは残るため、`drops` を削除
 
 - **非公開**：`public = false`。`storage.objects` にはポリシーを作らないので、クライアント（supabase-js）からは直接読み書きできません。アップロードと読み取りは、Goが発行する署名付きURLだけで行います。
 - **パス**：`<user_id>/<uuid>.<拡張子>`（例：`6f1c.../a3b9....webp`）。先頭のフォルダは投稿者の利用者IDで、GoはDropを置くときに自分のフォルダのファイルかを確かめます。`drops.image_path`・`audio_path` と `storage_cleanup.path` には、バケット名を含まないこのパスを入れます。
-- **サイズと形式**：上限と許可する形式は未決のため、バケットには設定せずGoで確認します（[uploads.md](./api/v1/uploads.md)）。
+- **サイズと形式**：画像はWebPかJPEGで1MBまで、音声はWebM（Opus）かMP4（AAC）で512KBまで（DEC-08）。Goが `POST /v1/uploads` で確認します（[uploads.md](./api/v1/uploads.md)）。バケットにも同じ制限を設定するかは、署名付きURLでのアップロードにも効くかを確かめてから決めます（未決）。
 
 ---
 

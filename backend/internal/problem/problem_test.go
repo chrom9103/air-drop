@@ -127,7 +127,7 @@ func TestNew_DoesNotExposeErrorDetails(t *testing.T) {
 		{"4xx bad request", http.StatusBadRequest, "request could not be processed", func(detail *huma.ErrorDetail) error {
 			return New(InvalidRequest, "request could not be processed", detail)
 		}},
-		{"4xx Huma validation", http.StatusUnprocessableEntity, "validation failed", func(detail *huma.ErrorDetail) error {
+		{"4xx Huma validation", http.StatusBadRequest, "validation failed", func(detail *huma.ErrorDetail) error {
 			return huma.Error422UnprocessableEntity("validation failed", detail)
 		}},
 		{"5xx internal error", http.StatusInternalServerError, "request could not be processed", func(detail *huma.ErrorDetail) error {
@@ -281,21 +281,68 @@ func TestHumaInternalError_HidesMessage(t *testing.T) {
 	}
 }
 
-// TestHumaNoDefaultCode は、コードを決めないステータス（405 と 422）には code を付けないことを確かめる。
-// 422 は位置の失敗と入力の検証の両方に使われるので、標準では決められない。
+// TestHumaNoDefaultCode は、コードを決めないステータス（405 など）には code を付けないことを確かめる。
 func TestHumaNoDefaultCode(t *testing.T) {
+	body := decodeProblem(t, serveErr(t, huma.Error405MethodNotAllowed("method")))
+	if _, ok := body["code"]; ok {
+		t.Errorf("body has code %v, want none", body["code"])
+	}
+}
+
+// TestHumaRequestErrorStatus は、Huma の標準のエラー関数で作った 413・415・422 が、
+// 400 invalid_request になることを確かめる（入力の不正は 400。422 は位置の失敗だけに使う）。
+func TestHumaRequestErrorStatus(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
 	}{
-		{"405", huma.Error405MethodNotAllowed("method")},
+		{"413", huma.NewError(http.StatusRequestEntityTooLarge, "too large")},
+		{"415", huma.Error415UnsupportedMediaType("unsupported")},
 		{"422", huma.Error422UnprocessableEntity("validation failed")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			body := decodeProblem(t, serveErr(t, tt.err))
-			if _, ok := body["code"]; ok {
-				t.Errorf("body has code %v, want none", body["code"])
+			rec := serveErr(t, tt.err)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+			}
+			if body := decodeProblem(t, rec); body["code"] != string(InvalidRequest) {
+				t.Errorf("body.code = %v, want %q", body["code"], InvalidRequest)
+			}
+		})
+	}
+}
+
+// TestWriteHuma は、ミドルウェアから書いたエラーに、指定した code とそのステータスが入ることを確かめる。
+// 同じステータスの別の code（403 の guidelines_required）や、入力の検証と同じステータスの code
+// （422 の low_accuracy。400 にしない）も、指定どおりになることを見る。
+func TestWriteHuma(t *testing.T) {
+	for _, c := range []Code{GuidelinesRequired, Forbidden, LowAccuracy, InternalError} {
+		t.Run(string(c), func(t *testing.T) {
+			_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
+			api.UseMiddleware(func(ctx huma.Context, _ func(huma.Context)) {
+				WriteHuma(api, ctx, c, "developer detail")
+			})
+			huma.Register(api, huma.Operation{
+				OperationID: "get-test",
+				Method:      http.MethodGet,
+				Path:        "/test",
+			}, func(context.Context, *struct{}) (*struct{}, error) {
+				t.Error("handler must not be called")
+				return nil, nil
+			})
+
+			rec := api.Get("/test")
+
+			if rec.Code != c.Status() {
+				t.Errorf("status = %d, want %d", rec.Code, c.Status())
+			}
+			body := decodeProblem(t, rec)
+			if body["code"] != string(c) {
+				t.Errorf("body.code = %v, want %q", body["code"], c)
+			}
+			if body["detail"] != "developer detail" {
+				t.Errorf("body.detail = %v, want %q", body["detail"], "developer detail")
 			}
 		})
 	}

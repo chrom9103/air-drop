@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agreeGuidelines = `-- name: AgreeGuidelines :one
+update public.profiles
+set guidelines_agreed_at = coalesce(guidelines_agreed_at, now())
+where id = $1
+returning id, role, nickname, o2_last_used_at, guidelines_agreed_at, suspended_at, created_at
+`
+
+// ガイドラインに同意した時刻を入れ、その行を返す。すでに同意していれば、最初に同意した時刻のままにする。
+func (q *Queries) AgreeGuidelines(ctx context.Context, id pgtype.UUID) (Profile, error) {
+	row := q.db.QueryRow(ctx, agreeGuidelines, id)
+	var i Profile
+	err := row.Scan(
+		&i.ID,
+		&i.Role,
+		&i.Nickname,
+		&i.O2LastUsedAt,
+		&i.GuidelinesAgreedAt,
+		&i.SuspendedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const ensureProfile = `-- name: EnsureProfile :exec
 insert into public.profiles (id)
 values ($1)
@@ -31,6 +54,34 @@ where id = $1
 
 func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (Profile, error) {
 	row := q.db.QueryRow(ctx, getProfile, id)
+	var i Profile
+	err := row.Scan(
+		&i.ID,
+		&i.Role,
+		&i.Nickname,
+		&i.O2LastUsedAt,
+		&i.GuidelinesAgreedAt,
+		&i.SuspendedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const updateNickname = `-- name: UpdateNickname :one
+update public.profiles
+set nickname = $2
+where id = $1
+returning id, role, nickname, o2_last_used_at, guidelines_agreed_at, suspended_at, created_at
+`
+
+type UpdateNicknameParams struct {
+	ID       pgtype.UUID
+	Nickname pgtype.Text
+}
+
+// ニックネームを変え、その行を返す。過去の Drop の表示名（drops.display_name）は書き換えない。
+func (q *Queries) UpdateNickname(ctx context.Context, arg UpdateNicknameParams) (Profile, error) {
+	row := q.db.QueryRow(ctx, updateNickname, arg.ID, arg.Nickname)
 	var i Profile
 	err := row.Scan(
 		&i.ID,

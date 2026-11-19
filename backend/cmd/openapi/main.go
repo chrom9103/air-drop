@@ -11,13 +11,15 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/server"
 )
 
 func main() {
 	router := chi.NewRouter()
 	api := humachi.New(router, server.APIConfig())
-	server.RegisterAll(api)
+	// OpenAPI の生成では DB を使わない
+	server.RegisterAll(api, profile.NewStore(nil))
 
 	spec, err := api.OpenAPI().MarshalJSON()
 	if err != nil {
