@@ -6,6 +6,7 @@ import {
   type OnboardingScreen,
   firstOnboardingScreen,
 } from "@/lib/onboarding/flow";
+import { signOutLocally } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/client";
 import { GuidelinesStep } from "./guidelines-step";
 import { LocationStep } from "./location-step";
@@ -46,7 +47,11 @@ export function Onboarding() {
 
   const goToMap = useCallback(() => setScreen("map"), []);
   const goToGuidelines = useCallback(() => setScreen("guidelines"), []);
-  const goToLogin = useCallback(() => setScreen("login"), []);
+  // API が 401 を返したときに呼ぶ。この端末のセッションを消してからログインへ戻す
+  // （消さないと、再読み込みでログイン済みと判定され、A4 との行き来が続く。lib/supabase/auth.ts）。
+  const goToLogin = useCallback(() => {
+    void signOutLocally().then(() => setScreen("login"));
+  }, []);
 
   if (screen === "checking") return null;
 
