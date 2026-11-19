@@ -9,7 +9,7 @@ import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_MIN_LENGTH,
 } from "@/lib/me/nickname";
-import { agreeToGuidelines, getMe, updateNickname } from "@/lib/me/stub";
+import { agreeToGuidelines, fetchMe, updateNickname } from "@/lib/me/api";
 import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 
 type GuidelinesStepProps = {
@@ -22,7 +22,7 @@ type Phase = "loading" | "form" | "error";
 // A4 同意とニックネーム（docs/pages/onboarding.md）。
 // 同意とニックネームを 1 つの画面にまとめ、「はじめる」は両方そろうまで押せない。
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
-// 通信は API-01 のスタブ（lib/me/stub.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
+// 通信は API-01（lib/me/api.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
 export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [alreadyAgreed, setAlreadyAgreed] = useState(false);
@@ -34,7 +34,7 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
   useEffect(() => {
     let active = true;
     async function load() {
-      const r = await getMe();
+      const r = await fetchMe();
       if (!active) return;
       if (!r.ok) {
         setPhase("error");
