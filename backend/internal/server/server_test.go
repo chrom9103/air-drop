@@ -32,7 +32,7 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("profile ensurer must not be called for routes without security")
 		return auth.Profile{}, nil
 	})
-	return New(logger, noVerify, noProfiles, Options{
+	return New(logger, noVerify, noProfiles, Deps{}, Options{
 		CORSAllowedOrigins: []string{testOrigin},
 		RateLimitPerMinute: 60,
 	})
@@ -54,7 +54,7 @@ func TestNew_ServesHealth(t *testing.T) {
 // TestRegisterAll_RegistersHealth は、OpenAPI生成で使う共有登録処理に /health が含まれることを確かめる。
 func TestRegisterAll_RegistersHealth(t *testing.T) {
 	api := humachi.New(chi.NewRouter(), APIConfig())
-	RegisterAll(api)
+	RegisterAll(api, Deps{})
 	if _, ok := api.OpenAPI().Paths["/health"]; !ok {
 		t.Fatal("OpenAPI does not contain /health")
 	}

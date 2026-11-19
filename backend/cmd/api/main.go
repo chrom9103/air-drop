@@ -62,7 +62,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("load JWKS: %w", err)
 	}
 
-	handler := server.New(logger, verifier, auth.NewProfileEnsurer(pool), server.Options{
+	handler := server.New(logger, verifier, auth.NewProfileEnsurer(pool), server.Deps{DB: pool}, server.Options{
 		CORSAllowedOrigins: cfg.CORSAllowedOrigins,
 		RateLimitPerMinute: cfg.RateLimitPerMinute,
 	})

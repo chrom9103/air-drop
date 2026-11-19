@@ -17,7 +17,7 @@ import (
 func main() {
 	router := chi.NewRouter()
 	api := humachi.New(router, server.APIConfig())
-	server.RegisterAll(api)
+	server.RegisterAll(api, server.Deps{})
 
 	spec, err := api.OpenAPI().MarshalJSON()
 	if err != nil {

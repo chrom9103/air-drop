@@ -11,7 +11,9 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/health"
+	"github.com/chrom9103/air-drop/backend/internal/me"
 	"github.com/chrom9103/air-drop/backend/internal/middleware"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/ratelimit"
@@ -30,6 +32,12 @@ type Options struct {
 	RateLimitPerMinute int
 }
 
+// Deps は、エンドポイントが使う依存。OpenAPI の生成では使わないので、ゼロ値でもよい。
+type Deps struct {
+	// DB は、本番は接続プール、テストはトランザクション。
+	DB sqlcgen.DBTX
+}
+
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
 // アクセスログは chi の層に付け、どのルートにも当たらないリクエストも記録する。
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
@@ -37,7 +45,8 @@ type Options struct {
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
 // profiles は、認証に成功するたびに、その利用者の profiles の行を用意する（なければ DB に作る）。
 // レート制限は利用者 ID で数えるので、認証の後に付ける。
-func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, opts Options) http.Handler {
+// deps は、各リソースのエンドポイントに渡す。
+func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, deps Deps, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -49,7 +58,7 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 	// 認証とレート制限はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
 	api.UseMiddleware(auth.Middleware(api, verifier, profiles))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
-	RegisterAll(api)
+	RegisterAll(api, deps)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
 	})
@@ -57,8 +66,10 @@ func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsur
 }
 
 // RegisterAll は、Huma API にすべてのリソースのエンドポイントを登録する。
-func RegisterAll(api huma.API) {
+// OpenAPI の生成（cmd/openapi）では、deps をゼロ値にして呼ぶ。
+func RegisterAll(api huma.API, deps Deps) {
 	health.Register(api)
+	me.New(deps.DB).Register(api)
 }
 
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。
