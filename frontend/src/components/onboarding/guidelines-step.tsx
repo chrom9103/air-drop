@@ -3,7 +3,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { PROVISIONAL_GUIDELINES } from "@/lib/guidelines/provisional";
+import { GUIDELINES_INTRO, GUIDELINES_SECTIONS } from "@/lib/guidelines";
 import {
   checkNickname,
   NICKNAME_MAX_LENGTH,
@@ -22,7 +22,7 @@ type Phase = "loading" | "form" | "error";
 // A4 同意とニックネーム（docs/pages/onboarding.md）。
 // 同意とニックネームを 1 つの画面にまとめ、「はじめる」は両方そろうまで押せない。
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
-// 通信は API-01 のスタブ（lib/me/stub.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
+// 通信は API-01 のスタブ（lib/me/stub.ts）で行う。文面は lib/guidelines を参照する。
 export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [alreadyAgreed, setAlreadyAgreed] = useState(false);
@@ -134,13 +134,21 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
               role="region"
               aria-labelledby="guidelines-heading"
               tabIndex={0}
-              className="max-h-56 overflow-y-auto rounded-xl border border-line bg-white p-4 focus-visible:outline-2 focus-visible:outline-primary"
+              className="flex max-h-56 flex-col gap-4 overflow-y-auto rounded-xl border border-line bg-white p-4 text-[14px] leading-6 text-ink focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <ul className="m-0 flex list-disc flex-col gap-3 pl-5 text-[15px] leading-7 text-ink">
-                {PROVISIONAL_GUIDELINES.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+              <p className="m-0 text-ink-sub">{GUIDELINES_INTRO}</p>
+              {GUIDELINES_SECTIONS.map((section) => (
+                <div key={section.heading} className="flex flex-col gap-1.5">
+                  <h3 className="m-0 text-[14px] font-bold text-ink">
+                    {section.heading}
+                  </h3>
+                  <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5">
+                    {section.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] text-ink">
               <input
