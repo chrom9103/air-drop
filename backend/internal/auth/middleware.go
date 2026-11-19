@@ -15,7 +15,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
-// SchemeName は、OpenAPI に載せる認証方式の名前。各エンドポイントの Security で使う。
+// SchemeName は、OpenAPI に載せる認証方式の名前。エンドポイントには直接書かず、Require で付ける。
 const SchemeName = "bearer"
 
 // unauthorizedMessage は、401 unauthorized の detail。トークンがない・正しくない・利用者がいない、を区別しない。
@@ -27,6 +27,8 @@ const statusClientClosedRequest = 499
 
 // Requirement は、エンドポイントに必要な認可の条件（docs/api/README.md §2 の認可レベル）。
 // Poster と Active は組み合わせて使うので、条件はビットで表し、| で組み合わせる。
+// Authenticated 以外の条件は、すべてガイドラインへの同意を前提にする（§2）。Authorize は、
+// Agreed のビットの有無にかかわらず、Authenticated 以外なら同意を確かめる。
 // 今あるのは Agreed だけ。Poster（nickname_required）などは、使うエンドポイントの PR で足す。
 type Requirement uint
 
@@ -149,9 +151,9 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 			return
 		}
 
-		// 2. 認可の条件を確かめる
+		// 2. 認可の条件を確かめる。Authenticated 以外は、どの条件も同意を前提にする
 		req := requirement(ctx.Operation())
-		if req&Agreed != 0 && !p.Agreed() {
+		if req != Authenticated && !p.Agreed() {
 			problem.WriteHuma(api, ctx, problem.GuidelinesRequired, "guidelines agreement required")
 			return
 		}
@@ -169,10 +171,12 @@ func requiresAuth(op *huma.Operation) bool {
 	return false
 }
 
-// requirement は、op に付けた認可の条件を返す。Require を使わずに Security だけを宣言したものは Authenticated。
+// requirement は、op に付けた認可の条件を返す。
+// Require を使わずに Security だけを宣言したものは、付け忘れでも同意の確認を飛ばさないよう Agreed とする。
+// 未同意でも使える Authenticated は、Require で明示したときだけ。
 func requirement(op *huma.Operation) Requirement {
 	if req, ok := op.Metadata[requirementMetadataKey].(Requirement); ok {
 		return req
 	}
-	return Authenticated
+	return Agreed
 }

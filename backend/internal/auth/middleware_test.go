@@ -106,6 +106,7 @@ type meOutput struct {
 }
 
 // newTestAPI は、認証が要る /me（Authenticated）と /agreed（Agreed）、要らない /open を持つ API を作る。
+// ほかに、Agreed のビットを持たない条件の /other-bit と、Require を使わず Security だけを宣言した /bare も持つ。
 // ミドルウェアは本番（server.New）と同じく Authenticate → Authorize の順に付ける（間のレート制限は internal/ratelimit で確かめる）。
 func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.TestAPI {
 	t.Helper()
@@ -138,6 +139,18 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 		Method:      http.MethodGet,
 		Path:        "/agreed",
 	}, Agreed), handler)
+	// 今後足す Poster などの条件の代わり。Agreed のビットを含めずに作る
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-other-bit",
+		Method:      http.MethodGet,
+		Path:        "/other-bit",
+	}, Requirement(1<<1)), handler)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-bare",
+		Method:      http.MethodGet,
+		Path:        "/bare",
+		Security:    []map[string][]string{{SchemeName: {}}},
+	}, handler)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-open",
@@ -318,6 +331,10 @@ func TestMiddleware_Requirement(t *testing.T) {
 		{"Authenticated は未同意でも通す", "/me", false, http.StatusOK, ""},
 		{"Agreed は同意済みなら通す", "/agreed", true, http.StatusOK, ""},
 		{"Agreed は未同意なら 403 guidelines_required", "/agreed", false, http.StatusForbidden, "guidelines_required"},
+		{"Agreed のビットがない条件も同意済みなら通す", "/other-bit", true, http.StatusOK, ""},
+		{"Agreed のビットがない条件も未同意なら 403 guidelines_required", "/other-bit", false, http.StatusForbidden, "guidelines_required"},
+		{"Require を使わない操作は同意済みなら通す", "/bare", true, http.StatusOK, ""},
+		{"Require を使わない操作は未同意なら 403 guidelines_required", "/bare", false, http.StatusForbidden, "guidelines_required"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
