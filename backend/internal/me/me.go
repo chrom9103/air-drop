@@ -115,6 +115,10 @@ func (h *Handler) agreeGuidelines(ctx context.Context, _ *struct{}) (*meOutput, 
 	if err != nil {
 		return nil, err
 	}
+	if cur.Agreed() {
+		// すでに同意している。最初に同意した時刻のままなので、書き込まずに今の行を返す
+		return h.output(cur), nil
+	}
 	p, err := h.profiles.AgreeGuidelines(ctx, cur.ID)
 	if err != nil {
 		return nil, auth.ProfileError(ctx, err)

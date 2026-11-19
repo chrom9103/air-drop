@@ -187,6 +187,24 @@ func captureProblemLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
+// TestAgreeGuidelines_AlreadyAgreed は、すでに同意していれば、DB に書き込まずに同意した状態を返すことを確かめる。
+func TestAgreeGuidelines_AlreadyAgreed(t *testing.T) {
+	f := agreedUser()
+	api := newTestAPI(t, f)
+
+	rec := api.Post("/v1/me/guidelines-agreement", bearer())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if f.agreed != 0 {
+		t.Errorf("AgreeGuidelines calls = %d, want 0", f.agreed)
+	}
+	if body := decode(t, rec); body["guidelines_agreed"] != true {
+		t.Errorf("guidelines_agreed = %v, want true", body["guidelines_agreed"])
+	}
+}
+
 // TestUpdateErrors は、profiles の書き換えのエラーを、利用者がいなければ 401、それ以外は 500 にし、
 // 5xx の原因のログを1回だけ出すことを確かめる。
 func TestUpdateErrors(t *testing.T) {
