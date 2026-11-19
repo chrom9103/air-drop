@@ -16,6 +16,7 @@ import (
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
+	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
 // testOrigin は、テストで CORS を許可するフロントのオリジン。
@@ -29,9 +30,9 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) error {
+	noProfiles := auth.ProfileEnsurerFunc(func(context.Context, uuid.UUID) (profile.Profile, error) {
 		t.Error("profile ensurer must not be called for routes without security")
-		return nil
+		return profile.Profile{}, nil
 	})
 	return New(logger, noVerify, noProfiles, Options{
 		CORSAllowedOrigins: []string{testOrigin},

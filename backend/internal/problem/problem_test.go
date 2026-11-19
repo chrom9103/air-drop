@@ -312,3 +312,38 @@ func TestHumaRequestErrorStatus(t *testing.T) {
 		})
 	}
 }
+
+// TestWriteHuma は、ミドルウェアから書いたエラーに、指定した code とそのステータスが入ることを確かめる。
+// 同じステータスの別の code（403 の guidelines_required）や、入力の検証と同じステータスの code
+// （422 の low_accuracy。400 にしない）も、指定どおりになることを見る。
+func TestWriteHuma(t *testing.T) {
+	for _, c := range []Code{GuidelinesRequired, Forbidden, LowAccuracy, InternalError} {
+		t.Run(string(c), func(t *testing.T) {
+			_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
+			api.UseMiddleware(func(ctx huma.Context, _ func(huma.Context)) {
+				WriteHuma(api, ctx, c, "developer detail")
+			})
+			huma.Register(api, huma.Operation{
+				OperationID: "get-test",
+				Method:      http.MethodGet,
+				Path:        "/test",
+			}, func(context.Context, *struct{}) (*struct{}, error) {
+				t.Error("handler must not be called")
+				return nil, nil
+			})
+
+			rec := api.Get("/test")
+
+			if rec.Code != c.Status() {
+				t.Errorf("status = %d, want %d", rec.Code, c.Status())
+			}
+			body := decodeProblem(t, rec)
+			if body["code"] != string(c) {
+				t.Errorf("body.code = %v, want %q", body["code"], c)
+			}
+			if body["detail"] != "developer detail" {
+				t.Errorf("body.detail = %v, want %q", body["detail"], "developer detail")
+			}
+		})
+	}
+}
