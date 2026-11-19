@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { readLocationPermission } from "@/lib/geolocation/permission";
 import {
   type OnboardingScreen,
   firstOnboardingScreen,
 } from "@/lib/onboarding/flow";
+import { createLeaveToLogin } from "@/lib/onboarding/leave";
+import { signOutLocally } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/client";
 import { GuidelinesStep } from "./guidelines-step";
 import { LocationStep } from "./location-step";
@@ -46,6 +48,13 @@ export function Onboarding() {
 
   const goToMap = useCallback(() => setScreen("map"), []);
   const goToGuidelines = useCallback(() => setScreen("guidelines"), []);
+  // API が 401 を返したときに呼ぶ。この端末のセッションを消し、ログインへ戻す
+  // （消さないと、再読み込みでログイン済みと判定され、A4 との行き来が続く。lib/supabase/auth.ts）。
+  // 消し終えるのは待たない。何度呼ばれても1回だけにする（lib/onboarding/leave.ts）。
+  const goToLogin = useMemo(
+    () => createLeaveToLogin(() => setScreen("login"), signOutLocally),
+    [],
+  );
 
   if (screen === "checking") return null;
 
@@ -62,7 +71,7 @@ export function Onboarding() {
   }
 
   if (screen === "guidelines") {
-    return <GuidelinesStep onDone={goToMap} />;
+    return <GuidelinesStep onDone={goToMap} onLoginRequired={goToLogin} />;
   }
 
   // B1 の地図は未実装。
