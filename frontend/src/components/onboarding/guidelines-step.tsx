@@ -10,7 +10,12 @@ import {
   NICKNAME_MIN_LENGTH,
 } from "@/lib/me/nickname";
 import { fetchMe } from "@/lib/me/api";
-import { onboardingFailure, submitOnboarding } from "@/lib/me/onboarding";
+import { getErrorMessage } from "@/lib/api/error-messages";
+import {
+  onboardingFailure,
+  onboardingSubmitOutcome,
+  submitOnboarding,
+} from "@/lib/me/onboarding";
 import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 
 type GuidelinesStepProps = {
@@ -27,6 +32,7 @@ type Phase = "loading" | "form" | "error";
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
 // 通信は API-01（lib/me/api.ts、送る順は lib/me/onboarding.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
 // 通信の失敗は onboardingFailure で扱いを決める（401 はログインへ、ほかは code の文言を出す）。
+// 読み込みの失敗はエラーの画面に、送信の失敗はフォームを残したままボタンの上に出す（送り直せるように）。
 // 例外（ApiClientError 以外の失敗）も、読み込み中や送信中のまま止めず、失敗として出す。
 export function GuidelinesStep({
   onDone,
@@ -39,8 +45,9 @@ export function GuidelinesStep({
   const [nickname, setNickname] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  // fail は、通信の失敗を画面に出す。code が分からない失敗（例外）は undefined。
+  // fail は、読み込みの失敗を画面に出す。code が分からない失敗（例外）は undefined。
   const fail = useCallback(
     (code: string | undefined) => {
       const f = onboardingFailure(code);
@@ -91,35 +98,40 @@ export function GuidelinesStep({
       ? `ニックネームを${NICKNAME_MIN_LENGTH}〜${NICKNAME_MAX_LENGTH}字で入力すると押せます`
       : undefined;
 
+  // 送信の失敗は、読み込みの失敗（phase = "error"）と分ける。
+  // フォームと入力を残したままエラーを出し、もう一度「はじめる」を押せるようにする。
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!ready || submitting) return;
     setInvalid(false);
+    setSubmitError("");
     setSubmitting(true);
     let saved: Awaited<ReturnType<typeof submitOnboarding>>;
     try {
       saved = await submitOnboarding(alreadyAgreed, nickname);
     } catch {
-      fail(undefined);
+      setSubmitError(getErrorMessage(undefined));
       return;
     } finally {
       setSubmitting(false);
     }
-    if (!saved.agreed) {
-      fail(saved.result.ok ? undefined : saved.result.code);
-      return;
-    }
     // ニックネームで失敗しても、送り直すときに同意を送り直さない
-    setAlreadyAgreed(true);
-    if (saved.result.ok) {
-      onDone();
-      return;
+    if (saved.agreed) setAlreadyAgreed(true);
+    const outcome = onboardingSubmitOutcome(saved);
+    switch (outcome.kind) {
+      case "done":
+        onDone();
+        return;
+      case "invalid":
+        setInvalid(true);
+        return;
+      case "login":
+        onLoginRequired();
+        return;
+      case "error":
+        setSubmitError(outcome.message);
+        return;
     }
-    if (saved.result.code === "invalid_request") {
-      setInvalid(true);
-      return;
-    }
-    fail(saved.result.code);
   }
 
   if (phase === "loading") return null;
@@ -138,14 +150,21 @@ export function GuidelinesStep({
     <form onSubmit={save} noValidate className="flex flex-1 flex-col">
       <OnboardingFrame
         footer={
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={!ready || submitting}
-            reason={reason}
-          >
-            はじめる
-          </Button>
+          <div className="flex flex-col gap-3">
+            {submitError && (
+              <Notice kind="error" title="保存できませんでした">
+                {submitError}
+              </Notice>
+            )}
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={!ready || submitting}
+              reason={reason}
+            >
+              はじめる
+            </Button>
+          </div>
         }
       >
         <OnboardingBody

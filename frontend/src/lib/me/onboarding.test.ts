@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agreeToGuidelines, updateNickname } from "./api";
-import { onboardingFailure, submitOnboarding } from "./onboarding";
+import {
+  onboardingFailure,
+  onboardingSubmitOutcome,
+  submitOnboarding,
+} from "./onboarding";
 
 vi.mock("./api", () => ({
   agreeToGuidelines: vi.fn(),
@@ -92,5 +96,55 @@ describe("onboardingFailure", () => {
       kind: "error",
       message: "エラーが起きました。少し待ってから試してください",
     });
+  });
+});
+
+describe("onboardingSubmitOutcome", () => {
+  it("成功したら B1 へ進む", () => {
+    expect(
+      onboardingSubmitOutcome({ agreed: true, result: { ok: true, me } }),
+    ).toEqual({ kind: "done" });
+  });
+
+  it("400 invalid_request は、ニックネームの字数の誤りとして出す", () => {
+    expect(
+      onboardingSubmitOutcome({
+        agreed: true,
+        result: { ok: false, status: 400, code: "invalid_request" },
+      }),
+    ).toEqual({ kind: "invalid" });
+  });
+
+  it("401 unauthorized はログイン画面へ戻す", () => {
+    expect(
+      onboardingSubmitOutcome({
+        agreed: false,
+        result: { ok: false, status: 401, code: "unauthorized" },
+      }),
+    ).toEqual({ kind: "login" });
+  });
+
+  it("通信の失敗や 429・500 は、送り直せるエラーとして code の文言を出す", () => {
+    expect(
+      onboardingSubmitOutcome({
+        agreed: true,
+        result: { ok: false, status: 429, code: "rate_limited" },
+      }),
+    ).toEqual({ kind: "error", message: "少し待ってから試してください" });
+    expect(
+      onboardingSubmitOutcome({
+        agreed: false,
+        result: { ok: false, code: "network_error" },
+      }),
+    ).toEqual({
+      kind: "error",
+      message: "通信できませんでした。少し待ってから試してください",
+    });
+    expect(
+      onboardingSubmitOutcome({
+        agreed: false,
+        result: { ok: false, status: 500, code: "internal_error" },
+      }),
+    ).toEqual({ kind: "error", message: "少し待ってから試してください" });
   });
 });
