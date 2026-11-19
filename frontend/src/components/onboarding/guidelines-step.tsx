@@ -10,7 +10,11 @@ import {
   NICKNAME_MIN_LENGTH,
 } from "@/lib/me/nickname";
 import { fetchMe } from "@/lib/me/api";
-import { onboardingFailure, submitOnboarding } from "@/lib/me/onboarding";
+import {
+  nicknameRejected,
+  onboardingFailure,
+  submitOnboarding,
+} from "@/lib/me/onboarding";
 import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 
 type GuidelinesStepProps = {
@@ -27,7 +31,9 @@ type Phase = "loading" | "form" | "error";
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
 // 通信は API-01（lib/me/api.ts、送る順と失敗の扱いは lib/me/onboarding.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
 // 読み込みの失敗はエラーの画面に出し、「もう一度試す」で読み込み直せるようにする（429 や通信の失敗は、待てば通るため）。
-// 送信の失敗はフォームを残したままボタンの上に出し、送り直せるようにする。
+// 送信の失敗はフォームを残したままボタンの上に出し、送り直せるようにする。ニックネームを断られたとき
+// （400 invalid_request）は、ボタンの上ではなくニックネームの欄のそばに出し、欄を誤りとして示す（aria-invalid）。
+// 入力を変えたら、送信の失敗の表示は消す（直した後も誤りに見えないように）。
 // 401 のときはログインへ戻す。戻り終えるまで「はじめる」を押せないままにし、同じトークンで送り直さない。
 export function GuidelinesStep({
   onDone,
@@ -40,6 +46,7 @@ export function GuidelinesStep({
   const [nickname, setNickname] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [nicknameInvalid, setNicknameInvalid] = useState(false);
   // 読み込み直すたびに増やす。useEffect がこれを見て、もう一度 GET /v1/me を送る。
   const [loadCount, setLoadCount] = useState(0);
 
@@ -96,7 +103,7 @@ export function GuidelinesStep({
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!ready || submitting) return;
-    setSubmitError("");
+    clearSubmitError();
     setSubmitting(true);
     const saved = await submitOnboarding(alreadyAgreed, nickname);
     // ニックネームで失敗しても、送り直すときに同意を送り直さない
@@ -113,6 +120,12 @@ export function GuidelinesStep({
     }
     setSubmitting(false);
     setSubmitError(f.message);
+    setNicknameInvalid(nicknameRejected(saved));
+  }
+
+  function clearSubmitError() {
+    setSubmitError("");
+    setNicknameInvalid(false);
   }
 
   if (phase === "loading") return null;
@@ -135,7 +148,9 @@ export function GuidelinesStep({
       <OnboardingFrame
         footer={
           <div className="flex flex-col gap-3">
-            {submitError && <Notice kind="error" title={submitError} />}
+            {submitError && !nicknameInvalid && (
+              <Notice kind="error" title={submitError} />
+            )}
             <Button
               type="submit"
               className="w-full"
@@ -179,7 +194,10 @@ export function GuidelinesStep({
                 name="agree"
                 checked={agreed}
                 disabled={alreadyAgreed}
-                onChange={(e) => setAgreed(e.target.checked)}
+                onChange={(e) => {
+                  setAgreed(e.target.checked);
+                  clearSubmitError();
+                }}
                 className="size-5 accent-primary"
               />
               ガイドラインを読み、同意します
@@ -197,10 +215,18 @@ export function GuidelinesStep({
               id="nickname"
               name="nickname"
               value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
+              onChange={(e) => {
+                setNickname(e.target.value);
+                clearSubmitError();
+              }}
               maxLength={NICKNAME_MAX_LENGTH * 2}
               autoComplete="nickname"
-              aria-describedby="nickname-hint"
+              aria-invalid={nicknameInvalid}
+              aria-describedby={
+                nicknameInvalid
+                  ? "nickname-hint nickname-error"
+                  : "nickname-hint"
+              }
               className="h-12 rounded-xl border border-line bg-white px-3.5 text-[16px] text-ink outline-none focus-visible:outline-2 focus-visible:outline-primary"
             />
             <p
@@ -210,6 +236,13 @@ export function GuidelinesStep({
               {NICKNAME_MIN_LENGTH}〜{NICKNAME_MAX_LENGTH}
               字（前後の空白は除きます）。他の人と同じ名前も使えます。Dropごとに、ハンドルネームを付けることもできます。
             </p>
+            {nicknameInvalid && (
+              <div id="nickname-error">
+                <Notice kind="error" title={submitError}>
+                  ニックネームを確かめて、もう一度お試しください。
+                </Notice>
+              </div>
+            )}
           </section>
         </OnboardingBody>
       </OnboardingFrame>

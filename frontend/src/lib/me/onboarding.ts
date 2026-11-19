@@ -38,3 +38,12 @@ export function onboardingFailure(code: string | undefined): OnboardingFailure {
   }
   return { kind: "error", message: getErrorMessage(code) };
 }
+
+// 送信の失敗が、ニックネームを断られたもの（PATCH /v1/me の 400 invalid_request）か。
+// 画面は、ニックネームの欄を誤りとして示す（aria-invalid と、欄のそばのエラー）。
+// 同意（ボディがない）の失敗は、ニックネームの誤りではないので含めない。
+export function nicknameRejected(saved: OnboardingSubmit): boolean {
+  return (
+    saved.agreed && !saved.result.ok && saved.result.code === "invalid_request"
+  );
+}

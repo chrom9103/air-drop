@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agreeToGuidelines, updateNickname } from "./api";
-import { onboardingFailure, submitOnboarding } from "./onboarding";
+import {
+  nicknameRejected,
+  onboardingFailure,
+  submitOnboarding,
+} from "./onboarding";
 
 vi.mock("./api", () => ({
   agreeToGuidelines: vi.fn(),
@@ -92,5 +96,29 @@ describe("onboardingFailure", () => {
       kind: "error",
       message: "エラーが起きました。少し待ってから試してください",
     });
+  });
+});
+
+describe("nicknameRejected", () => {
+  const invalid = { ok: false as const, code: "invalid_request" };
+
+  it("ニックネームの送信が 400 invalid_request なら true", () => {
+    expect(nicknameRejected({ agreed: true, result: invalid })).toBe(true);
+  });
+
+  it("同意の送信の失敗は、400 でもニックネームの誤りにしない", () => {
+    expect(nicknameRejected({ agreed: false, result: invalid })).toBe(false);
+  });
+
+  it("ほかの code の失敗と成功は false", () => {
+    expect(
+      nicknameRejected({
+        agreed: true,
+        result: { ok: false, code: "internal_error" },
+      }),
+    ).toBe(false);
+    expect(nicknameRejected({ agreed: true, result: { ok: true, me } })).toBe(
+      false,
+    );
   });
 });
