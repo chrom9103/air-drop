@@ -35,8 +35,9 @@ type Options struct {
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
 // CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
+// profiles は、認証に成功するたびに、その利用者の profiles の行を用意する（なければ DB に作る）。
 // レート制限は利用者 ID で数えるので、認証の後に付ける。
-func New(logger *slog.Logger, verifier auth.Verifier, opts Options) http.Handler {
+func New(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -46,7 +47,7 @@ func New(logger *slog.Logger, verifier auth.Verifier, opts Options) http.Handler
 	router.Use(middleware.CORS(opts.CORSAllowedOrigins))
 	api := humachi.New(router, APIConfig())
 	// 認証とレート制限はエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
-	api.UseMiddleware(auth.Middleware(api, verifier))
+	api.UseMiddleware(auth.Middleware(api, verifier, profiles))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
 	RegisterAll(api)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
