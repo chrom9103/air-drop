@@ -32,7 +32,8 @@ type Phase = "loading" | "form" | "error";
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
 // 通信は API-01（lib/me/api.ts、送る順は lib/me/onboarding.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
 // 通信の失敗は onboardingFailure で扱いを決める（401 はログインへ、ほかは code の文言を出す）。
-// 読み込みの失敗はエラーの画面に、送信の失敗はフォームを残したままボタンの上に出す（送り直せるように）。
+// 読み込みの失敗はエラーの画面に出し、「もう一度試す」で読み込み直せるようにする（429 や通信の失敗は、待てば通るため）。
+// 送信の失敗はフォームを残したままボタンの上に出す（送り直せるように）。
 // 例外（ApiClientError 以外の失敗）も、読み込み中や送信中のまま止めず、失敗として出す。
 export function GuidelinesStep({
   onDone,
@@ -45,6 +46,8 @@ export function GuidelinesStep({
   const [nickname, setNickname] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  // loadCount は、読み込み直すたびに増やす。useEffect がこれを見て、もう一度 GET /v1/me を送る。
+  const [loadCount, setLoadCount] = useState(0);
 
   // fail は、読み込みの失敗を画面に出す。code が分からない失敗（例外）は undefined。
   const fail = useCallback(
@@ -87,7 +90,12 @@ export function GuidelinesStep({
     return () => {
       active = false;
     };
-  }, [onDone, fail]);
+  }, [onDone, fail, loadCount]);
+
+  function reload() {
+    setPhase("loading");
+    setLoadCount((n) => n + 1);
+  }
 
   const nicknameOk = checkNickname(nickname).ok;
   const ready = agreed && nicknameOk;
@@ -133,7 +141,13 @@ export function GuidelinesStep({
 
   if (phase === "error") {
     return (
-      <OnboardingFrame>
+      <OnboardingFrame
+        footer={
+          <Button className="w-full" onClick={reload}>
+            もう一度試す
+          </Button>
+        }
+      >
         <OnboardingBody title="読み込めませんでした">
           <Notice kind="error" title={errorMessage} />
         </OnboardingBody>
