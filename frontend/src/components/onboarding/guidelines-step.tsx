@@ -9,7 +9,8 @@ import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_MIN_LENGTH,
 } from "@/lib/me/nickname";
-import { agreeToGuidelines, fetchMe, updateNickname } from "@/lib/me/api";
+import { fetchMe } from "@/lib/me/api";
+import { submitOnboarding } from "@/lib/me/onboarding";
 import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 
 type GuidelinesStepProps = {
@@ -22,7 +23,7 @@ type Phase = "loading" | "form" | "error";
 // A4 同意とニックネーム（docs/pages/onboarding.md）。
 // 同意とニックネームを 1 つの画面にまとめ、「はじめる」は両方そろうまで押せない。
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
-// 通信は API-01（lib/me/api.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
+// 通信は API-01（lib/me/api.ts、送る順は lib/me/onboarding.ts）で行う。文面は仮（lib/guidelines/provisional.ts）。
 export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [alreadyAgreed, setAlreadyAgreed] = useState(false);
@@ -67,21 +68,19 @@ export function GuidelinesStep({ onDone }: GuidelinesStepProps) {
     if (!ready || submitting) return;
     setInvalid(false);
     setSubmitting(true);
-    if (!alreadyAgreed) {
-      const a = await agreeToGuidelines();
-      if (!a.ok) {
-        setSubmitting(false);
-        setPhase("error");
-        return;
-      }
-    }
-    const r = await updateNickname(nickname);
+    const saved = await submitOnboarding(alreadyAgreed, nickname);
     setSubmitting(false);
-    if (r.ok) {
+    if (!saved.agreed) {
+      setPhase("error");
+      return;
+    }
+    // ニックネームで失敗しても、送り直すときに同意を送り直さない
+    setAlreadyAgreed(true);
+    if (saved.result.ok) {
       onDone();
       return;
     }
-    if (r.code === "invalid_request") {
+    if (saved.result.code === "invalid_request") {
       setInvalid(true);
       return;
     }
