@@ -2,9 +2,11 @@
 package me
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -116,11 +118,11 @@ func (h *Handler) agreeGuidelines(ctx context.Context, _ *struct{}) (*meOutput, 
 }
 
 func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, error) {
-	var body meUpdate
-	if err := json.Unmarshal(in.RawBody, &body); err != nil {
+	raw, ok := decodeNickname(in.RawBody)
+	if !ok {
 		return nil, problem.New(problem.InvalidRequest, "request body must be a JSON object with nickname")
 	}
-	nickname, ok := normalizeNickname(body.Nickname)
+	nickname, ok := normalizeNickname(raw)
 	if !ok {
 		// 入力値は返さない（docs/logging-and-errors.md）
 		return nil, problem.New(problem.InvalidRequest, "nickname length is out of range")
@@ -146,6 +148,39 @@ func (h *Handler) updateProfile(
 		return nil, auth.ProfileError(err)
 	}
 	return h.output(p), nil
+}
+
+// decodeNickname は、PATCH /v1/me のボディ（meUpdate）から nickname の値を取り出す。
+// ボディは、キーが nickname（大文字小文字も一致）の1つだけで、値が文字列の JSON オブジェクトに限る。
+// encoding/json の Unmarshal は、キーの大文字小文字を区別せず、知らないキーや重なったキーを黙って受け付ける
+// （{"Nickname": …} が通る、{"nick": …} が空文字になる、など）ので、トークンを順に読んで確かめる。
+func decodeNickname(raw []byte) (string, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return "", false
+	}
+	var nickname string
+	found := false
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil || key != "nickname" || found {
+			return "", false
+		}
+		value, err := dec.Token()
+		s, isString := value.(string)
+		if err != nil || !isString {
+			return "", false
+		}
+		nickname, found = s, true
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
+		return "", false
+	}
+	// オブジェクトの後ろに、ほかの値が続かない
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return "", false
+	}
+	return nickname, found
 }
 
 // normalizeNickname は、前後の空白を除き、文字数（コードポイント）が範囲内かを確かめる。

@@ -142,6 +142,13 @@ func TestUpdateMe_InvalidBody(t *testing.T) {
 		{"U+0000 を含む", `{"nickname": "ひ\u0000み"}`},
 		{"文字列ではない", `{"nickname": 123}`},
 		{"JSON ではない", `ひみつ`},
+		{"null", `{"nickname": null}`},
+		{"キーの大文字小文字が違う", `{"Nickname": "ひみつ"}`},
+		{"キーが重なる", `{"nickname": "ひみつ", "nickname": "ひなた"}`},
+		{"知らないキー", `{"nick": "ひみつ"}`},
+		{"知らないキーが足される", `{"nickname": "ひみつ", "role": "admin"}`},
+		{"オブジェクトではない", `["ひみつ"]`},
+		{"後ろに値が続く", `{"nickname": "ひみつ"} {}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
