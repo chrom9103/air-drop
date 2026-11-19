@@ -17,7 +17,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
-	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/jsonbody"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
@@ -33,10 +32,11 @@ type Handler struct {
 	now      func() time.Time
 }
 
-// New は、db（本番は接続プール、テストはトランザクション）を使う Handler を返す。
-// OpenAPI の生成では DB を使わないので、nil でもよい。
-func New(db sqlcgen.DBTX) *Handler {
-	return &Handler{profiles: profile.NewStore(db), now: time.Now}
+// New は、profiles で profiles の行を読み書きする Handler を返す。
+// OpenAPI の生成では DB を使わないので、profile.NewStore(nil) でもよい。
+// profiles は、認証のミドルウェア（auth.Authorize）と同じものを渡す（server.New）。
+func New(profiles *profile.Store) *Handler {
+	return &Handler{profiles: profiles, now: time.Now}
 }
 
 // meState は、自分の状態（GET /v1/me と、同意・ニックネームの設定のレスポンス）。

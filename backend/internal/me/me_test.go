@@ -79,7 +79,7 @@ func newAPI(t *testing.T, db sqlcgen.DBTX, row profile.Profile) humatest.TestAPI
 	})
 	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(auth.Authorize(api, profiles))
-	me.New(db).Register(api)
+	me.New(profile.NewStore(db)).Register(api)
 	return api
 }
 
@@ -331,7 +331,7 @@ func TestAgreeGuidelines_KeepsFirstTime(t *testing.T) {
 // 返しうるエラーのステータスが responses に載り、返さないもの（403 は PATCH だけ、422 はどれも返さない）が載らないことも確かめる。
 func TestRegister_OpenAPI(t *testing.T) {
 	api := testutil.NewAPI(t)
-	me.New(nil).Register(api)
+	me.New(profile.NewStore(nil)).Register(api)
 	paths := api.OpenAPI().Paths
 
 	ops := map[string]*huma.Operation{

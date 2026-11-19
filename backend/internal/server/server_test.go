@@ -34,7 +34,7 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("profile ensurer must not be called for routes without security")
 		return profile.Profile{}, nil
 	})
-	return assemble(logger, noVerify, noProfiles, Deps{}, Options{
+	return assemble(logger, noVerify, noProfiles, profile.NewStore(nil), Options{
 		CORSAllowedOrigins: []string{testOrigin},
 		RateLimitPerMinute: 60,
 	})
@@ -202,7 +202,7 @@ func TestNew_RateLimitsBeforeProfile(t *testing.T) {
 		ensured++
 		return profile.Profile{ID: id, Role: profile.RoleUser}, nil // 未同意
 	})
-	h := assemble(logging.New(&bytes.Buffer{}, slog.LevelInfo), verifier, profiles, Deps{}, Options{RateLimitPerMinute: limit})
+	h := assemble(logging.New(&bytes.Buffer{}, slog.LevelInfo), verifier, profiles, profile.NewStore(nil), Options{RateLimitPerMinute: limit})
 	user := uuid.New()
 
 	patch := func() *httptest.ResponseRecorder {

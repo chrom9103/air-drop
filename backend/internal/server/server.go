@@ -44,14 +44,23 @@ type Deps struct {
 // panic の受け止めはアクセスログの内側に付け、panic したリクエストも 500 として記録する。
 // CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
-// deps は、各リソースのエンドポイントに渡す。認証に成功するたびに用意する profiles の行（なければ作る）も、
-// 同じ deps.DB で読み書きする（エンドポイントと別の DB を使わないよう、ここで作る）。
+// deps は、各リソースのエンドポイントに渡す。profiles の読み書き（profile.Store）はここで1つだけ作り、
+// 認証に成功するたびに行を用意する（なければ作る）ミドルウェアと、エンドポイントの両方に渡す
+// （両者が別の DB や別の設定の Store を使わないように）。
 func New(logger *slog.Logger, verifier auth.Verifier, deps Deps, opts Options) http.Handler {
-	return assemble(logger, verifier, profile.NewStore(deps.DB), deps, opts)
+	profiles := profile.NewStore(deps.DB)
+	return assemble(logger, verifier, profiles, profiles, opts)
 }
 
-// assemble は New の中身。profiles を差し替えられるので、テストは DB を使わずに認可を通せる。
-func assemble(logger *slog.Logger, verifier auth.Verifier, profiles auth.ProfileEnsurer, deps Deps, opts Options) http.Handler {
+// assemble は New の中身。ensurer（認証のミドルウェアが使う）を差し替えられるので、テストは DB を使わずに認可を通せる。
+// profiles は、エンドポイントが使う。
+func assemble(
+	logger *slog.Logger,
+	verifier auth.Verifier,
+	ensurer auth.ProfileEnsurer,
+	profiles *profile.Store,
+	opts Options,
+) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
 	router.Use(middleware.AccessLog(logger))
@@ -66,8 +75,8 @@ func assemble(logger *slog.Logger, verifier auth.Verifier, profiles auth.Profile
 	// 認可の確認より前に付けるのは、上限を超えたら DB を使わずに断り、認可で断るリクエスト（403 guidelines_required など）も数えるため。
 	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
-	api.UseMiddleware(auth.Authorize(api, profiles))
-	RegisterAll(api, deps)
+	api.UseMiddleware(auth.Authorize(api, ensurer))
+	register(api, profiles)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
 	})
@@ -77,8 +86,13 @@ func assemble(logger *slog.Logger, verifier auth.Verifier, profiles auth.Profile
 // RegisterAll は、Huma API にすべてのリソースのエンドポイントを登録する。
 // OpenAPI の生成（cmd/openapi）では、deps をゼロ値にして呼ぶ。
 func RegisterAll(api huma.API, deps Deps) {
+	register(api, profile.NewStore(deps.DB))
+}
+
+// register は RegisterAll の中身。profiles を受け取るので、New は認証のミドルウェアと同じ Store を渡せる。
+func register(api huma.API, profiles *profile.Store) {
 	health.Register(api)
-	me.New(deps.DB).Register(api)
+	me.New(profiles).Register(api)
 }
 
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。
