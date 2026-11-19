@@ -59,6 +59,24 @@ func (s *Store) EnsureProfile(ctx context.Context, userID uuid.UUID) (Profile, e
 	return one(s.q.GetProfile(ctx, id))
 }
 
+// AgreeGuidelines は、ガイドラインに同意した時刻を入れ、その行を返す。すでに同意していれば、最初に同意した時刻のままにする。
+// 行がなければ ErrNotFound を返す。
+func (s *Store) AgreeGuidelines(ctx context.Context, userID uuid.UUID) (Profile, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeout)
+	defer cancel()
+	return one(s.q.AgreeGuidelines(ctx, pgtype.UUID{Bytes: userID, Valid: true}))
+}
+
+// UpdateNickname は、ニックネームを nickname（検査済みのもの）に変え、その行を返す。行がなければ ErrNotFound を返す。
+func (s *Store) UpdateNickname(ctx context.Context, userID uuid.UUID, nickname string) (Profile, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeout)
+	defer cancel()
+	return one(s.q.UpdateNickname(ctx, sqlcgen.UpdateNicknameParams{
+		ID:       pgtype.UUID{Bytes: userID, Valid: true},
+		Nickname: pgtype.Text{String: nickname, Valid: true},
+	}))
+}
+
 // one は、1行を返すクエリの結果を Profile にする。行がなければ ErrNotFound にする。
 func one(row sqlcgen.Profile, err error) (Profile, error) {
 	switch {

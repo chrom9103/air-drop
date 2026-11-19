@@ -179,3 +179,66 @@ func TestStore_HasDeadlineFakeDB(t *testing.T) {
 		}
 	}
 }
+
+// TestStore_AgreeGuidelines は、同意した時刻を入れること、2回目は最初に同意した時刻のままにすることを確かめる。
+func TestStore_AgreeGuidelines(t *testing.T) {
+	tx := testutil.NewTx(t)
+	id := uuid.UUID(testutil.CreateUser(t, tx).Bytes)
+	store := profile.NewStore(tx)
+	ctx := context.Background()
+
+	first, err := store.AgreeGuidelines(ctx, id)
+	if err != nil {
+		t.Fatalf("AgreeGuidelines error = %v", err)
+	}
+	if !first.Agreed() {
+		t.Fatal("AgreeGuidelines did not set guidelines_agreed_at")
+	}
+	// 最初の時刻を過去にずらし、2回目で書き換えないことを見る（トランザクションの中では now() が変わらないため）
+	if _, err := tx.Exec(ctx, `update public.profiles set guidelines_agreed_at = '2026-01-01T00:00:00Z' where id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.AgreeGuidelines(ctx, id)
+	if err != nil {
+		t.Fatalf("AgreeGuidelines (second) error = %v", err)
+	}
+	if want := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC); second.GuidelinesAgreedAt == nil || !second.GuidelinesAgreedAt.Equal(want) {
+		t.Errorf("guidelines_agreed_at = %v, want the first time %v", second.GuidelinesAgreedAt, want)
+	}
+}
+
+// TestStore_UpdateNickname は、ニックネームを保存し、保存した後の行を返すことを確かめる。
+func TestStore_UpdateNickname(t *testing.T) {
+	tx := testutil.NewTx(t)
+	id := uuid.UUID(testutil.CreateUser(t, tx).Bytes)
+	ctx := context.Background()
+
+	p, err := profile.NewStore(tx).UpdateNickname(ctx, id, "テスト")
+	if err != nil {
+		t.Fatalf("UpdateNickname error = %v", err)
+	}
+	if p.Nickname == nil || *p.Nickname != "テスト" {
+		t.Error("returned nickname is not the saved value")
+	}
+	var nickname string
+	if err := tx.QueryRow(ctx, `select nickname from public.profiles where id = $1`, id).Scan(&nickname); err != nil {
+		t.Fatal(err)
+	}
+	if nickname != "テスト" {
+		t.Errorf("stored nickname = %q, want %q", nickname, "テスト")
+	}
+}
+
+// TestStore_UpdateMissingProfile は、行がない利用者の書き換えは ErrNotFound を返すことを確かめる。
+func TestStore_UpdateMissingProfile(t *testing.T) {
+	tx := testutil.NewTx(t)
+	store := profile.NewStore(tx)
+	ctx := context.Background()
+
+	if _, err := store.AgreeGuidelines(ctx, uuid.New()); !errors.Is(err, profile.ErrNotFound) {
+		t.Errorf("AgreeGuidelines error = %v, want ErrNotFound", err)
+	}
+	if _, err := store.UpdateNickname(ctx, uuid.New(), "テスト"); !errors.Is(err, profile.ErrNotFound) {
+		t.Errorf("UpdateNickname error = %v, want ErrNotFound", err)
+	}
+}
