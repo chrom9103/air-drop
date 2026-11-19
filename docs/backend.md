@@ -43,6 +43,13 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - SupabaseのJWKSでJWTの署名と有効期限を検証し、`sub` を利用者IDとして使う（lestrrat-go/jwx。AuthWebAppと同じ検証方式）。
    - `profiles` に行がなければ作成する。
    - サービス権限で接続しRLSを素通りするので、**権限チェックは必ずGo側で行う**（ガイドラインへの同意、ニックネーム、投稿停止、自分のDropか、管理者か）。
+   - 部品（`internal/auth`、BE-04・API-01）：
+     - 認証のミドルウェアは、トークンを確かめた後、`profiles` の行を用意して読み（なければ作る。1回の問い合わせ）、利用者IDと行を context に入れる（`auth.UserID`・`auth.ProfileFrom`）。ハンドラーは自分の行を読み直さずに使える。
+     - 認可レベル（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` か `auth.Require(op, auth.Agreed)` で付ける。`Agreed` で未同意なら、ミドルウェアがリクエストボディを読む前に `403 guidelines_required` を返す。Poster・Active は、使うエンドポイント（API-03 など）で足す。
+     - ミドルウェアで `code` を区別したエラーを返すときは `problem.WriteHuma` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
+   - `/v1/me`（`internal/me`、API-01）：
+     - `PATCH /v1/me` は、ボディをそのまま受け取って読み、`nickname` がない・文字列でない・壊れた JSON・範囲外を、どれも `400 invalid_request` にする（Huma の検証に任せると、`code` のない 422 になるため）。前後の空白は `strings.TrimSpace` で除き、文字数はコードポイントで数える。上限は仮の 16 字（`me.NicknameMaxRunes`。`profiles` の check に合わせている。docs は「1〜20字（未決）」）。
+     - `POST /v1/me/guidelines-agreement` は、仮で `GET /v1/me` と同じ形を 200 で返す（レスポンスは未定）。すでに同意していれば、最初に同意した時刻のままにする。
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
    - しきい値は設定値にし、当面は仮の値（誤差50m）で作る。
