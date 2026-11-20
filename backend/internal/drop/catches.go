@@ -35,8 +35,12 @@ func (in *catchesInput) Resolve(ctx huma.Context) []error {
 }
 
 // catchList は、GET /v1/me/catches のレスポンス。型名は OpenAPI のスキーマ名（CatchList）になる。
+//
+// Huma は既定でスライスを null も許す型（["array", "null"]）にするので、nullable:"false" で配列だけにする
+// （フロントの型が DropListItem[] になる）。タグは OpenAPI の型を変えるだけで、nil のスライスは JSON で null になる。
+// 空のときも null にしないよう、ハンドラーは nil ではなく空のスライス（[]dropListItem{}）を入れる。
 type catchList struct {
-	Items []dropListItem `json:"items" doc:"拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる"`
+	Items []dropListItem `json:"items" nullable:"false" doc:"拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる"`
 }
 
 type catchesOutput struct {
@@ -61,7 +65,7 @@ func (h *Handler) registerCatches(api huma.API) {
 //
 // TODO(API-07-1)：
 //   - 自分が拾った（catches）Drop のうち、表示中で寿命が残っているものを、expires_at の早い順に返す。時刻は h.now() を Go から渡す
-//   - 何も拾っていなければ、items は空の配列（null にしない）
+//   - 何も拾っていなければ、items は空の配列（null にしない）。nil のスライスのままだと null になる（catchList の説明）
 //   - in.position があれば、正確な位置（location）との距離が 25m ＋ 誤差 以内かを in_range に入れる。なければ nil
 //   - in_range の判定は位置の確認（h.location.Verify）を通さず、user_last_positions も更新しない
 //   - display_position はぼかした位置（display_location）。投稿者の ID と正確な位置は返さない

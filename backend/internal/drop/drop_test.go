@@ -81,3 +81,21 @@ func TestInputValidation(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenAPI_ListItemsNotNullable は、一覧の items が null を許さない配列として OpenAPI に載ることを確かめる。
+// Huma は既定でスライスを null も許す型にするので、nullable:"false" を外すとフロントの型が DropListItem[] | null に戻る。
+func TestOpenAPI_ListItemsNotNullable(t *testing.T) {
+	schemas := newTestAPI(t, nil, nil).OpenAPI().Components.Schemas.Map()
+	for _, name := range []string{"CatchList"} {
+		t.Run(name, func(t *testing.T) {
+			s, ok := schemas[name]
+			if !ok {
+				t.Fatalf("OpenAPI has no schema %s", name)
+			}
+			items := s.Properties["items"]
+			if items == nil || items.Type != huma.TypeArray || items.Nullable {
+				t.Errorf("%s.items は null を許さない配列にしてください", name)
+			}
+		})
+	}
+}

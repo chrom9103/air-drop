@@ -61,10 +61,7 @@
             "items": {
               "$ref": "#/components/schemas/DropListItem"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [

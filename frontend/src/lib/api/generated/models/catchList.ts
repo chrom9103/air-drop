@@ -9,9 +9,6 @@ import type { DropListItem } from "./dropListItem";
 export interface CatchList {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /**
-   * 拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる
-   * @nullable
-   */
-  items: DropListItem[] | null;
+  /** 拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる */
+  items: DropListItem[];
 }
