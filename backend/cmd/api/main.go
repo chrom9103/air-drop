@@ -85,6 +85,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 	handler := server.New(logger, verifier, deps, server.Options{
 		CORSAllowedOrigins: cfg.CORSAllowedOrigins,
 		RateLimitPerMinute: cfg.RateLimitPerMinute,
+		InternalAPISecret:  cfg.InternalAPISecret,
 	})
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),

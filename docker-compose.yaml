@@ -18,7 +18,7 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       # Storage の署名付き URL の有効期限（秒）。空ならコードの省略時の値（仮）を使う
       STORAGE_SIGNED_URL_TTL_SECONDS: ${STORAGE_SIGNED_URL_TTL_SECONDS:-}
-      # 以下はまだコードが読まない（一覧は docs/environment-variables.md）
+      # 以下は必須。空なら backend が起動時に止まる（一覧は docs/environment-variables.md）
       DATABASE_URL: ${DATABASE_URL:-}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
