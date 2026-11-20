@@ -14,7 +14,7 @@
 //	catches.go  API-07  GET /v1/me/catches（queries/drop_catches.sql）
 //	report.go   API-08  POST /v1/drops/{id}/reports（queries/reports.sql）
 //
-// 今あるのは drop.go・view.go・read.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
+// 今あるのは drop.go・view.go・read.go・o2.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
 package drop
 
 import (
@@ -59,4 +59,5 @@ const dbTimeout = 5 * time.Second
 // 各ファイルの registerXxx を呼ぶだけにする（骨組みのタスクでは、ここに1行足す）。
 func (h *Handler) Register(api huma.API) {
 	h.registerRead(api)
+	h.registerO2(api)
 }
