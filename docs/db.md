@@ -246,7 +246,7 @@ alter publication supabase_realtime add table drop_markers;
 
 ### 4.2. 拾う
 
-位置の確認（§4.1 の1〜3）と同じトランザクションで行います（実装は `backend/queries/drops.sql`）。
+位置の確認（§4.1 の1〜3）と同じトランザクションで行います（実装は `backend/queries/drop_read.sql`）。
 
 ```sql
 -- 1. 拾える状態のDropを読み、範囲内かを確かめる（4）

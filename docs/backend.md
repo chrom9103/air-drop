@@ -26,6 +26,20 @@ backend/
 - Huma のルートの外で起きたエラー（panic、どのルートにも当たらないリクエスト）も、`internal/server` で Huma と同じエラー形式（RFC 9457）にして返します。405 は、`Allow` ヘッダーを付けるため chi の既定のまま返します（chi は、独自の 405 のハンドラーには許可するメソッドを渡さない）。
 - `internal/logging` はロガーの作成だけを行い、HTTPやchiには依存しません。
 - エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
+- パッケージは、URL ではなく**扱うデータと依存**で分けます。
+  - `internal/drop`：利用者が Drop を扱うものすべて（置く・拾う・読む・O2・通報・削除）。`/v1/me/drops`・`/v1/me/catches` も Drop の一覧なので、ここに置きます。
+  - `internal/admin`：管理者の操作（`/v1/admin/...`、API-09）。
+  - `internal/me`：`/v1/me` のうち `profiles` だけを扱うもの（状態・同意・ニックネーム）。
+  - 依存が違うものは分けます（アカウント削除は `internal/account`、ファイル掃除は `internal/cleanup`、アップロードは `internal/upload`）。
+- パッケージの中は、**タスクごとに1ファイル**にします（`internal/drop` なら `place.go`（API-03）、`read.go`（API-04）、`o2.go`（API-05）、`mine.go`（API-06）、`catches.go`（API-07）、`report.go`（API-08）。一覧はパッケージの説明にあります）。
+  - 依存を持つ構造体と `Register` は `drop.go` などパッケージ名のファイルに置き、`Register` は各ファイルの `registerXxx` を呼ぶだけにします。骨組みのタスク（API-xx-0）は、ここに1行足します。
+  - 複数のタスクで使う部分は、役割の名前のファイルに置きます（例：レスポンスを作る `view.go`）。
+  - テストもファイルと同じ名前にし（`read.go` → `read_test.go`）、パッケージの中で共通の道具は `fixtures_test.go` に置きます。
+  - SQL（`backend/queries/`）も同じ単位で分けます（`drop_read.sql`、`drop_place.sql` など）。sqlc はファイルごとに生成するので、並行して作業しても生成コードがぶつかりにくくなります。
+- 複数のエンドポイントで繰り返す手順は、共通の部品を使います。
+  - トランザクション：`database.InTx(ctx, db, timeout, fn)`。Begin・期限・ロールバック・コミットをまとめ、`fn` がエラーを返せばロールバックします（位置の確認で記録した位置も取り消される）。
+  - エラー：ハンドラーは、返すエラーを `problem.OrInternal(err)` に通します。404・422 などのレスポンスのエラーはそのまま、DB・Storage の失敗は原因を付けた 500 になります。
+  - sqlc の引数の UUID：`database.UUID(id)`。
 - 依存は `server.Deps`（`internal/server`）にまとめて、`server.New(logger, verifier, deps, opts)` と `server.RegisterAll(api, deps)` に渡します（BE-11）。持っているのは、DB（`database.DB`）、`profiles` の読み書き（`server.Profiles`）、Storage（`server.Storage`）、位置の確認（`*location.Checker`）です。
   - エンドポイントが新しい依存を使うときは、`server.Deps` にフィールドを足して `Deps.Validate` に確認を足し、`cmd/api/main.go` と受け入れテストの `buildHandler`（`acceptance/harness_test.go`）で値を渡します。`Validate` の直し忘れは `TestDeps_ValidateChecksEveryField` が見つけます。
   - `cmd/api` と `buildHandler` は、`server.New` の前に `deps.Validate()` を呼びます。依存の渡し忘れは、そのエンドポイントを呼んだときに初めて 500 になり、`/health` では気づけないため、起動時（受け入れテストでは開始時）に止めます。`server.New` は確かめないので、`internal/server` のテストは使う依存だけを渡せばよいです。
@@ -71,7 +85,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
      - `NewObjectPath` でパス（`<user_id>/<uuid>.<拡張子>`）を作り、`IsOwnedBy` で自分のフォルダのパスかを確かめる。
      - エラーには処理名と HTTP ステータスだけを含め、署名付き URL・パス（利用者 ID を含む）・キー・Storage の応答本文は含めない。`SignedURL` は文字列にしたりログに渡したりしても URL を出さない。
    - `/v1/uploads`（`internal/upload`、API-02）：ボディの形の誤り（`kind` が `image`・`audio` 以外、`size_bytes` が 1 未満など）は Huma の検証が 400 にし、ハンドラーは `kind` と `content_type` の組み合わせとサイズの上限（`upload.ImageMaxBytes`・`upload.AudioMaxBytes`。DEC-08 で決まった値なので設定値にしない）を確かめる。`content_type` は `mime.ParseMediaType` でパラメーター（`;codecs=opus` など）を除き、小文字にして比べ、拡張子もここから決める。`server.Deps.Storage`（本番は `storage.Client`）の `SignUpload` を使う。Storage の失敗は 500（発行の途中でクライアントが切断したら、§5 の仕組みで 499 になる）。
-   - `/v1/drops`（`internal/drop`）：拾う（`POST /v1/drops/{id}/catch`）と読む（`GET /v1/drops/{id}`）は `read.go` にある（API-04）。骨組み（API-04-0）の後、拾う（`catchDrop`）を API-04-1 で書いた。読む（`getDrop`）は API-04-2 で書く（今は 501）。拾うは、1つのトランザクション（期限は `dbTimeout` 5秒）で、位置の確認（`location.Verify`）→ `GetCatchableDrop`（`backend/queries/drops.sql`。表示中で寿命が残る Drop を `for share` で読み、正確な位置との距離が 25m ＋ 誤差 以内かも返す。時刻は Go から渡す）→ 自分の Drop でなければ `InsertCatch`（`on conflict do nothing`）の順に行う。行がなければ 404 `not_found`、範囲外なら 422 `out_of_range` で、どちらもロールバックして位置の記録も取り消す。署名付き URL はコミットした後で発行し（トランザクションの中で Storage を待たない）、失敗したら 500（拾った記録は残るが、もう一度拾っても結果は変わらない）。行からレスポンスを作る部分（`dropContent` → `view`）は、読む（API-04-2）でも使う。依存は `server.Deps` の DB・位置の確認・Storage（`drop.ReadSigner`。画像と音声の読み取り用の署名付き URL を `SignReadMany` で1回で発行する）。パスの ID は `format:"uuid"` で Huma が検証し、UUID でなければ 400 `invalid_request`（入力の型に直接書く。共通の構造体に埋め込むと Huma が `format` を検証しない）。レスポンスの `dropView` は、投稿者の ID・正確な位置・作成日時・O2 の回数を持たない。
+   - `/v1/drops`（`internal/drop`）：拾う（`POST /v1/drops/{id}/catch`）と読む（`GET /v1/drops/{id}`）は `read.go` にある（API-04）。骨組み（API-04-0）の後、拾う（`catchDrop`）を API-04-1 で書いた。読む（`getDrop`）は API-04-2 で書く（今は 501）。拾うは、1つのトランザクション（`database.InTx`。期限は `dbTimeout` 5秒）で、位置の確認（`location.Verify`）→ `GetCatchableDrop`（`backend/queries/drop_read.sql`。表示中で寿命が残る Drop を `for share` で読み、正確な位置との距離が 25m ＋ 誤差 以内かも返す。時刻は Go から渡す）→ 自分の Drop でなければ `InsertCatch`（`on conflict do nothing`）の順に行う。行がなければ 404 `not_found`、範囲外なら 422 `out_of_range` で、どちらもロールバックして位置の記録も取り消す。署名付き URL はコミットした後で発行し（トランザクションの中で Storage を待たない）、失敗したら 500（拾った記録は残るが、もう一度拾っても結果は変わらない）。行からレスポンスを作る部分（`view.go` の `dropContent` → `view`）は、読む（API-04-2）でも使う。依存は `server.Deps` の DB・位置の確認・Storage（`drop.ReadSigner`。画像と音声の読み取り用の署名付き URL を `SignReadMany` で1回で発行する）。パスの ID は `format:"uuid"` で Huma が検証し、UUID でなければ 400 `invalid_request`（入力の型に直接書く。共通の構造体に埋め込むと Huma が `format` を検証しない）。レスポンスの `dropView` は、投稿者の ID・正確な位置・作成日時・O2 の回数を持たない。
    - `/internal/storage-cleanup`（`internal/cleanup`、API-11）で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。`auth.RequireInternal` で登録し、共有の秘密鍵で認証して OpenAPI に載せない。依存は `server.Deps` の DB と Storage（`cleanup.Deleter`。本番は `storage.Client` の `Delete`）。`storage_cleanup` の行は、`drops` の削除のトリガー（`drops_enqueue_cleanup`、DB-09）が入れる。成功時のレスポンスは未定で、仮で 204 No Content。アップロードしたのに投稿されなかったファイルも掃除するかは未決。API-11-0 は骨組み（登録と仮のハンドラー）で、処理は API-11-1 で書く。
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
@@ -152,6 +166,7 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 
 - `testutil.NewTx(t)` でトランザクションを張り、テストが終わったら必ずロールバックします。開発用Supabaseは開発者と共有していて、`drop_markers` はRealtimeで配信されるため、テストのデータはコミットしません。
 - テスト用の利用者は、同じトランザクションの中で `auth.users` に行を足して作ります（`testutil.CreateUser` は `profiles` も作り、`testutil.CreateAuthUser` は `auth.users` だけを作る）。メールアドレスなどの個人情報は入れません。
+- テスト用の Drop は `testutil.CreateDrop(t, tx, testutil.DropSpec{...})` で作ります（位置の既定はキャンパスの中央付近 `testutil.CampusCenterLat`・`CampusCenterLng`）。位置の確認を通すテストでは、先に `testutil.RequireCampus` で `campus` の行があることを確かめます。
 - トランザクションの中では `now()` が変わりません。時刻を使う判定（移動速度、O2の7日上限など）は、SQLの `now()` に頼らず、Goから時刻を引数で渡して確かめられるようにします。
 - `DATABASE_URL` がなければ、手元では統合テストを飛ばします（`t.Skip`）。CI（`CI=true`）では失敗させます。CIはリポジトリの Secret `DATABASE_URL` を読みます。
 - 手元で統合テストを流すときは、`DATABASE_URL` を環境変数に入れて `go test ./...` を実行します。開発用Supabaseに最新のマイグレーションが当たっていないと失敗します。
