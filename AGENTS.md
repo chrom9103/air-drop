@@ -5,7 +5,7 @@
 
 - Frontend（`cd frontend`）: 型チェック `npm run typecheck`、Lint `npm run lint`、整形チェック `npm run format:check`、ビルド `npm run build`（CI は `.github/workflows/frontend.yaml` で同じコマンドを実行する。main に入ると `.github/workflows/frontend-deploy.yaml` が Cloudflare Workers にデプロイする）
 - Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する。main に入ると `.github/workflows/backend-deploy.yaml` が Cloud Run にデプロイする）
-- APIの受け入れテスト（`cd backend`）: API-01〜11 の PR では、`DATABASE_URL` を環境変数に入れて `go test -tags acceptance ./acceptance/ -run '^TestAPIxx_'`（xx はタスクID の番号）を実行し、すべて通ることを確かめて結果を PR に書く。CI では動かない（[`backend/acceptance/README.md`](backend/acceptance/README.md)）
+- APIの受け入れテスト（`cd backend`）: API-01〜11 の PR では、`DATABASE_URL` を環境変数に入れて、その子Issueに書かれた受け入れテスト（例: `go test -tags acceptance ./acceptance/ -run '^TestAPI04_(Get|GetAfterGone|GetMedia)$'`）を実行し、すべて通ることを確かめて結果を PR に書く。親の API タスクを閉じる前に `-run '^TestAPIxx_'`（xx はタスクID の番号）がすべて通ることを確かめる。CI では動かない（[`backend/acceptance/README.md`](backend/acceptance/README.md)）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
 - OpenAPI: APIを変えたらリポジトリ直下で `go -C backend run ./cmd/openapi`、`frontend/` で `npm run generate:api` を実行し、`backend/openapi.json` と `frontend/src/lib/api/generated/` の差分を同じコミットに含める（CI は `.github/workflows/openapi.yaml` で生成差分を検査する）。
 - 秘密情報の検出: CI（`.github/workflows/security.yaml`）で Gitleaks を実行する（設定は `.gitleaks.toml`）。手元では `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.0 detect --source /repo --redact -v` で確認できる。
@@ -15,7 +15,7 @@
 - `frontend/`: Next.js（App Router / TypeScript / Tailwind v4）。ブラウザからGoのAPIを直接呼ぶ。Next.jsのAPIルート（`/api/...`）は作らない。
 - `backend/`: Go（chi ＋ Huma ＋ pgx ＋ sqlc）。Dropの中身と位置を扱い、権限チェックをすべて行う。WebSocketは持たない。
 - `supabase/`: マイグレーション、シードのSQL（開発用Supabaseのダッシュボードで手動で適用する）。クライアントから読めるテーブルは `drop_markers`・`profiles`（自分の行）・`campus` だけ。
-- API を変更するときは、フロントの型・実装・テストを同じ PR 内で更新する。
+- API を変更するときは、生成したフロントの型（`frontend/src/lib/api/generated/`）を同じ PR に入れる。画面の実装は、対応する FE タスクで行ってよい。
 - 要件定義書: `docs/`（索引は [`docs/README.md`](docs/README.md)。更新規約もここに書いてある）
 - タスクとその依存: [`docs/development-plan.md`](docs/development-plan.md)
 
