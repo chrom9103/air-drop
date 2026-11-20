@@ -29,3 +29,23 @@ func TestTankFullAt(t *testing.T) {
 		})
 	}
 }
+
+// TestIsAdmin は、Role が admin のときだけ管理者とすることを確かめる。
+func TestIsAdmin(t *testing.T) {
+	tests := []struct {
+		role string
+		want bool
+	}{
+		{RoleAdmin, true},
+		{"user", false},
+		{"", false},
+		{"Admin", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.role, func(t *testing.T) {
+			if got := (Profile{Role: tt.role}).IsAdmin(); got != tt.want {
+				t.Errorf("IsAdmin() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

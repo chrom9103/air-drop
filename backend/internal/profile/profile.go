@@ -32,6 +32,12 @@ type Profile struct {
 // Agreed は、ガイドラインに同意しているかを返す。
 func (p Profile) Agreed() bool { return p.GuidelinesAgreedAt != nil }
 
+// RoleAdmin は、管理者の Role。DB の check 制約（role in ('user', 'admin')）と同じ値。
+const RoleAdmin = "admin"
+
+// IsAdmin は、管理者（Role が admin）かを返す。
+func (p Profile) IsAdmin() bool { return p.Role == RoleAdmin }
+
 // TankFullAt は、now の時点でタンクが満タンでなければ、満タンになる時刻と true を返す。
 // 満タン（送ったことがない、または最後に送ってから TankRefill 以上たった）なら false を返す。
 func (p Profile) TankFullAt(now time.Time) (time.Time, bool) {
