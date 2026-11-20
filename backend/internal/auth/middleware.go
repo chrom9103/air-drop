@@ -25,7 +25,7 @@ const unauthorizedMessage = "missing or invalid access token"
 // Poster と Active は組み合わせて使うので、条件はビットで表し、| で組み合わせる。
 // Authenticated 以外の条件は、すべてガイドラインへの同意を前提にする（§2）。Authorize は、
 // Agreed のビットの有無にかかわらず、Authenticated 以外なら同意を確かめる。
-// 今あるのは Agreed だけ。Poster（nickname_required）などは、使うエンドポイントの PR で足す。
+// 今あるのは Agreed と Admin。Poster（nickname_required）などは、使うエンドポイントの PR で足す。
 type Requirement uint
 
 const (
@@ -34,6 +34,9 @@ const (
 	Authenticated Requirement = 0
 	// Agreed は、ガイドラインに同意していること。満たさなければ 403 guidelines_required。
 	Agreed Requirement = 1 << 0
+	// Admin は、管理者（profiles.role が admin）であること。満たさなければ 403 forbidden。
+	// 管理者も、ガイドラインへの同意が要る。未同意なら、管理者かどうかにかかわらず 403 guidelines_required。
+	Admin Requirement = 1 << 1
 )
 
 // requirementMetadataKey は、Operation.Metadata に認可の条件を入れるキー。
@@ -142,6 +145,11 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 		req := requirement(ctx.Operation())
 		if req != Authenticated && !p.Agreed() {
 			problem.WriteHuma(api, ctx, problem.GuidelinesRequired, "guidelines agreement required")
+			return
+		}
+		// 3. 管理者の条件は、同意を確かめた後に確かめる（未同意の利用者には、まず同意を求める）
+		if req&Admin != 0 && !p.IsAdmin() {
+			problem.WriteHuma(api, ctx, problem.Forbidden, "admin role required")
 			return
 		}
 

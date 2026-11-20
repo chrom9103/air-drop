@@ -144,12 +144,22 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 		Method:      http.MethodGet,
 		Path:        "/agreed",
 	}, Agreed), handler)
-	// 今後足す Poster などの条件の代わり。Agreed のビットを含めずに作る
+	// 今後足す Poster などの条件の代わり。Agreed のビットを含めずに、まだ使っていないビットで作る
 	huma.Register(api, Require(huma.Operation{
 		OperationID: "get-other-bit",
 		Method:      http.MethodGet,
 		Path:        "/other-bit",
-	}, Requirement(1<<1)), handler)
+	}, Requirement(1<<10)), handler)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-admin",
+		Method:      http.MethodGet,
+		Path:        "/admin",
+	}, Admin), handler)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-agreed-admin",
+		Method:      http.MethodGet,
+		Path:        "/agreed-admin",
+	}, Agreed|Admin), handler)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-bare",
 		Method:      http.MethodGet,
@@ -173,10 +183,15 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 	return api
 }
 
-// profilesOf は、渡された利用者 ID の行を返す ProfileEnsurer。agreed なら同意済みの行にする。
+// profilesOf は、渡された利用者 ID の一般の利用者の行を返す ProfileEnsurer。agreed なら同意済みの行にする。
 func profilesOf(agreed bool) ProfileEnsurerFunc {
+	return profilesWithRole("user", agreed)
+}
+
+// profilesWithRole は、渡された利用者 ID の、role の行を返す ProfileEnsurer。agreed なら同意済みの行にする。
+func profilesWithRole(role string, agreed bool) ProfileEnsurerFunc {
 	return func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
-		p := profile.Profile{ID: id, Role: "user"}
+		p := profile.Profile{ID: id, Role: role}
 		if agreed {
 			at := time.Now()
 			p.GuidelinesAgreedAt = &at
@@ -360,6 +375,62 @@ func TestMiddleware_Requirement(t *testing.T) {
 	}
 }
 
+// TestMiddleware_Admin は、管理者の条件（Admin）を付けた操作で、同意済みの管理者だけを通すことを確かめる（BE-14）。
+// 同意を先に確かめるので、未同意なら管理者かどうかにかかわらず 403 guidelines_required、
+// 同意済みの一般の利用者は 403 forbidden。Agreed と組み合わせても同じになる。
+func TestMiddleware_Admin(t *testing.T) {
+	tests := []struct {
+		name       string
+		role       string
+		agreed     bool
+		wantStatus int
+		wantCode   string
+	}{
+		{"同意済みの管理者は通す", profile.RoleAdmin, true, http.StatusOK, ""},
+		{"同意済みの一般の利用者は 403 forbidden", "user", true, http.StatusForbidden, "forbidden"},
+		{"未同意の管理者は 403 guidelines_required", profile.RoleAdmin, false, http.StatusForbidden, "guidelines_required"},
+		{"未同意の一般の利用者は 403 guidelines_required", "user", false, http.StatusForbidden, "guidelines_required"},
+	}
+	for _, path := range []string{"/admin", "/agreed-admin"} {
+		for _, tt := range tests {
+			t.Run(path+"/"+tt.name, func(t *testing.T) {
+				key := newSigningKey(t)
+				api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profilesWithRole(tt.role, tt.agreed))
+
+				resp := api.Get(path, "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+				if resp.Code != tt.wantStatus {
+					t.Fatalf("status = %d, want %d: %s", resp.Code, tt.wantStatus, resp.Body.String())
+				}
+				if tt.wantCode != "" {
+					if code, _ := decodeError(t, resp.Body.Bytes()); code != tt.wantCode {
+						t.Errorf("code = %q, want %q", code, tt.wantCode)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestMiddleware_AdminOnlyWhereRequired は、管理者でも、管理者の条件のない操作はふつうに通り、
+// 管理者の条件を付けていない操作に、一般の利用者が 403 forbidden にならないことを確かめる。
+func TestMiddleware_AdminOnlyWhereRequired(t *testing.T) {
+	for _, role := range []string{"user", profile.RoleAdmin} {
+		for _, path := range []string{"/me", "/agreed", "/bare"} {
+			t.Run(role+path, func(t *testing.T) {
+				key := newSigningKey(t)
+				api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profilesWithRole(role, true))
+
+				resp := api.Get(path, "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+				if resp.Code != http.StatusOK {
+					t.Errorf("status = %d, want %d: %s", resp.Code, http.StatusOK, resp.Body.String())
+				}
+			})
+		}
+	}
+}
+
 // TestMiddleware_ProfileErrors は、profiles の行を用意できないときの応答を確かめる。
 func TestMiddleware_ProfileErrors(t *testing.T) {
 	tests := []struct {
@@ -460,6 +531,7 @@ func TestRequire(t *testing.T) {
 	}{
 		{"Authenticated", Authenticated, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests}},
 		{"Agreed", Agreed, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusForbidden}},
+		{"Admin", Admin, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusForbidden}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
