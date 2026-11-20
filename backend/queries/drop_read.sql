@@ -34,3 +34,29 @@ for share;
 insert into public.catches (user_id, drop_id)
 values (sqlc.arg(user_id), sqlc.arg(drop_id))
 on conflict (user_id, drop_id) do nothing;
+
+-- name: GetReadableDrop :one
+-- 読める Drop（拾った他人の Drop か、自分の Drop）の中身を返す。位置は使わない（一度拾えば、離れていても読める）。
+-- 行がなければ、拾っていない他人の Drop・寿命が尽きた・非表示・存在しない（区別しない）。
+-- 非表示の自分の Drop を投稿者本人に見せるかは未決（docs/api/v1/drops.md）。決まるまでは、本人にも返さない。
+-- 時刻は Go から渡す（GetCatchableDrop と同じ）。読むだけなので、トランザクションと行のロックは要らない。
+select
+  d.id,
+  d.display_name,
+  d.body_text,
+  d.image_path,
+  d.audio_path,
+  d.audio_duration_ms,
+  d.expires_at,
+  (d.author_id = sqlc.arg(user_id))::bool as is_mine
+from public.drops d
+where d.id = sqlc.arg(drop_id)
+  and d.status = 'active'
+  and d.expires_at > sqlc.arg(now)::timestamptz
+  and (
+    d.author_id = sqlc.arg(user_id)
+    or exists (
+      select 1 from public.catches c
+      where c.user_id = sqlc.arg(user_id) and c.drop_id = d.id
+    )
+  );

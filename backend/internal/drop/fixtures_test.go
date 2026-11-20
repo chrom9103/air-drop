@@ -67,3 +67,11 @@ func (f *fakeSigner) SignReadMany(_ context.Context, paths []string) (map[string
 
 // signedURLFor は、fakeSigner がパス path に返す URL。
 func signedURLFor(path string) string { return "https://storage.test/sign/" + path }
+
+// insertCatch は、利用者 userID が Drop dropID を拾った記録を入れる。
+func insertCatch(t *testing.T, tx pgx.Tx, userID, dropID uuid.UUID) {
+	t.Helper()
+	if _, err := tx.Exec(context.Background(), `insert into public.catches (user_id, drop_id) values ($1, $2)`, userID, dropID); err != nil {
+		t.Fatalf("insert catches: %v", err)
+	}
+}
