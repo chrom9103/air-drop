@@ -97,7 +97,7 @@ func TestNew_ServesHealth(t *testing.T) {
 func TestRegisterAll_RegistersEndpoints(t *testing.T) {
 	api := humachi.New(chi.NewRouter(), apiconfig.Config())
 	RegisterAll(api, Deps{})
-	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads", "/v1/drops/{id}", "/v1/drops/{id}/catch", "/v1/drops/{id}/o2"} {
+	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads", "/v1/drops/{id}", "/v1/drops/{id}/catch", "/v1/drops/{id}/o2", "/v1/me/catches"} {
 		if _, ok := api.OpenAPI().Paths[path]; !ok {
 			t.Errorf("OpenAPI does not contain %s", path)
 		}

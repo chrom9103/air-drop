@@ -50,7 +50,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	}
 }
 
-// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、拾う・O2 を送るときの position は必須）を、
+// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、拾う・O2 を送るときの position は必須、一覧の位置の範囲と3つ揃えること）を、
 // ハンドラーに届く前に Huma の検証が 400 invalid_request で断ることを確かめる（docs/api/README.md §5）。
 func TestInputValidation(t *testing.T) {
 	const id = "0b7e3f5a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -69,11 +69,33 @@ func TestInputValidation(t *testing.T) {
 		{"O2：position がない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/o2", Body: `{}`}},
 		{"O2：緯度が範囲外", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/o2",
 			Body: `{"position":{"lat":91,"lng":139.4025,"accuracy_m":10}}`}},
+		{"拾った一覧：緯度が範囲外", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=91&lng=139.4025&accuracy_m=10"}},
+		{"拾った一覧：誤差が負", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=35.5667&lng=139.4025&accuracy_m=-1"}},
+		{"拾った一覧：緯度が数でない", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=north&lng=139.4025&accuracy_m=10"}},
+		{"拾った一覧：位置の一部だけ", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=35.5667&lng=139.4025"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := testutil.Send(t, newTestAPI(t, nil, nil), tt.req)
 			testutil.ExpectProblem(t, rec, problem.InvalidRequest)
+		})
+	}
+}
+
+// TestOpenAPI_ListItemsNotNullable は、一覧の items が null を許さない配列として OpenAPI に載ることを確かめる。
+// Huma は既定でスライスを null も許す型にするので、nullable:"false" を外すとフロントの型が DropListItem[] | null に戻る。
+func TestOpenAPI_ListItemsNotNullable(t *testing.T) {
+	schemas := newTestAPI(t, nil, nil).OpenAPI().Components.Schemas.Map()
+	for _, name := range []string{"CatchList"} {
+		t.Run(name, func(t *testing.T) {
+			s, ok := schemas[name]
+			if !ok {
+				t.Fatalf("OpenAPI has no schema %s", name)
+			}
+			items := s.Properties["items"]
+			if items == nil || items.Type != huma.TypeArray || items.Nullable {
+				t.Errorf("%s.items は null を許さない配列にしてください", name)
+			}
 		})
 	}
 }

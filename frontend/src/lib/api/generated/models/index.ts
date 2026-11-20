@@ -6,9 +6,14 @@
  */
 
 export * from "./apiError";
+export * from "./catchList";
 export * from "./catchRequest";
+export * from "./displayPosition";
+export * from "./dropListItem";
+export * from "./dropPreview";
 export * from "./dropView";
 export * from "./healthOutputBody";
+export * from "./listMyCatchesParams";
 export * from "./meO2State";
 export * from "./meState";
 export * from "./meStateRole";
