@@ -46,7 +46,7 @@ func (n noProfiles) UpdateNickname(context.Context, uuid.UUID, string) (profile.
 	return profile.Profile{}, errors.New("noProfiles")
 }
 
-// noUploads は、呼ばれたらテストを失敗にする Storage（upload.Signer・drop.ReadSigner）。
+// noUploads は、呼ばれたらテストを失敗にする Storage（upload.Signer・drop.ReadSigner・cleanup.Deleter）。
 type noUploads struct{ t *testing.T }
 
 func (n noUploads) SignUpload(context.Context, string) (storage.SignedURL, error) {
@@ -57,6 +57,11 @@ func (n noUploads) SignUpload(context.Context, string) (storage.SignedURL, error
 func (n noUploads) SignReadMany(context.Context, []string) (map[string]storage.SignedURL, error) {
 	n.t.Error("SignReadMany must not be called for routes without security")
 	return nil, errors.New("noUploads")
+}
+
+func (n noUploads) Delete(context.Context, []string) error {
+	n.t.Error("Delete must not be called for routes without security")
+	return errors.New("noUploads")
 }
 
 // newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、

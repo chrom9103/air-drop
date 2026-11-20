@@ -15,6 +15,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/account"
 	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/cleanup"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/drop"
 	"github.com/chrom9103/air-drop/backend/internal/health"
@@ -96,6 +97,7 @@ type Profiles interface {
 type Storage interface {
 	upload.Signer
 	drop.ReadSigner
+	cleanup.Deleter
 }
 
 // AuthAdmin は、エンドポイントが使う Supabase Auth の管理 API の操作。本番は authadmin.Client。テストでは偽物を渡せる。
@@ -138,4 +140,5 @@ func RegisterAll(api huma.API, deps Deps) {
 	upload.New(deps.Storage).Register(api)
 	drop.New(deps.DB, deps.Location, deps.Storage).Register(api)
 	account.New(deps.AuthAdmin).Register(api)
+	cleanup.New(deps.DB, deps.Storage).Register(api)
 }
