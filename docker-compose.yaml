@@ -12,6 +12,7 @@ services:
       # 位置の確認のしきい値。空ならコードの省略時の値（仮）を使う
       LOCATION_MAX_ACCURACY_M: ${LOCATION_MAX_ACCURACY_M:-}
       LOCATION_MAX_SPEED_MPS: ${LOCATION_MAX_SPEED_MPS:-}
+      LOCATION_BLUR_RADIUS_M: ${LOCATION_BLUR_RADIUS_M:-}
       # 利用者ごとのリクエスト数の上限（1分あたり）。空ならコードの省略時の値（仮）を使う
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
       # CORS で許可するフロントのオリジン（カンマ区切り）

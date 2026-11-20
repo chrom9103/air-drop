@@ -128,12 +128,16 @@ func TestLoad_LocationDefaults(t *testing.T) {
 	if cfg.LocationMaxSpeedMPS != 10 {
 		t.Errorf("LocationMaxSpeedMPS = %v, want 10", cfg.LocationMaxSpeedMPS)
 	}
+	if cfg.LocationBlurRadiusM != 5 {
+		t.Errorf("LocationBlurRadiusM = %v, want 5", cfg.LocationBlurRadiusM)
+	}
 }
 
 func TestLoad_LocationFromEnv(t *testing.T) {
 	cfg, err := Load(envFrom(with(map[string]string{
 		"LOCATION_MAX_ACCURACY_M": "35.5",
 		"LOCATION_MAX_SPEED_MPS":  "8",
+		"LOCATION_BLUR_RADIUS_M":  "2.5",
 	})))
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -144,10 +148,13 @@ func TestLoad_LocationFromEnv(t *testing.T) {
 	if cfg.LocationMaxSpeedMPS != 8 {
 		t.Errorf("LocationMaxSpeedMPS = %v, want 8", cfg.LocationMaxSpeedMPS)
 	}
+	if cfg.LocationBlurRadiusM != 2.5 {
+		t.Errorf("LocationBlurRadiusM = %v, want 2.5", cfg.LocationBlurRadiusM)
+	}
 }
 
 func TestLoad_LocationInvalid(t *testing.T) {
-	for _, name := range []string{"LOCATION_MAX_ACCURACY_M", "LOCATION_MAX_SPEED_MPS"} {
+	for _, name := range []string{"LOCATION_MAX_ACCURACY_M", "LOCATION_MAX_SPEED_MPS", "LOCATION_BLUR_RADIUS_M"} {
 		for _, v := range []string{"abc", "0", "-1", "NaN", "Inf"} {
 			t.Run(name+"="+v, func(t *testing.T) {
 				_, err := Load(envFrom(with(map[string]string{name: v})))

@@ -361,7 +361,7 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 2. 距離 d を、最大の幅 R の円の中で一様になるように選ぶ（`d = R × √u`、u は 0〜1 の一様乱数）。最小は 0m。
 3. `location` から方向 θ に d だけ動かした点を `display_location` にする。
 
-- R は設定値にし、当面は仮の値（5m）で作る。値は QA-01 の実測結果から見直す。
+- R は設定値（`LOCATION_BLUR_RADIUS_M`）にし、当面は仮の値（5m）で作る。値は QA-01 の実測結果から見直す。
 - 乱数は投稿ごとに選び直す。同じDropの `display_location` は、投稿後に変えない。
 - 地図への表示は遅らせない（MVP）。トリガーで投稿と同時に `drop_markers` に写す（[§4.4](#44-光の粒の同期トリガー)）。
 - 拾う・O2を送るときの距離の判定（[§4.1](#41-位置の確認共通go側)）は、`display_location` ではなく `location` で行う。
