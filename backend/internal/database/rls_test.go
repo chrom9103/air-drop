@@ -5,12 +5,14 @@ package database_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
@@ -234,44 +236,116 @@ func TestRLS_Campus(t *testing.T) {
 	})
 }
 
-// TestRLS_ClientCannotWrite は、ログイン後の利用者でも、どのテーブルも書き換えられないことを確かめる。
-// update と delete は RLS で対象が 0 行になり、insert はエラーになる。
+// insufficientPrivilege は、権限がないときの PostgreSQL のエラーコード。
+// RLS の違反（new row violates row-level security policy）も、GRANT がないときも、このコードになる。
+const insufficientPrivilege = "42501"
+
+// isPermissionDenied は、err が権限の不足によるエラーかを返す。
+func isPermissionDenied(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == insufficientPrivilege
+}
+
+// clientWrite は、クライアントから試す書き込み。as が Valid なら、その利用者としてログインした状態で試す。
+type clientWrite struct {
+	name string
+	sql  string
+	args []any
+	as   pgtype.UUID
+}
+
+// asServiceRole は、テストの接続（サービス権限）のまま、セーブポイントの中で sql を実行し、最後に取り消す。
+// 権限さえあれば成功することを確かめる対照に使う（SQL の書き間違いや、制約の違反で合格しないようにする）。
+func asServiceRole(t *testing.T, tx pgx.Tx, w clientWrite) int64 {
+	t.Helper()
+	ctx := context.Background()
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sp.Rollback(ctx) }()
+	tag, err := sp.Exec(ctx, w.sql, w.args...)
+	if err != nil {
+		t.Fatalf("対照：サービス権限でも失敗します（SQL か制約の誤り）: %v", err)
+	}
+	return tag.RowsAffected()
+}
+
+// TestRLS_ClientCannotWrite は、ログイン後の利用者が、どのテーブルにも書き込めないことを確かめる。
+// update・delete は RLS で対象が 0 行になり（GRANT がなければ権限エラー）、insert は権限エラーになる。
+// どの書き込みも、先にサービス権限では成功することを確かめ、RLS と関係ないエラーで合格しないようにする。
 func TestRLS_ClientCannotWrite(t *testing.T) {
 	tx := testutil.NewTx(t)
+	ctx := context.Background()
 	user := testutil.CreateUser(t, tx)
 	drop := createDrop(t, tx, user, "1 day")
-	ctx := context.Background()
-
-	writes := []struct {
-		name string
-		sql  string
-		args []any
-	}{
-		{"profiles を書き換える", `update public.profiles set role = 'admin' where id = $1`, []any{user}},
-		{"drops を書き換える", `update public.drops set expires_at = now() + interval '30 days' where id = $1`, []any{drop}},
-		{"drops を消す", `delete from public.drops where id = $1`, []any{drop}},
-		{"drop_markers を書き換える", `update public.drop_markers set expires_at = now() + interval '30 days' where drop_id = $1`, []any{drop}},
-		{"drop_markers を消す", `delete from public.drop_markers where drop_id = $1`, []any{drop}},
+	// drop_markers への insert を確かめるため、光の粒がない Drop を用意する（非表示にするとトリガーが粒を消す）
+	noMarker := createDrop(t, tx, user, "1 day")
+	if _, err := tx.Exec(ctx, `update public.drops set status = 'hidden', hidden_at = now() where id = $1`, noMarker); err != nil {
+		t.Fatal(err)
 	}
-	for _, w := range writes {
+	// profiles の行をまだ持たない利用者（自分で行を作れないことを確かめる）
+	newUser := testutil.CreateAuthUser(t, tx)
+
+	// update・delete：エラーなしで 0 行、または権限エラーなら合格
+	changes := []clientWrite{
+		{name: "profiles を書き換える", sql: `update public.profiles set role = 'admin' where id = $1`, args: []any{user}},
+		{name: "drops を書き換える", sql: `update public.drops set expires_at = now() + interval '30 days' where id = $1`, args: []any{drop}},
+		{name: "drops を消す", sql: `delete from public.drops where id = $1`, args: []any{drop}},
+		{name: "drop_markers を書き換える", sql: `update public.drop_markers set expires_at = now() + interval '30 days' where drop_id = $1`, args: []any{drop}},
+		{name: "drop_markers を消す", sql: `delete from public.drop_markers where drop_id = $1`, args: []any{drop}},
+	}
+	for _, w := range changes {
 		t.Run(w.name, func(t *testing.T) {
+			if n := asServiceRole(t, tx, w); n == 0 {
+				t.Fatal("対照：サービス権限でも対象が 0 行です（テストのデータの誤り）")
+			}
 			asRole(t, tx, "authenticated", user, func(sp pgx.Tx) {
 				tag, err := sp.Exec(ctx, w.sql, w.args...)
-				if err == nil && tag.RowsAffected() != 0 {
+				switch {
+				case err != nil && !isPermissionDenied(err):
+					t.Errorf("権限と関係ないエラーです: %v", err)
+				case err == nil && tag.RowsAffected() != 0:
 					t.Errorf("%d 行を書き換えられてしまいます", tag.RowsAffected())
 				}
 			})
 		})
 	}
 
-	t.Run("drops に行を足す", func(t *testing.T) {
-		asRole(t, tx, "authenticated", user, func(sp pgx.Tx) {
-			_, err := sp.Exec(ctx, `
-				insert into public.drops (author_id, display_name, location, display_location, body_text)
-				values ($1, 'テスト', `+testPoint+`, `+testPoint+`, 'テストの本文')`, user)
-			if err == nil {
-				t.Error("クライアントから Drop を作れてしまいます")
+	// insert：権限エラー（42501）なら合格
+	inserts := []clientWrite{
+		{name: "drops に行を足す", sql: `
+			insert into public.drops (author_id, display_name, location, display_location, body_text)
+			values ($1, 'テスト', ` + testPoint + `, ` + testPoint + `, 'テストの本文')`, args: []any{user}},
+		{name: "drop_markers に偽の光の粒を足す", sql: `
+			insert into public.drop_markers (drop_id, lat, lng, expires_at)
+			values ($1, 35.57, 139.39, now() + interval '1 day')`, args: []any{noMarker}},
+		{name: "catches に拾った記録を足す", sql: `insert into public.catches (user_id, drop_id) values ($1, $2)`, args: []any{user, drop}},
+		{name: "o2_events に O2 の記録を足す", sql: `insert into public.o2_events (user_id, drop_id, added_seconds) values ($1, $2, 10800)`, args: []any{user, drop}},
+		{name: "reports に通報を足す", sql: `insert into public.reports (reporter_id, drop_id, reason) values ($1, $2, 'other')`, args: []any{user, drop}},
+		{name: "user_last_positions に位置を足す", sql: `
+			insert into public.user_last_positions (user_id, location, accuracy_m, recorded_at)
+			values ($1, ` + testPoint + `, 10, now())`, args: []any{user}},
+		{name: "profiles に自分の行を管理者として作る", sql: `insert into public.profiles (id, role) values ($1, 'admin')`, args: []any{newUser}, as: newUser},
+	}
+	for _, w := range inserts {
+		t.Run(w.name, func(t *testing.T) {
+			if n := asServiceRole(t, tx, w); n != 1 {
+				t.Fatalf("対照：サービス権限で %d 行になりました。1 行のはず", n)
 			}
+			as := user
+			if w.as.Valid {
+				as = w.as
+			}
+			asRole(t, tx, "authenticated", as, func(sp pgx.Tx) {
+				_, err := sp.Exec(ctx, w.sql, w.args...)
+				switch {
+				case err == nil:
+					t.Error("クライアントから行を足せてしまいます")
+				case !isPermissionDenied(err):
+					t.Errorf("権限と関係ないエラーです: %v", err)
+				}
+			})
 		})
-	})
+	}
 }
