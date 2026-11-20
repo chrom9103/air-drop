@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -355,5 +357,36 @@ func TestWriteHuma(t *testing.T) {
 				t.Errorf("body.detail = %v, want %q", body["detail"], "developer detail")
 			}
 		})
+	}
+}
+
+// TestOrInternal は、レスポンスのエラーはそのまま返し、それ以外は原因を付けた 500 にすることを確かめる。
+func TestOrInternal(t *testing.T) {
+	if OrInternal(nil) != nil {
+		t.Error("OrInternal(nil) != nil")
+	}
+
+	notFound := New(NotFound, "drop not found")
+	if got := OrInternal(notFound); got != notFound {
+		t.Errorf("OrInternal(problem error) = %v, want the same error", got)
+	}
+	wrapped := fmt.Errorf("wrapped: %w", notFound)
+	if got := OrInternal(wrapped); got != wrapped {
+		t.Errorf("OrInternal(wrapped problem error) = %v, want the same error", got)
+	}
+
+	cause := errors.New("connection refused")
+	var ae *ApiError
+	if !errors.As(OrInternal(cause), &ae) {
+		t.Fatalf("OrInternal(plain error) is not *ApiError")
+	}
+	if ae.Status != http.StatusInternalServerError || ae.Code != InternalError {
+		t.Errorf("status, code = %d, %q, want 500, %q", ae.Status, ae.Code, InternalError)
+	}
+	if !slices.Contains(ae.causes, cause) {
+		t.Error("500 のエラーに原因が付いていません")
+	}
+	if rec := serveErr(t, OrInternal(cause)); rec.Code != http.StatusInternalServerError {
+		t.Errorf("response status = %d, want 500", rec.Code)
 	}
 }

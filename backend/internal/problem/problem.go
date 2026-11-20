@@ -2,6 +2,7 @@ package problem
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -129,6 +130,21 @@ func countStatus(statuses []int, status int) int {
 		}
 	}
 	return n
+}
+
+// OrInternal は、err をハンドラーがそのまま返せるエラーにする。
+// err がすでにレスポンスのエラー（huma.StatusError。New や location.Verify が返す 404・422 など）ならそのまま返し、
+// それ以外（DB・Storage の失敗など）は、原因に err を付けた 500 internal_error にする。
+// 500 の原因は、書き出すときに型名だけが記録され、クライアントの切断なら 499 になる（write.go）。
+func OrInternal(err error) error {
+	if err == nil {
+		return nil
+	}
+	var se huma.StatusError
+	if errors.As(err, &se) {
+		return err
+	}
+	return newError(http.StatusInternalServerError, InternalError, "internal server error", err)
 }
 
 // New は、コードに対応するステータスの、code 付きのエラーを返す。
