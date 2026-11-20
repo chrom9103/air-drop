@@ -15,6 +15,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/drop"
 	"github.com/chrom9103/air-drop/backend/internal/health"
 	"github.com/chrom9103/air-drop/backend/internal/location"
 	"github.com/chrom9103/air-drop/backend/internal/me"
@@ -85,6 +86,7 @@ type Profiles interface {
 // 新しいエンドポイントが Storage の別の操作（読み取り用の URL、ファイルの削除など）を使うときは、ここに足す。
 type Storage interface {
 	upload.Signer
+	drop.ReadSigner
 }
 
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
@@ -120,4 +122,5 @@ func RegisterAll(api huma.API, deps Deps) {
 	health.Register(api)
 	me.New(deps.Profiles).Register(api)
 	upload.New(deps.Storage).Register(api)
+	drop.New(deps.DB, deps.Location, deps.Storage).Register(api)
 }

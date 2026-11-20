@@ -46,12 +46,17 @@ func (n noProfiles) UpdateNickname(context.Context, uuid.UUID, string) (profile.
 	return profile.Profile{}, errors.New("noProfiles")
 }
 
-// noUploads は、呼ばれたらテストを失敗にする upload.Signer。
+// noUploads は、呼ばれたらテストを失敗にする Storage（upload.Signer・drop.ReadSigner）。
 type noUploads struct{ t *testing.T }
 
 func (n noUploads) SignUpload(context.Context, string) (storage.SignedURL, error) {
 	n.t.Error("SignUpload must not be called for routes without security")
 	return storage.SignedURL{}, errors.New("noUploads")
+}
+
+func (n noUploads) SignReadMany(context.Context, []string) (map[string]storage.SignedURL, error) {
+	n.t.Error("SignReadMany must not be called for routes without security")
+	return nil, errors.New("noUploads")
 }
 
 // newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、
@@ -87,7 +92,7 @@ func TestNew_ServesHealth(t *testing.T) {
 func TestRegisterAll_RegistersEndpoints(t *testing.T) {
 	api := humachi.New(chi.NewRouter(), apiconfig.Config())
 	RegisterAll(api, Deps{})
-	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads"} {
+	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads", "/v1/drops/{id}", "/v1/drops/{id}/catch"} {
 		if _, ok := api.OpenAPI().Paths[path]; !ok {
 			t.Errorf("OpenAPI does not contain %s", path)
 		}
