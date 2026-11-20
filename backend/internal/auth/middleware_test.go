@@ -1,12 +1,14 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -21,8 +23,7 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 
-	// 401 に code を付ける huma.NewError の差し替え（init）を、本番と同じく効かせる
-	_ "github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
@@ -107,10 +108,14 @@ type meOutput struct {
 
 // newTestAPI は、認証が要る /me（Authenticated）と /agreed（Agreed）、要らない /open を持つ API を作る。
 // ほかに、Agreed のビットを持たない条件の /other-bit と、Require を使わず Security だけを宣言した /bare も持つ。
-// ミドルウェアは本番（server.New）と同じく Authenticate → Authorize の順に付ける（間のレート制限は internal/ratelimit で確かめる）。
+// ミドルウェアは本番（server.New）と同じく problem.Middleware → Authenticate → Authorize の順に付ける
+// （間のレート制限は internal/ratelimit で確かめる）。
 func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.TestAPI {
 	t.Helper()
-	_, api := humatest.New(t)
+	config := huma.DefaultConfig("test", "1.0.0")
+	problem.Configure(&config)
+	_, api := humatest.New(t, config)
+	api.UseMiddleware(problem.Middleware)
 	api.UseMiddleware(Authenticate(api, v))
 	api.UseMiddleware(Authorize(api, profiles))
 	handler := func(ctx context.Context, _ *struct{}) (*meOutput, error) {
@@ -393,8 +398,11 @@ func TestMiddleware_ProfileErrors(t *testing.T) {
 }
 
 // TestMiddleware_ClientCanceled は、profiles の行を読んでいる間にクライアントが切断したら、
-// 500 にせず（5xx として記録せず）、本文を書かずに 499 で終えることを確かめる。
+// 500 にせず（5xx として記録せず）、499 で終えることを確かめる。
 func TestMiddleware_ClientCanceled(t *testing.T) {
+	var logs bytes.Buffer
+	problem.SetLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { problem.SetLogger(slog.New(slog.DiscardHandler)) })
 	key := newSigningKey(t)
 	reqCtx, cancel := context.WithCancel(context.Background())
 	profiles := ProfileEnsurerFunc(func(ctx context.Context, _ uuid.UUID) (profile.Profile, error) {
@@ -409,11 +417,11 @@ func TestMiddleware_ClientCanceled(t *testing.T) {
 	resp := httptest.NewRecorder()
 	api.Adapter().ServeHTTP(resp, req)
 
-	if resp.Code != statusClientClosedRequest {
-		t.Errorf("status = %d, want %d", resp.Code, statusClientClosedRequest)
+	if resp.Code != problem.StatusClientClosedRequest {
+		t.Errorf("status = %d, want %d", resp.Code, problem.StatusClientClosedRequest)
 	}
-	if resp.Body.Len() != 0 {
-		t.Errorf("body = %q, want empty", resp.Body.String())
+	if strings.Contains(logs.String(), `"msg":"error response"`) {
+		t.Errorf("client cancel is logged as a server error: %s", logs.String())
 	}
 }
 

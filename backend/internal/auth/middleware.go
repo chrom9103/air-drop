@@ -21,10 +21,6 @@ const SchemeName = "bearer"
 // unauthorizedMessage は、401 unauthorized の detail。トークンがない・正しくない・利用者がいない、を区別しない。
 const unauthorizedMessage = "missing or invalid access token"
 
-// statusClientClosedRequest は、クライアントが切断したリクエストに付けるステータス（Huma と同じ 499）。
-// 何も書かずに返すので、アクセスログに残るだけで、利用者には届かない。
-const statusClientClosedRequest = 499
-
 // Requirement は、エンドポイントに必要な認可の条件（docs/api/README.md §2 の認可レベル）。
 // Poster と Active は組み合わせて使うので、条件はビットで表し、| で組み合わせる。
 // Authenticated 以外の条件は、すべてガイドラインへの同意を前提にする（§2）。Authorize は、
@@ -134,15 +130,10 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 		}
 
 		// 1. profiles の行を用意して読む（期限は profile.Store が付ける）
+		// クライアントの切断は、書き出すときに problem.Transform が 499 にする
 		p, err := profiles.EnsureProfile(ctx.Context(), id)
-		switch {
-		case err == nil:
-		case errors.Is(ctx.Context().Err(), context.Canceled):
-			// クライアントが切断した。サーバーの障害ではないので、5xx として記録しない
-			ctx.SetStatus(statusClientClosedRequest)
-			return
-		default:
-			se := ProfileError(ctx.Context(), err)
+		if err != nil {
+			se := ProfileError(err)
 			_ = huma.WriteErr(api, ctx, se.GetStatus(), se.Error(), err)
 			return
 		}

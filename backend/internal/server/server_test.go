@@ -206,6 +206,74 @@ func TestNew_AccessLog(t *testing.T) {
 	}
 }
 
+// failingProfiles は、EnsureProfile で onEnsure を呼び、err を返す Profiles。ほかの操作は noProfiles と同じ。
+type failingProfiles struct {
+	noProfiles
+	onEnsure func()
+	err      error
+}
+
+func (f failingProfiles) EnsureProfile(context.Context, uuid.UUID) (profile.Profile, error) {
+	f.onEnsure()
+	return profile.Profile{}, f.err
+}
+
+// TestNew_ServerErrorLogs は、New が problem.Middleware と problem.Transform を付けていて、
+// 認証のミドルウェアの 5xx の原因のログが1回だけ出ること、クライアントの切断は 499 にして
+// 5xx として記録しないことを確かめる（#154）。判定の細かい場合分けは internal/problem のテストで確かめる。
+func TestNew_ServerErrorLogs(t *testing.T) {
+	tests := []struct {
+		name          string
+		cancel        bool
+		err           error
+		wantStatus    int
+		wantSeverity  string
+		wantErrorLogs int
+	}{
+		{"DB のエラー", false, errors.New("connection refused"), http.StatusInternalServerError, "ERROR", 1},
+		{"クライアントの切断", true, context.Canceled, 499, "WARNING", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			onEnsure := func() {}
+			if tt.cancel {
+				onEnsure = cancel
+			}
+			verifier := auth.VerifierFunc(func(context.Context, string) (uuid.UUID, error) { return uuid.New(), nil })
+			h := New(logging.New(&buf, slog.LevelInfo), verifier, Deps{
+				Profiles: failingProfiles{noProfiles: noProfiles{t}, onEnsure: onEnsure, err: tt.err},
+				Storage:  noUploads{t},
+			}, Options{RateLimitPerMinute: 60})
+
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/v1/me", nil)
+			req.Header.Set("Authorization", "Bearer token")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			// logging は Cloud Logging のキー（message・severity）で出す
+			if got := strings.Count(buf.String(), `"message":"error response"`); got != tt.wantErrorLogs {
+				t.Errorf("error response logs = %d, want %d: %s", got, tt.wantErrorLogs, buf.String())
+			}
+			var access map[string]any
+			for line := range strings.Lines(buf.String()) {
+				var entry map[string]any
+				if err := json.Unmarshal([]byte(line), &entry); err == nil && entry["message"] == "request" {
+					access = entry
+				}
+			}
+			if access["status"] != float64(tt.wantStatus) || access["severity"] != tt.wantSeverity {
+				t.Errorf("access log status/severity = %v/%v, want %d/%s", access["status"], access["severity"], tt.wantStatus, tt.wantSeverity)
+			}
+		})
+	}
+}
+
 // TestNew_CORSPreflight は、New が CORS を Huma より前に付け、許可したオリジンのプリフライトに
 // Huma の 404・405 ではなく許可のヘッダーで応答することを確かめる。中身は internal/middleware のテストで確かめる。
 func TestNew_CORSPreflight(t *testing.T) {

@@ -25,9 +25,6 @@ const (
 	AudioMaxBytes = 512 << 10 // 512 KB（524,288）
 )
 
-// statusClientClosedRequest は、クライアントが切断したリクエストに付けるステータス（Huma と同じ 499）。
-const statusClientClosedRequest = 499
-
 // kindRule は、種類ごとに許可する形式（パラメーターを除いた content_type → 拡張子）とサイズの上限。
 type kindRule struct {
 	extensions map[string]string
@@ -113,11 +110,8 @@ func (h *Handler) createUpload(ctx context.Context, in *uploadInput) (*uploadOut
 	path := storage.NewObjectPath(userID, ext)
 	signed, err := h.signer.SignUpload(ctx, path)
 	if err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			// クライアントが切断した。5xx として記録しない
-			return nil, huma.NewError(statusClientClosedRequest, "client closed request", err)
-		}
-		// storage のエラーは URL・パスを含まない。problem のロガーは型名だけを出す
+		// storage のエラーは URL・パスを含まない。problem のロガーは型名だけを出す。
+		// クライアントの切断は、書き出すときに problem.Transform が 499 にする
 		return nil, huma.Error500InternalServerError("internal server error", err)
 	}
 	return &uploadOutput{Body: uploadTicket{
