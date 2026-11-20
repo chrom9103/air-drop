@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/authadmin"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/location"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
@@ -74,6 +75,11 @@ func buildHandler(d appDeps) (http.Handler, error) {
 		Location: location.NewChecker(location.Config{
 			MaxAccuracyM: provisionalAccuracyLimitM,
 			MaxSpeedMPS:  provisionalMaxSpeedMPS,
+		}),
+		// Auth の管理 API（利用者の削除）も偽の Supabase に向ける。偽物はテストのトランザクションで auth.users の行を消す。
+		AuthAdmin: authadmin.New(authadmin.Config{
+			SupabaseURL:    d.SupabaseURL,
+			ServiceRoleKey: d.ServiceRoleKey,
 		}),
 	}
 	// 本番の起動時（cmd/api）と同じく、依存の渡し忘れをリクエストの前に見つける。

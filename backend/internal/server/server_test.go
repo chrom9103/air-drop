@@ -285,11 +285,20 @@ func TestNew_CORSOnHealth(t *testing.T) {
 func fullDeps(t *testing.T) Deps {
 	t.Helper()
 	return Deps{
-		DB:       noDB{},
-		Profiles: noProfiles{t},
-		Storage:  noUploads{t},
-		Location: location.NewChecker(location.Config{}),
+		DB:        noDB{},
+		Profiles:  noProfiles{t},
+		Storage:   noUploads{t},
+		Location:  location.NewChecker(location.Config{}),
+		AuthAdmin: noAuthAdmin{t},
 	}
+}
+
+// noAuthAdmin は、呼ばれたらテストを失敗にする AuthAdmin。
+type noAuthAdmin struct{ t *testing.T }
+
+func (n noAuthAdmin) DeleteUser(context.Context, uuid.UUID) error {
+	n.t.Error("DeleteUser must not be called")
+	return errors.New("noAuthAdmin")
 }
 
 // noDB は、Validate のテストで DB に入れる偽物。メソッドは呼ばない（呼ぶと埋め込んだ nil で panic する）。
