@@ -1,7 +1,7 @@
 # API の受け入れテスト（API-01〜API-11）
 
 API-01〜API-11 を実装する前に、仕様書（[docs/api/](../../docs/api/README.md)、[docs/db.md](../../docs/db.md)）を正として書いたテストです。
-**各 API の PR は、そのタスク ID の受け入れテストがすべて通ることを完了条件にします。**
+**API の子Issue（`API-xx-0`、`API-xx-1`…）の PR は、その子Issueに書かれた受け入れテストが通ることを、親の API タスクは、そのタスク ID の受け入れテストがすべて通ることを完了条件にします**（[docs/development-plan.md](../../docs/development-plan.md#44-バックエンドタスク)）。
 
 ## 実行のしかた
 
@@ -43,7 +43,7 @@ go test -tags acceptance ./acceptance/ -list '^TestAPI'    # テストの一覧�
 
 1. サーバーが依存（DB、認証、Storage、内部 API の秘密鍵など）を受け取るようになったら、`buildHandler` の中だけを書き換えて、`appDeps` の値を渡します。ほかのテストのファイルは書き換えません。
 2. 実装の都合で Supabase の別の API を使うときは、`fakesupabase_test.go` に足します（想定していないリクエストはテストのログに出ます）。
-3. `go test -tags acceptance ./acceptance/ -run '^TestAPIxx_'` を実行し、結果を PR に書きます。
+3. 子Issueに書かれた受け入れテスト（例：`go test -tags acceptance ./acceptance/ -run '^TestAPI04_(Get|GetAfterGone|GetMedia)$'`）を実行し、結果を PR に書きます。親の API タスクを閉じる前に、`-run '^TestAPIxx_'` がすべて通ることを確かめます。
 
 テストを通すためだけにテストを消したり緩めたりしません。仕様が変わったときは、仕様書とテストを同じ PR で直します。
 

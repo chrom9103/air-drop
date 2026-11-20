@@ -78,7 +78,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 - **WebSocketを持たない**。リアルタイムはすべてSupabase Realtimeに任せる。
 - **投稿者のIDと正確な位置をレスポンスに含めない**。
 - ロガーは個人情報を出さない（[logging-and-errors.md](./logging-and-errors.md)）。
-- 各エンドポイントのPRには、統合テストとフロント用の型の再生成を含める。
+- 各エンドポイントのPRには、統合テストとフロント用の型の再生成を含める。画面の実装は、対応するFEタスクで行ってよい。
 
 ---
 
@@ -141,7 +141,7 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 
 ### APIの受け入れテスト
 
-API-01〜11 の受け入れテストは `backend/acceptance/` にあります（ビルドタグ `acceptance`。普段の `go test ./...` と CI では動きません）。各 API の PR は、そのタスク ID の受け入れテストがすべて通ることを完了条件にします。
+API-01〜11 の受け入れテストは `backend/acceptance/` にあります（ビルドタグ `acceptance`。普段の `go test ./...` と CI では動きません）。API の子Issue（[development-plan.md](./development-plan.md#44-バックエンドタスク)）の PR は、その子Issueに書かれた受け入れテストが通ることを、親の API タスクは、そのタスク ID の受け入れテストがすべて通ることを完了条件にします。
 
 - 実行：`DATABASE_URL` を環境変数に入れて、`go test -tags acceptance ./acceptance/ -run '^TestAPI04_'` のようにタスク ID で選びます。
 - サーバー全体をプロセスの中で組み立て（`buildHandler`）、`httptest` で呼びます。DB は統合テストと同じくロールバックするトランザクション、JWT は `testutil.NewIssuer`、Storage と Auth の管理 API は偽の Supabase です。
