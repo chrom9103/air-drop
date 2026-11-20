@@ -164,8 +164,8 @@ erDiagram
 | 列 | 型 | 制約・説明 |
 | :--- | :--- | :--- |
 | `id` | bigint | PK（identity） |
-| `path` | text | Storage上のパス |
-| `enqueued_at` | timestamptz | 既定値 `now()` |
+| `path` | text | Storage上のパス(バケット名を含まない)。NOT NULL |
+| `enqueued_at` | timestamptz | 既定値 `now()。NOT NULL` |
 
 DBの行を消してもStorageのファイルは残るため、`drops` を削除するときにトリガーで画像と音声のパスをここに入れます。GoのバッチがStorage APIでファイルを消し、行を削除します。
 
