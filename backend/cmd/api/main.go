@@ -16,6 +16,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/config"
 	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/location"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/server"
@@ -64,13 +65,21 @@ func run(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("load JWKS: %w", err)
 	}
 
-	uploads := storage.New(storage.Config{
-		SupabaseURL:    cfg.SupabaseURL,
-		ServiceRoleKey: cfg.SupabaseServiceRoleKey,
-		SignedURLTTL:   cfg.StorageSignedURLTTL,
-	})
+	deps := server.Deps{
+		DB:       pool,
+		Profiles: profile.NewStore(pool),
+		Storage: storage.New(storage.Config{
+			SupabaseURL:    cfg.SupabaseURL,
+			ServiceRoleKey: cfg.SupabaseServiceRoleKey,
+			SignedURLTTL:   cfg.StorageSignedURLTTL,
+		}),
+		Location: location.NewChecker(location.Config{
+			MaxAccuracyM: cfg.LocationMaxAccuracyM,
+			MaxSpeedMPS:  cfg.LocationMaxSpeedMPS,
+		}),
+	}
 
-	handler := server.New(logger, verifier, profile.NewStore(pool), uploads, server.Options{
+	handler := server.New(logger, verifier, deps, server.Options{
 		CORSAllowedOrigins: cfg.CORSAllowedOrigins,
 		RateLimitPerMinute: cfg.RateLimitPerMinute,
 	})

@@ -59,7 +59,7 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	return New(logger, noVerify, noProfiles{t}, noUploads{t}, Options{
+	return New(logger, noVerify, Deps{Profiles: noProfiles{t}, Storage: noUploads{t}}, Options{
 		CORSAllowedOrigins: []string{testOrigin},
 		RateLimitPerMinute: 60,
 	})
@@ -79,9 +79,10 @@ func TestNew_ServesHealth(t *testing.T) {
 }
 
 // TestRegisterAll_RegistersEndpoints は、OpenAPI生成で使う共有登録処理に、各リソースのエンドポイントが含まれることを確かめる。
+// OpenAPI の生成（cmd/openapi）と同じく、空の Deps で登録できることも確かめる（登録では依存を呼ばない）。
 func TestRegisterAll_RegistersEndpoints(t *testing.T) {
 	api := humachi.New(chi.NewRouter(), APIConfig())
-	RegisterAll(api, noProfiles{t}, noUploads{t})
+	RegisterAll(api, Deps{})
 	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads"} {
 		if _, ok := api.OpenAPI().Paths[path]; !ok {
 			t.Errorf("OpenAPI does not contain %s", path)
