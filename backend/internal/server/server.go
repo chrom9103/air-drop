@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/health"
@@ -19,13 +20,7 @@ import (
 	"github.com/chrom9103/air-drop/backend/internal/me"
 	"github.com/chrom9103/air-drop/backend/internal/middleware"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
-	"github.com/chrom9103/air-drop/backend/internal/ratelimit"
 	"github.com/chrom9103/air-drop/backend/internal/upload"
-)
-
-const (
-	apiTitle   = "AirDrop API"
-	apiVersion = "1.0.0"
 )
 
 // Options は、New に渡す設定。
@@ -98,9 +93,8 @@ type Storage interface {
 // CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
 // deps.Profiles は、認証に成功するたびに、その利用者の profiles の行を用意して返す（なければ DB に作る）。
-// ミドルウェアは、エラーの書き出し（problem.Middleware）→ 認証（auth.Authenticate）→ レート制限 → 認可（auth.Authorize）の順に付ける。
-// レート制限は利用者 ID で数えるので認証の後に付け、上限を超えたリクエストは DB を使わずに断る。
-// 認可で断るリクエスト（未同意の 403 など）も、上限に数える。
+// Huma のミドルウェアは、エラーの書き出し（problem.Middleware）→ 認証 → レート制限 → 認可の順に付ける。
+// 順番とその理由は apiconfig.UseMiddleware にある（ハンドラーのテストも同じ関数で付ける）。
 func New(logger *slog.Logger, verifier auth.Verifier, deps Deps, opts Options) http.Handler {
 	problem.SetLogger(logger)
 	router := chi.NewRouter()
@@ -109,13 +103,9 @@ func New(logger *slog.Logger, verifier auth.Verifier, deps Deps, opts Options) h
 		problem.Write(w, problem.InternalError, "internal server error")
 	}))
 	router.Use(middleware.CORS(opts.CORSAllowedOrigins))
-	api := humachi.New(router, APIConfig())
-	// ミドルウェアはエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）。
-	// problem.Middleware は、ほかのミドルウェアが書くエラーでも切断を 499 にできるよう、最初に付ける
-	api.UseMiddleware(problem.Middleware)
-	api.UseMiddleware(auth.Authenticate(api, verifier))
-	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
-	api.UseMiddleware(auth.Authorize(api, deps.Profiles))
+	api := humachi.New(router, apiconfig.Config())
+	// ミドルウェアの順番は、ハンドラーのテスト（testutil.NewHandlerAPI）と共通にするため apiconfig が決める
+	apiconfig.UseMiddleware(api, verifier, deps.Profiles, opts.RateLimitPerMinute)
 	RegisterAll(api, deps)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
@@ -130,17 +120,4 @@ func RegisterAll(api huma.API, deps Deps) {
 	health.Register(api)
 	me.New(deps.Profiles).Register(api)
 	upload.New(deps.Storage).Register(api)
-}
-
-// APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。
-// 認証方式（Bearer の JWT）もここで宣言し、openapi.json に載せる。
-// 入力の検証のエラーは 400 invalid_request で返すので、OpenAPI のレスポンスもそれに合わせる（problem.DocumentRequestErrors）。
-// 5xx の原因のログと、クライアントの切断の 499 は、レスポンスを書き出すときに problem.Transform が1か所で扱う。
-func APIConfig() huma.Config {
-	config := huma.DefaultConfig(apiTitle, apiVersion)
-	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		auth.SchemeName: {Type: "http", Scheme: "bearer", BearerFormat: "JWT"},
-	}
-	problem.Configure(&config)
-	return config
 }

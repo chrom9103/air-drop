@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/location"
@@ -85,46 +85,12 @@ func TestNew_ServesHealth(t *testing.T) {
 // TestRegisterAll_RegistersEndpoints は、OpenAPI生成で使う共有登録処理に、各リソースのエンドポイントが含まれることを確かめる。
 // OpenAPI の生成（cmd/openapi）と同じく、空の Deps で登録できることも確かめる（登録では依存を呼ばない）。
 func TestRegisterAll_RegistersEndpoints(t *testing.T) {
-	api := humachi.New(chi.NewRouter(), APIConfig())
+	api := humachi.New(chi.NewRouter(), apiconfig.Config())
 	RegisterAll(api, Deps{})
 	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads"} {
 		if _, ok := api.OpenAPI().Paths[path]; !ok {
 			t.Errorf("OpenAPI does not contain %s", path)
 		}
-	}
-}
-
-// TestAPIConfig_DeclaresBearer は、OpenAPI に Bearer の JWT の認証方式が載ることを確かめる。
-// フロントは、この宣言をもとに Authorization ヘッダーを付ける。
-func TestAPIConfig_DeclaresBearer(t *testing.T) {
-	api := humachi.New(chi.NewRouter(), APIConfig())
-	scheme, ok := api.OpenAPI().Components.SecuritySchemes[auth.SchemeName]
-	if !ok {
-		t.Fatalf("OpenAPI does not declare the %q security scheme", auth.SchemeName)
-	}
-	if scheme.Type != "http" || scheme.Scheme != "bearer" {
-		t.Errorf("security scheme = %s/%s, want http/bearer", scheme.Type, scheme.Scheme)
-	}
-}
-
-// TestAPIConfig_DocumentsRequestErrorsAs400 は、APIConfig を使うと、入力の検証のエラーが
-// OpenAPI に 422 ではなく 400 として載ることを確かめる（problem.DocumentRequestErrors を付けている）。
-func TestAPIConfig_DocumentsRequestErrorsAs400(t *testing.T) {
-	api := humachi.New(chi.NewRouter(), APIConfig())
-	huma.Register(api, huma.Operation{
-		OperationID: "post-test",
-		Method:      http.MethodPost,
-		Path:        "/test",
-		Errors:      []int{http.StatusForbidden},
-	}, func(context.Context, *struct{ Body struct{ Name string } }) (*struct{}, error) {
-		return &struct{}{}, nil
-	})
-	responses := api.OpenAPI().Paths["/test"].Post.Responses
-	if _, ok := responses["422"]; ok {
-		t.Error("responses has 422, want none")
-	}
-	if _, ok := responses["400"]; !ok {
-		t.Error("responses has no 400")
 	}
 }
 
