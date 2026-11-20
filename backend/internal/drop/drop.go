@@ -1,7 +1,20 @@
-// Package drop は、Drop を置く・拾う・読むエンドポイントを持つ（docs/api/v1/drops.md）。
+// Package drop は、利用者が Drop を扱うエンドポイントを持つ（docs/api/v1/drops.md、docs/api/v1/me.md）。
 //
 // 投稿者の ID（author_id）と正確な位置（location）は、どのレスポンスにも含めない。
-// 拾う・読む（API-04）は read.go にある。置く（API-03）は、後で別のファイルに足す。
+//
+// URL ではなく、扱うデータで分ける。/v1/me/drops・/v1/me/catches も Drop の一覧なので、このパッケージに置く。
+// 管理者の操作（/v1/admin/...）は internal/admin に置く。ファイルはタスクごとに分け、SQL も同じ名前で分ける（docs/backend.md）。
+//
+//	drop.go     Handler（依存）と Register
+//	view.go     レスポンス（dropView など）を作る共通の部分
+//	place.go    API-03  POST /v1/drops（queries/drop_place.sql）
+//	read.go     API-04  POST /v1/drops/{id}/catch、GET /v1/drops/{id}（queries/drop_read.sql）
+//	o2.go       API-05  POST /v1/drops/{id}/o2（queries/drop_o2.sql）
+//	mine.go     API-06  GET /v1/me/drops、DELETE /v1/drops/{id}（queries/drop_mine.sql）
+//	catches.go  API-07  GET /v1/me/catches（queries/drop_catches.sql）
+//	report.go   API-08  POST /v1/drops/{id}/reports（queries/reports.sql）
+//
+// 今あるのは drop.go・view.go・read.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
 package drop
 
 import (
@@ -38,7 +51,12 @@ func New(db database.DB, loc *location.Checker, signer ReadSigner) *Handler {
 	return &Handler{db: db, location: loc, signer: signer, now: time.Now}
 }
 
-// Register は、/v1/drops のエンドポイントを api に登録する。
+// dbTimeout は、1つのリクエストで DB（トランザクション全体）を待つ上限。profile.QueryTimeout と同じ値にする。
+// 位置の確認は profiles の行をロックするので、待ち続けて同じ利用者の他のリクエストを止めないようにする。
+const dbTimeout = 5 * time.Second
+
+// Register は、このパッケージのエンドポイントを api に登録する。
+// 各ファイルの registerXxx を呼ぶだけにする（骨組みのタスクでは、ここに1行足す）。
 func (h *Handler) Register(api huma.API) {
 	h.registerRead(api)
 }
