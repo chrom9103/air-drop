@@ -36,6 +36,62 @@ type NonReadonly<T> = [T] extends [UnionToIntersection<T>]
     }
   : DistributeReadOnlyOverUnions<T>;
 
+export type deleteMeResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteMeResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type deleteMeResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type deleteMeResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type deleteMeResponse500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type deleteMeResponseSuccess = deleteMeResponse204 & {
+  headers: Headers;
+};
+export type deleteMeResponseError = (
+  | deleteMeResponse401
+  | deleteMeResponse403
+  | deleteMeResponse429
+  | deleteMeResponse500
+) & {
+  headers: Headers;
+};
+
+export type deleteMeResponse = deleteMeResponseSuccess | deleteMeResponseError;
+
+export const getDeleteMeUrl = () => {
+  return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/me`;
+};
+
+/**
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required。未同意で使えるようにするかは未決）。Supabase の管理 API で利用者を削除し、連鎖削除でその人のデータをすべて消す。画像・音声のファイルは、削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * @summary アカウントを削除する
+ */
+export const deleteMe = async (
+  options?: Parameters<typeof customFetch>[1],
+): Promise<deleteMeResponse> => {
+  return customFetch<deleteMeResponse>(getDeleteMeUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
 export type getMeResponse200 = {
   data: MeState;
   status: 200;

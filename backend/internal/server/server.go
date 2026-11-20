@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/chrom9103/air-drop/backend/internal/account"
 	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/database"
@@ -49,6 +50,8 @@ type Deps struct {
 	Storage Storage
 	// Location は、置く・拾う・O2を送るときの位置の確認（BE-08）。
 	Location *location.Checker
+	// AuthAdmin は、Supabase Auth の管理 API（利用者の削除）。アカウント削除が使う。本番は *authadmin.Client。
+	AuthAdmin AuthAdmin
 }
 
 // Validate は、必須の依存がすべて渡されているかを確かめる。足りなければ、足りないフィールドの名前を並べたエラーを返す。
@@ -72,6 +75,9 @@ func (d Deps) Validate() error {
 	if d.Location == nil {
 		missing = append(missing, "Location")
 	}
+	if d.AuthAdmin == nil {
+		missing = append(missing, "AuthAdmin")
+	}
 	if len(missing) > 0 {
 		return errors.New("server: missing dependencies: " + strings.Join(missing, ", "))
 	}
@@ -90,6 +96,11 @@ type Profiles interface {
 type Storage interface {
 	upload.Signer
 	drop.ReadSigner
+}
+
+// AuthAdmin は、エンドポイントが使う Supabase Auth の管理 API の操作。本番は authadmin.Client。テストでは偽物を渡せる。
+type AuthAdmin interface {
+	account.UserDeleter
 }
 
 // New は、すべてのエンドポイントを登録した http.Handler を返す。
@@ -126,4 +137,5 @@ func RegisterAll(api huma.API, deps Deps) {
 	me.New(deps.Profiles).Register(api)
 	upload.New(deps.Storage).Register(api)
 	drop.New(deps.DB, deps.Location, deps.Storage).Register(api)
+	account.New(deps.AuthAdmin).Register(api)
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/authadmin"
 	"github.com/chrom9103/air-drop/backend/internal/config"
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/location"
@@ -76,6 +77,10 @@ func run(cfg config.Config, logger *slog.Logger) error {
 		Location: location.NewChecker(location.Config{
 			MaxAccuracyM: cfg.LocationMaxAccuracyM,
 			MaxSpeedMPS:  cfg.LocationMaxSpeedMPS,
+		}),
+		AuthAdmin: authadmin.New(authadmin.Config{
+			SupabaseURL:    cfg.SupabaseURL,
+			ServiceRoleKey: cfg.SupabaseServiceRoleKey,
 		}),
 	}
 	if err := deps.Validate(); err != nil {
