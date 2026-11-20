@@ -30,6 +30,9 @@ type Options struct {
 	CORSAllowedOrigins []string
 	// RateLimitPerMinute は、利用者ごとに1分あたりに受け付けるリクエスト数の上限。
 	RateLimitPerMinute int
+	// InternalAPISecret は、内部 API（/internal/...）の共有の秘密鍵（INTERNAL_API_SECRET）。秘密情報なので、ログに出さない。
+	// 空なら、内部 API はどんな値でも 401 で断る。
+	InternalAPISecret string
 }
 
 // Deps は、New と RegisterAll が受け取る依存。本番は cmd/api が、受け入れテストは acceptance の buildHandler が作る。
@@ -107,7 +110,7 @@ func New(logger *slog.Logger, verifier auth.Verifier, deps Deps, opts Options) h
 	router.Use(middleware.CORS(opts.CORSAllowedOrigins))
 	api := humachi.New(router, apiconfig.Config())
 	// ミドルウェアの順番は、ハンドラーのテスト（testutil.NewHandlerAPI）と共通にするため apiconfig が決める
-	apiconfig.UseMiddleware(api, verifier, deps.Profiles, opts.RateLimitPerMinute)
+	apiconfig.UseMiddleware(api, verifier, deps.Profiles, opts.RateLimitPerMinute, opts.InternalAPISecret)
 	RegisterAll(api, deps)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.NotFound, "not found")
