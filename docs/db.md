@@ -275,6 +275,23 @@ on conflict (user_id, drop_id) do nothing;
 - 自分のDropは `catches` に書き込みません（中身は返す）。D2（拾ったDrop）は他人のDropだけにし、自分のDropはD1と `GET /v1/drops/{id}` で読みます。
 - コミットした後で、中身と署名付きURLを返します。
 
+読む（`GET /v1/drops/{id}`）は、位置を使わず、次の問い合わせを1回だけ行います（トランザクションは張らない）。
+
+```sql
+-- name: GetReadableDrop :one
+select id, display_name, body_text, image_path, audio_path, audio_duration_ms, expires_at,
+       (author_id = sqlc.arg(user_id))::bool as is_mine
+from drops d
+where d.id = sqlc.arg(drop_id)
+  and d.status = 'active'
+  and d.expires_at > sqlc.arg(now)
+  and (d.author_id = sqlc.arg(user_id)
+       or exists (select 1 from catches c where c.user_id = sqlc.arg(user_id) and c.drop_id = d.id));
+-- 行が返らなければ「拾っていない他人のDrop・寿命が尽きた・非表示・存在しない」（404。区別しない）
+```
+
+- 自分のDropは拾わなくても読めます。非表示の自分のDropを本人に見せるかは未決（[api/v1/drops.md](./api/v1/drops.md#未決事項)）で、決まるまでは本人にも404を返します。
+
 ### 4.3. O2を送る（1トランザクション）
 
 ```sql

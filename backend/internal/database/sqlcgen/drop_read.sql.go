@@ -88,6 +88,66 @@ func (q *Queries) GetCatchableDrop(ctx context.Context, arg GetCatchableDropPara
 	return i, err
 }
 
+const getReadableDrop = `-- name: GetReadableDrop :one
+select
+  d.id,
+  d.display_name,
+  d.body_text,
+  d.image_path,
+  d.audio_path,
+  d.audio_duration_ms,
+  d.expires_at,
+  (d.author_id = $1)::bool as is_mine
+from public.drops d
+where d.id = $2
+  and d.status = 'active'
+  and d.expires_at > $3::timestamptz
+  and (
+    d.author_id = $1
+    or exists (
+      select 1 from public.catches c
+      where c.user_id = $1 and c.drop_id = d.id
+    )
+  )
+`
+
+type GetReadableDropParams struct {
+	UserID pgtype.UUID
+	DropID pgtype.UUID
+	Now    pgtype.Timestamptz
+}
+
+type GetReadableDropRow struct {
+	ID              pgtype.UUID
+	DisplayName     string
+	BodyText        pgtype.Text
+	ImagePath       pgtype.Text
+	AudioPath       pgtype.Text
+	AudioDurationMs pgtype.Int4
+	ExpiresAt       pgtype.Timestamptz
+	IsMine          bool
+}
+
+// 読める Drop（拾った他人の Drop か、自分の Drop）の中身を返す。位置は使わない（一度拾えば、離れていても読める）。
+// 行がなければ、拾っていない他人の Drop・寿命が尽きた・非表示・存在しない（区別しない）。
+// 非表示の自分の Drop を投稿者本人に見せるかは未決（docs/api/v1/drops.md）。決まるまでは、本人にも返さない。
+// 時刻は Go から渡す（GetCatchableDrop と同じ）。読むだけなので、トランザクションと行のロックは要らない。
+func (q *Queries) GetReadableDrop(ctx context.Context, arg GetReadableDropParams) (GetReadableDropRow, error) {
+	row := q.db.QueryRow(ctx, getReadableDrop, arg.UserID, arg.DropID, arg.Now)
+	var i GetReadableDropRow
+	err := row.Scan(
+		&i.ID,
+		&i.DisplayName,
+		&i.BodyText,
+		&i.ImagePath,
+		&i.AudioPath,
+		&i.AudioDurationMs,
+		&i.ExpiresAt,
+		&i.IsMine,
+	)
+	return i, err
+}
+
 const insertCatch = `-- name: InsertCatch :exec
 insert into public.catches (user_id, drop_id)
 values ($1, $2)
