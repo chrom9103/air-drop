@@ -100,9 +100,9 @@ flowchart LR
   DB06["DB-06 catches・o2_events"]:::done
   DB07["DB-07 reports"]:::done
   DB08["DB-08 user_last_positions"]:::done
-  DB09["DB-09 期限切れ削除"]
+  DB09["DB-09 期限切れ削除"]:::done
   DB10["DB-10 Storageバケット"]:::done
-  DB11["DB-11 RLSテスト"]
+  DB11["DB-11 RLSテスト"]:::done
   DB12["DB-12 シード"]
   S07(["S-07 ローカル開発環境"]):::done --> DB01 & DB10
   DB01 --> DB02 & DB03
@@ -129,13 +129,13 @@ flowchart LR
   BE09["BE-09 位置のぼかし<br/>＋DEC-05"]
   BE10["BE-10 Storage部品<br/>＋DB-10"]:::done
   subgraph APIBASE["APIの前に作る基盤"]
-    BE11["BE-11 依存の受け渡し"]:::crit
-    BE12["BE-12 5xxと切断"]:::crit
-    BE13["BE-13 ハンドラーのテスト道具"]:::crit
+    BE11["BE-11 依存の受け渡し"]:::done
+    BE12["BE-12 5xxと切断"]:::done
+    BE13["BE-13 ハンドラーのテスト道具"]:::done
   end
-  BE14["BE-14 管理者の確認"]
-  BE15["BE-15 Auth管理API部品"]
-  BE16["BE-16 内部APIの認証"]
+  BE14["BE-14 管理者の確認"]:::done
+  BE15["BE-15 Auth管理API部品"]:::done
+  BE16["BE-16 内部APIの認証"]:::done
   API01["API-01 me・同意"]:::done
   API02["API-02 アップロードURL<br/>＋DEC-08"]:::done
   API03["API-03 置く<br/>＋DB-05"]:::crit
