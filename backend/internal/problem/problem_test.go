@@ -53,10 +53,20 @@ func TestCodeStatus_Unknown(t *testing.T) {
 	}
 }
 
+// newTestAPI は、本番（server.New・server.APIConfig）と同じく、Configure と Middleware を付けた API を作る。
+func newTestAPI(t *testing.T) humatest.TestAPI {
+	t.Helper()
+	config := huma.DefaultConfig("test", "1.0.0")
+	Configure(&config)
+	_, api := humatest.New(t, config)
+	api.UseMiddleware(Middleware)
+	return api
+}
+
 // serveErr は、op が err を返すハンドラーを登録し、そのレスポンスを返す。
 func serveErr(t *testing.T, err error) *httptest.ResponseRecorder {
 	t.Helper()
-	_, api := humatest.New(t, huma.DefaultConfig("test", "1.0.0"))
+	api := newTestAPI(t)
 	huma.Register(api, huma.Operation{
 		OperationID: "fail",
 		Method:      http.MethodGet,

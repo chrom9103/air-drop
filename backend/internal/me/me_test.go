@@ -75,11 +75,12 @@ func (f *fakeProfiles) UpdateNickname(_ context.Context, id uuid.UUID, nickname 
 func newTestAPI(t *testing.T, f *fakeProfiles) humatest.TestAPI {
 	t.Helper()
 	config := huma.DefaultConfig("test", "1.0.0")
-	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, problem.DocumentRequestErrors)
+	problem.Configure(&config)
 	_, api := humatest.New(t, config)
 	verifier := auth.VerifierFunc(func(_ context.Context, token string) (uuid.UUID, error) {
 		return uuid.Parse(token)
 	})
+	api.UseMiddleware(problem.Middleware)
 	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(auth.Authorize(api, auth.ProfileEnsurerFunc(f.ensure)))
 	New(f).Register(api)
@@ -252,8 +253,8 @@ func TestUpdateErrors_ClientCanceled(t *testing.T) {
 
 			rec := r.send(ctx, newTestAPI(t, f))
 
-			if rec.Code != 499 {
-				t.Errorf("status = %d, want 499", rec.Code)
+			if rec.Code != problem.StatusClientClosedRequest {
+				t.Errorf("status = %d, want %d", rec.Code, problem.StatusClientClosedRequest)
 			}
 			if strings.Contains(logs.String(), `"msg":"error response"`) {
 				t.Errorf("client cancel is logged as a server error: %s", logs.String())

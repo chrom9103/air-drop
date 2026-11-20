@@ -50,7 +50,7 @@ func (f *fakeSigner) SignUpload(_ context.Context, path string) (storage.SignedU
 func newTestAPI(t *testing.T, s Signer, agreed bool) humatest.TestAPI {
 	t.Helper()
 	config := huma.DefaultConfig("test", "1.0.0")
-	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, problem.DocumentRequestErrors)
+	problem.Configure(&config)
 	_, api := humatest.New(t, config)
 	verifier := auth.VerifierFunc(func(_ context.Context, token string) (uuid.UUID, error) {
 		return uuid.Parse(token)
@@ -63,6 +63,7 @@ func newTestAPI(t *testing.T, s Signer, agreed bool) humatest.TestAPI {
 		}
 		return p, nil
 	})
+	api.UseMiddleware(problem.Middleware)
 	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(auth.Authorize(api, ensure))
 	New(s).Register(api)
@@ -250,8 +251,8 @@ func TestCreateUpload_ClientCanceled(t *testing.T) {
 
 	rec := post(ctx, newTestAPI(t, s, true), uuid.New(), requestBody("image", "image/webp", 1000))
 
-	if rec.Code != statusClientClosedRequest {
-		t.Errorf("status = %d, want %d", rec.Code, statusClientClosedRequest)
+	if rec.Code != problem.StatusClientClosedRequest {
+		t.Errorf("status = %d, want %d", rec.Code, problem.StatusClientClosedRequest)
 	}
 	if strings.Contains(logs.String(), `"msg":"error response"`) {
 		t.Errorf("client cancel is logged as a server error: %s", logs.String())

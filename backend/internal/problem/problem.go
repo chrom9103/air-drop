@@ -2,7 +2,6 @@ package problem
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -14,7 +13,8 @@ import (
 var logger = slog.New(slog.DiscardHandler)
 
 // SetLogger は、5xx の原因をログに出すロガーを設定する。
-// 5xx の原因は型名だけを出す。例外の文言には、座標などの値が入りうるため（docs/logging-and-errors.md §3.1）。
+// ログを出すのは、エラーを作るときではなく、レスポンスに書き出すとき（Transform）。
+// 5xx の原因は型名（と PostgreSQL の SQLSTATE）だけを出す。例外の文言には、座標などの値が入りうるため（docs/logging-and-errors.md §3.1）。
 func SetLogger(l *slog.Logger) {
 	logger = l
 }
@@ -29,6 +29,9 @@ type ApiError struct {
 	Detail   string `json:"detail,omitempty" doc:"A fixed developer-facing explanation specific to this problem occurrence."`
 	Instance string `json:"instance,omitempty" format:"uri" doc:"A URI reference identifying this problem occurrence."`
 	Code     Code   `json:"code,omitempty" doc:"画面の表示を決めるエラーコード"`
+
+	// causes は、エラーの原因。レスポンスには含めず、5xx を書き出すときに型名だけをログに出す（Transform）。
+	causes []error
 }
 
 // Error は error インターフェースを満たす。
@@ -158,13 +161,14 @@ type codeError struct{ code Code }
 func (e codeError) Error() string { return string(e.code) }
 
 // newError は Huma のエラー生成関数の差し替え先として、RFC 9457 形式のエラーを作る。
-// errs はどのステータスでもレスポンスに含めず、5xx のときだけ型名をログに出す（#91、#112）。
+// errs はどのステータスでもレスポンスに含めず、原因として持つだけにする。
+// ログは、作った時点ではなく、書き出すとき（Transform）に1回だけ出す（#154）。
+// 作っただけで書き出さないエラーや、作り直したエラーで、ログが重ならないようにするため。
 func newError(status int, code Code, msg string, errs ...error) *ApiError {
-	if status >= http.StatusInternalServerError {
-		for _, err := range errs {
-			if err != nil {
-				logger.Error("error response", slog.Int("status", status), slog.String("error_type", fmt.Sprintf("%T", err)))
-			}
+	var causes []error
+	for _, err := range errs {
+		if err != nil {
+			causes = append(causes, err)
 		}
 	}
 	return &ApiError{
@@ -172,5 +176,6 @@ func newError(status int, code Code, msg string, errs ...error) *ApiError {
 		Title:  http.StatusText(status),
 		Detail: msg,
 		Code:   code,
+		causes: causes,
 	}
 }

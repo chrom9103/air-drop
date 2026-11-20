@@ -98,7 +98,7 @@ type Storage interface {
 // CORS は Huma より前に付け、プリフライト（OPTIONS）を Huma の 404・405 にせず応答する。
 // verifier は、Security で bearer を宣言したエンドポイントのトークンを確かめる。
 // deps.Profiles は、認証に成功するたびに、その利用者の profiles の行を用意して返す（なければ DB に作る）。
-// ミドルウェアは、認証（auth.Authenticate）→ レート制限 → 認可（auth.Authorize）の順に付ける。
+// ミドルウェアは、エラーの書き出し（problem.Middleware）→ 認証（auth.Authenticate）→ レート制限 → 認可（auth.Authorize）の順に付ける。
 // レート制限は利用者 ID で数えるので認証の後に付け、上限を超えたリクエストは DB を使わずに断る。
 // 認可で断るリクエスト（未同意の 403 など）も、上限に数える。
 func New(logger *slog.Logger, verifier auth.Verifier, deps Deps, opts Options) http.Handler {
@@ -110,7 +110,9 @@ func New(logger *slog.Logger, verifier auth.Verifier, deps Deps, opts Options) h
 	}))
 	router.Use(middleware.CORS(opts.CORSAllowedOrigins))
 	api := humachi.New(router, APIConfig())
-	// ミドルウェアはエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）
+	// ミドルウェアはエンドポイントの登録より前に付ける（後に付けると、先に登録したものに効かない）。
+	// problem.Middleware は、ほかのミドルウェアが書くエラーでも切断を 499 にできるよう、最初に付ける
+	api.UseMiddleware(problem.Middleware)
 	api.UseMiddleware(auth.Authenticate(api, verifier))
 	api.UseMiddleware(ratelimit.Middleware(api, opts.RateLimitPerMinute))
 	api.UseMiddleware(auth.Authorize(api, deps.Profiles))
@@ -133,11 +135,12 @@ func RegisterAll(api huma.API, deps Deps) {
 // APIConfig は Huma の設定を返す。各リソースのテストでも humatest に渡し、本番と同じレスポンスを検査する。
 // 認証方式（Bearer の JWT）もここで宣言し、openapi.json に載せる。
 // 入力の検証のエラーは 400 invalid_request で返すので、OpenAPI のレスポンスもそれに合わせる（problem.DocumentRequestErrors）。
+// 5xx の原因のログと、クライアントの切断の 499 は、レスポンスを書き出すときに problem.Transform が1か所で扱う。
 func APIConfig() huma.Config {
 	config := huma.DefaultConfig(apiTitle, apiVersion)
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		auth.SchemeName: {Type: "http", Scheme: "bearer", BearerFormat: "JWT"},
 	}
-	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, problem.DocumentRequestErrors)
+	problem.Configure(&config)
 	return config
 }
