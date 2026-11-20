@@ -21,7 +21,8 @@ const StatusClientClosedRequest = 499
 //   - Transform を Transformers の先頭に足す（Huma が足す $schema のリンクより先に、*ApiError のまま受け取るため）。
 //   - DocumentRequestErrors を OnAddOperation に足す。
 //
-// 切断を 499 にするには、Middleware も付ける。本番は server.New が、テストは各パッケージの newTestAPI が付ける。
+// 切断を 499 にするには、Middleware も付ける。本番（server.New）とハンドラーのテスト（testutil.NewHandlerAPI）は、
+// apiconfig.UseMiddleware で付ける。
 func Configure(config *huma.Config) {
 	config.Transformers = append([]huma.Transformer{Transform}, config.Transformers...)
 	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, DocumentRequestErrors)

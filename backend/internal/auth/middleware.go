@@ -167,3 +167,15 @@ func requirement(op *huma.Operation) Requirement {
 	}
 	return Agreed
 }
+
+// RequiresAuth は、op が認証（Security の bearer）を宣言しているかを返す。Authenticate と Authorize は、宣言した操作だけを確かめる。
+// 全エンドポイントに共通の確認（internal/server のテスト）で、確かめる操作を選ぶのに使う。
+func RequiresAuth(op *huma.Operation) bool {
+	return requiresAuth(op)
+}
+
+// RequirementOf は、Authorize が op に対して確かめる認可の条件を返す（Require を付けていなければ Agreed）。
+// 全エンドポイントに共通の確認（internal/server のテスト）で、403 を期待するかを決めるのに使う。
+func RequirementOf(op *huma.Operation) Requirement {
+	return requirement(op)
+}
