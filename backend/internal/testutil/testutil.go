@@ -17,8 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/database"
-	"github.com/chrom9103/air-drop/backend/internal/server"
 )
 
 // cleanupTimeout は、ロールバックを待つ時間。
@@ -33,7 +33,7 @@ var (
 // NewAPI は、本番と同じ Huma の設定で humatest の API を作る。エンドポイントは呼び出し側で登録する。
 func NewAPI(t testing.TB) humatest.TestAPI {
 	t.Helper()
-	_, api := humatest.New(t, server.APIConfig())
+	_, api := humatest.New(t, apiconfig.Config())
 	return api
 }
 

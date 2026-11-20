@@ -483,3 +483,30 @@ func TestRequire(t *testing.T) {
 		t.Errorf("Require modified the caller's Errors %v or Metadata %v", errs, metadata)
 	}
 }
+
+// TestRequirementOf は、共通の確認で使う RequiresAuth と RequirementOf が、Authorize と同じ判断を返すことを確かめる。
+// Require を付けずに Security だけを宣言した操作は、付け忘れでも同意の確認を飛ばさないよう Agreed になる。
+func TestRequirementOf(t *testing.T) {
+	securityOnly := huma.Operation{Security: []map[string][]string{{SchemeName: {}}}}
+	tests := []struct {
+		name     string
+		op       huma.Operation
+		wantAuth bool
+		wantReq  Requirement
+	}{
+		{"Require(Authenticated)", Require(huma.Operation{}, Authenticated), true, Authenticated},
+		{"Require(Agreed)", Require(huma.Operation{}, Agreed), true, Agreed},
+		{"Security だけ", securityOnly, true, Agreed},
+		{"認証なし", huma.Operation{}, false, Agreed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := RequiresAuth(&tt.op); got != tt.wantAuth {
+				t.Errorf("RequiresAuth = %v, want %v", got, tt.wantAuth)
+			}
+			if got := RequirementOf(&tt.op); got != tt.wantReq {
+				t.Errorf("RequirementOf = %v, want %v", got, tt.wantReq)
+			}
+		})
+	}
+}

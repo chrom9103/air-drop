@@ -53,7 +53,7 @@ func TestCodeStatus_Unknown(t *testing.T) {
 	}
 }
 
-// newTestAPI は、本番（server.New・server.APIConfig）と同じく、Configure と Middleware を付けた API を作る。
+// newTestAPI は、本番（server.New・apiconfig.Config）と同じく、Configure と Middleware を付けた API を作る。
 func newTestAPI(t *testing.T) humatest.TestAPI {
 	t.Helper()
 	config := huma.DefaultConfig("test", "1.0.0")

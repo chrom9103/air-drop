@@ -31,7 +31,8 @@ backend/
   - `cmd/api` と `buildHandler` は、`server.New` の前に `deps.Validate()` を呼びます。依存の渡し忘れは、そのエンドポイントを呼んだときに初めて 500 になり、`/health` では気づけないため、起動時（受け入れテストでは開始時）に止めます。`server.New` は確かめないので、`internal/server` のテストは使う依存だけを渡せばよいです。
   - 今ある依存の別の操作（Storage の読み取り用の URL など）を使うときは、フィールドを足さずに、`server.Profiles`・`server.Storage` のインターフェースにメソッドを足します。
   - エンドポイントの登録では依存を呼ばないので、OpenAPI の生成（`cmd/openapi`）では空の `server.Deps{}` を渡します。
-- リソースのテストは、`testutil.NewAPI(t)`（中身は `humatest.New(t, server.APIConfig())`）で本番と同じHumaの設定を使います。
+- Huma の設定（`apiconfig.Config`）と、Huma のミドルウェアを付ける順番（`apiconfig.UseMiddleware`）は `internal/apiconfig` にあり、本番（`server.New`）とテスト（`internal/testutil`）が同じものを使います。`internal/server` はすべてのリソースのパッケージを import するので、リソースのパッケージのテストからは import できないためです。
+- リソースのテストは、`testutil.NewAPI(t)`（設定だけ）か `testutil.NewHandlerAPI(t, profiles)`（設定と認証・認可のミドルウェア）で、本番と同じ組み立てを使います（[ハンドラーのテスト](#ハンドラーのテスト)）。
 - DBを使うリソースは、`*pgxpool.Pool` ではなく `database.DB`（`sqlcgen.DBTX` ＋ `Begin`）を受け取ります。本番ではプールを、統合テストではトランザクションを渡します。
 - Humaは型名からOpenAPIのスキーマ名を作り、パッケージ名を含めません。名前が重なると起動時に失敗するので、入出力の型名にはリソース名を含めます（例：`healthOutput`）。
 
@@ -72,8 +73,8 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
    - Huma の `ErrorDetail` と `errors` 配列はAPIレスポンスに含めない（[logging-and-errors.md](./logging-and-errors.md#32-backend-の-api-エラーレスポンス)）。
    - 入力の検証は Huma に任せ、エンドポイントごとにボディを読み直さない。Huma が作る検証のエラー（422）、大きすぎるボディ（413）、読めない Content-Type（415）は、`internal/problem` が `huma.NewError` の中で `400 invalid_request` にする。ボディのキーは大文字小文字を区別して検証し（`huma.ValidateStrictCasing`）、スキーマにないキーは Huma の既定（`additionalProperties: false`）で断る。位置の失敗の 422 は `problem.New` で作るので、変わらない。
-   - Huma は、`op.Errors` があり、パラメーターかボディを持つ操作の OpenAPI に 422 を足す。`problem.DocumentRequestErrors`（`server.APIConfig` が `problem.Configure` で `OnAddOperation` に付ける）が、その 422 を 400 に付け替える。位置の失敗を返す操作は、`op.Errors` に自分で 422 を入れれば、422 も残る。
-   - 5xx の原因のログと、クライアントの切断の扱いは、レスポンスを書き出す1か所（`problem.Transform`。`server.APIConfig` が `problem.Configure` で Huma の Transformers に付ける）で決める（#154）。ハンドラーやミドルウェアは、切断かどうかを見ずに、原因の `err` を付けた 500（`huma.Error500InternalServerError("internal server error", err)` など）を返すだけでよい。
+   - Huma は、`op.Errors` があり、パラメーターかボディを持つ操作の OpenAPI に 422 を足す。`problem.DocumentRequestErrors`（`apiconfig.Config` が `problem.Configure` で `OnAddOperation` に付ける）が、その 422 を 400 に付け替える。位置の失敗を返す操作は、`op.Errors` に自分で 422 を入れれば、422 も残る。
+   - 5xx の原因のログと、クライアントの切断の扱いは、レスポンスを書き出す1か所（`problem.Transform`。`apiconfig.Config` が `problem.Configure` で Huma の Transformers に付ける）で決める（#154）。ハンドラーやミドルウェアは、切断かどうかを見ずに、原因の `err` を付けた 500（`huma.Error500InternalServerError("internal server error", err)` など）を返すだけでよい。
      - `huma.NewError`（`problem.newError`）はエラーを作るだけで、ログを出さない。原因はレスポンスに出さないフィールドに持つ。作っただけで書き出さないエラーや、作り直して `huma.WriteErr` に渡したエラーで、ログが重ならない。
      - 5xx を書き出すとき、リクエストの context が Canceled で、**かつ**原因が `context.Canceled` を包んでいれば、クライアントの切断として 499 にし、原因のログを出さない（アクセスログには WARN の 499 が残る）。どちらかが欠ければ 500 のまま記録する。DB の本当のエラーが切断と重なったとき、障害を 499 に埋もれさせないため。`profile.Store` などが付ける期限切れ（`context.DeadlineExceeded`）も 500。
      - それ以外の 5xx は、原因の型名（`error_type`）と、PostgreSQL のエラーなら SQLSTATE（`sqlstate`）を、1行の `error response` のログに出す（[logging-and-errors.md](./logging-and-errors.md#31-backend-のログ)）。
@@ -149,6 +150,32 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 - トランザクションの中では `now()` が変わりません。時刻を使う判定（移動速度、O2の7日上限など）は、SQLの `now()` に頼らず、Goから時刻を引数で渡して確かめられるようにします。
 - `DATABASE_URL` がなければ、手元では統合テストを飛ばします（`t.Skip`）。CI（`CI=true`）では失敗させます。CIはリポジトリの Secret `DATABASE_URL` を読みます。
 - 手元で統合テストを流すときは、`DATABASE_URL` を環境変数に入れて `go test ./...` を実行します。開発用Supabaseに最新のマイグレーションが当たっていないと失敗します。
+
+### ハンドラーのテスト
+
+エンドポイントの単体テストは、道具（`internal/testutil` の `handler.go`）を使い、**そのエンドポイントの業務のルールだけ**を書きます（BE-13）。
+
+```go
+func newTestAPI(t *testing.T, s Signer) humatest.TestAPI {
+	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(testutil.AgreedProfile()))
+	New(s).Register(api)
+	return api
+}
+
+rec := testutil.Send(t, newTestAPI(t, s), testutil.Request{Method: http.MethodPost, Path: "/v1/uploads", Body: body})
+testutil.ExpectProblem(t, rec, problem.InvalidRequest)
+```
+
+- `testutil.NewHandlerAPI(t, profiles)`：本番と同じ設定とミドルウェアの API を作ります。トークンは検証せず、その値（UUID）を利用者 ID として扱います。`profiles` は認可のミドルウェアが返す `profiles` の行で、決まった行でよければ `testutil.FixedProfile(testutil.AgreedProfile())` などを渡します。
+- リクエスト：`testutil.Bearer()`（humatest の `Get`・`Post` に渡すヘッダー）、`testutil.Send`（context・利用者・生のボディを指定して送る）、`testutil.JSON`（値をボディの文字列にする）。
+- レスポンス：`testutil.ExpectStatus`、`testutil.ExpectProblem`（ステータスと `code` を確かめる）、`testutil.DecodeJSON`、`testutil.CaptureProblemLogs`（5xx の原因のログに個人情報などが出ないかを見る）。
+
+次のことは、全エンドポイントに共通なので、各ハンドラーのテストでは書きません。
+
+- **認証・同意・OpenAPI**：`internal/server` の `endpoints_test.go` が、`RegisterAll` に登録したすべての操作に対してまとめて確かめます。新しいエンドポイントを登録すると、自動で対象になります。
+  - OpenAPI：認証のある操作に 401・429・500 が、同意が要る操作に 403 が、入力のある操作に 400 が載ること。422 は、`op.Errors` で自分で宣言した操作にだけ載ること。
+  - 動き：トークンがなければ 401、同意が要る操作で未同意なら 403。どちらも、ハンドラーと依存を呼ぶ前に断ること。
+- **クライアントの切断（499）と 5xx のログ**：`problem.Transform` が1か所で扱い、`internal/problem` のテストで確かめます。ハンドラーは、原因の `err` を付けた 500 を返すだけでよいです。
 
 ### APIの受け入れテスト
 
