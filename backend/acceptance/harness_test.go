@@ -82,7 +82,11 @@ func buildHandler(d appDeps) (http.Handler, error) {
 	}
 	// レート制限は internal/ratelimit のテストで確かめる。ここでは各 API の受け入れ条件を見るので、
 	// 同じ利用者で何度呼んでも上限に届かない値にする。CORS はブラウザを使わないので許可しない。
-	return server.New(d.Logger, verifier, deps, server.Options{RateLimitPerMinute: 1_000_000}), nil
+	// 内部 API の秘密鍵は、cmd/api の INTERNAL_API_SECRET の代わりに d.InternalAPISecret を渡す。
+	return server.New(d.Logger, verifier, deps, server.Options{
+		RateLimitPerMinute: 1_000_000,
+		InternalAPISecret:  d.InternalAPISecret,
+	}), nil
 }
 
 // harness は、1つのテストで使う環境（トランザクション、JWT の発行、偽の Supabase、ハンドラー）。

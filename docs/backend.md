@@ -49,7 +49,8 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - SupabaseのJWKSでJWTの署名と有効期限を検証し、`sub` を利用者IDとして使う（lestrrat-go/jwx。AuthWebAppと同じ検証方式）。
    - `profiles` に行がなければ作成する。
    - サービス権限で接続しRLSを素通りするので、**権限チェックは必ずGo側で行う**（ガイドラインへの同意、ニックネーム、投稿停止、自分のDropか、管理者か）。
-   - ミドルウェアは、`problem.Middleware`（エラーの書き出し。§5）→ `auth.Authenticate`（トークンを確かめ、利用者IDを context に入れる。DB は使わない）→ レート制限 → `auth.Authorize`（`profiles` の行を用意して読み、認可の条件を確かめる）の順に付ける（`server.New`）。上限を超えたリクエストは DB を使わずに断り、認可で断るリクエストも上限に数える。
+   - ミドルウェアは、`problem.Middleware`（エラーの書き出し。§5）→ `auth.AuthenticateInternal`（内部 API の秘密鍵。下）→ `auth.Authenticate`（トークンを確かめ、利用者IDを context に入れる。DB は使わない）→ レート制限 → `auth.Authorize`（`profiles` の行を用意して読み、認可の条件を確かめる）の順に付ける（`apiconfig.UseMiddleware`）。上限を超えたリクエストは DB を使わずに断り、認可で断るリクエストも上限に数える。
+   - 内部 API（`/internal/...`、API-11）は、利用者の JWT ではなく共有の秘密鍵（`INTERNAL_API_SECRET`）の Bearer で認証する（BE-16）。登録時に `auth.RequireInternal(op)` を付ける。`RequireInternal` は操作を `Hidden` にして OpenAPI から外し、Security を外し（JWT を受け付けず、`auth.Authenticate`・レート制限・`auth.Authorize` は素通りする）、401 を `op.Errors` に足す。`auth.AuthenticateInternal` は、印のある操作か、パスが `/internal/` で始まる操作（付け忘れても素通りさせない）だけ確かめ、Bearer を SHA-256 にしてから `crypto/subtle` で秘密鍵と比べる（時間から中身も長さも分からない）。一致しなければ 401 `unauthorized`。秘密鍵と受け取った値は、ログにもエラーにも出さない。ハンドラーのテストでは `testutil.InternalBearer()` を送る。
    - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` や `auth.Require(op, auth.Agreed)` で付ける。`Require` は Security（bearer）と、ミドルウェアが返しうるエラー（401・429、条件があれば 403）を `op.Errors` に足し、OpenAPI に載せる。管理者だけが使う操作（`/v1/admin/...`、API-09）は `auth.Require(op, auth.Admin)` で付ける。`auth.Authorize` は同意を確かめた後に `profiles.role` が `admin`（`profile.Profile.IsAdmin`）かを確かめ、そうでなければ 403 `forbidden` にする。未同意の利用者は、管理者かどうかにかかわらず 403 `guidelines_required` になる（BE-14）。Poster・Active は、使うエンドポイント（API-03 など）で `auth.Requirement` に足す。Authenticated 以外の条件は、どれもガイドラインへの同意を前提にする（`auth.Authorize` は、Authenticated 以外なら同意を確かめる）。Security は直接書かず `Require` で付ける。付け忘れて Security だけを書いた操作は、同意の確認を飛ばさないよう `auth.Agreed` として扱う（403 は `op.Errors` に入らない）。
    - `auth.Authorize` は、読んだ `profiles` の行を context に入れる。ハンドラーは `auth.CurrentProfile` で取り出し、自分の行を読み直さない。利用者が消えていれば（トークンの確認の後に削除された）401、それ以外の失敗は 500（クライアントの切断は §5 の仕組みで 499 になる）。
    - `profiles` の型と読み書きは `internal/profile` に置く（`profile.Profile`、`profile.Store`）。`Store` は DB の呼び出しごとに `profile.QueryTimeout`（5秒）の期限を付け、利用者がいなければ `profile.ErrNotFound` を返す。
@@ -111,7 +112,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | 位置の確認のしきい値（`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`） | 誤差の上限（仮：50m）、移動速度の上限（仮：秒速10m） |
 | 利用者ごとのリクエスト数の上限（`RATE_LIMIT_PER_MINUTE`） | 1分あたりの回数（仮：60回） |
 
-起動時に読み込むのは次の10です（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05、サービス権限のキーと署名付きURLの期限は BE-10 で追加）。
+起動時に読み込むのは次の11です（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05、サービス権限のキーと署名付きURLの期限は BE-10、内部APIの秘密鍵は BE-16 で追加）。
 
 | 環境変数 | 説明 | 省略時 |
 | :--- | :--- | :--- |
@@ -120,6 +121,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | `DATABASE_URL` | DBの接続文字列。未設定ならエラーで起動しない。起動時に接続を確かめ、失敗したら起動を止める | 必須 |
 | `SUPABASE_URL` | SupabaseのプロジェクトURL。`https://` で始まらなければエラーで起動しない。起動時にJWKSを取得し、失敗したら起動を止める | 必須 |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabaseのサービス権限のキー。新しい形式のsecret keyでなければ（`sb_secret_` で始まらなければ）エラーで起動しない | 必須 |
+| `INTERNAL_API_SECRET` | 内部API（`/internal/...`）の共有の秘密鍵。空ならエラーで起動しない | 必須 |
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | Storageの署名付きURLの有効期限（秒）。正の整数でなければエラーで起動しない | `600`（仮。[api/README.md](./api/README.md#6-未決事項) の未決） |
 | `LOCATION_MAX_ACCURACY_M` | 位置の確認で受け付ける誤差の上限（m）。正の数でなければエラーで起動しない | `50`（仮。DEC-06で決める） |
 | `LOCATION_MAX_SPEED_MPS` | 位置の確認で受け付ける移動速度の上限（m/s）。正の数でなければエラーで起動しない | `10`（仮。DEC-06で決める） |

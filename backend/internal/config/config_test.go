@@ -18,6 +18,7 @@ func validEnv() map[string]string {
 		"DATABASE_URL":              "postgresql://user:pass@localhost:6543/postgres",
 		"SUPABASE_URL":              "https://example.supabase.co",
 		"SUPABASE_SERVICE_ROLE_KEY": "sb_secret_config-test-key",
+		"INTERNAL_API_SECRET":       "config-test-internal-secret",
 	}
 }
 
@@ -44,6 +45,9 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelInfo)
+	}
+	if cfg.InternalAPISecret != "config-test-internal-secret" {
+		t.Error("InternalAPISecret is not loaded from INTERNAL_API_SECRET")
 	}
 }
 
@@ -95,6 +99,7 @@ func TestLoad_Invalid(t *testing.T) {
 		{"PORTが範囲外", map[string]string{"PORT": "65536"}},
 		{"LOG_LEVELが不明", map[string]string{"LOG_LEVEL": "verbose"}},
 		{"SUPABASE_SERVICE_ROLE_KEYが未設定", map[string]string{"SUPABASE_SERVICE_ROLE_KEY": ""}},
+		{"INTERNAL_API_SECRETが未設定", map[string]string{"INTERNAL_API_SECRET": ""}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

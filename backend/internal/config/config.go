@@ -24,6 +24,9 @@ type Config struct {
 	// SupabaseServiceRoleKey は Supabase のサービス権限のキー（新しい形式の secret key、sb_secret_…）。
 	// Storage の署名付き URL の発行と、利用者の削除に使う。秘密情報なので、ログやエラーに出さない。
 	SupabaseServiceRoleKey string
+	// InternalAPISecret は、内部 API（/internal/...）の共有の秘密鍵。GitHub Actions の定期実行が Bearer で送る。
+	// 秘密情報なので、ログやエラーに出さない。
+	InternalAPISecret string
 	// StorageSignedURLTTL は、Storage の署名付き URL（アップロード用・読み取り用）の有効期限。
 	StorageSignedURLTTL time.Duration
 	// LocationMaxAccuracyM は、位置の確認で受け付ける誤差の上限（m）。
@@ -93,6 +96,12 @@ func Load(getenv func(string) string) (Config, error) {
 	if !strings.HasPrefix(cfg.SupabaseServiceRoleKey, serviceRoleKeyPrefix) ||
 		len(cfg.SupabaseServiceRoleKey) == len(serviceRoleKeyPrefix) {
 		return Config{}, fmt.Errorf("config: SUPABASE_SERVICE_ROLE_KEY is required and must be a secret key (sb_secret_...)")
+	}
+
+	// 空のまま起動すると内部 API が使えないので、設定漏れに起動時に気づけるよう必須にする。長さの下限は仕様にないので設けない
+	cfg.InternalAPISecret = getenv("INTERNAL_API_SECRET")
+	if cfg.InternalAPISecret == "" {
+		return Config{}, fmt.Errorf("config: INTERNAL_API_SECRET is required")
 	}
 
 	if v := getenv("STORAGE_SIGNED_URL_TTL_SECONDS"); v != "" {

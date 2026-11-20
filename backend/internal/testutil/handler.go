@@ -30,6 +30,10 @@ import (
 // 同じ利用者で何度呼んでも届かない値にする。
 const handlerTestRateLimit = 1_000_000
 
+// InternalAPISecret は、ハンドラーのテストの内部 API（/internal/...）の共有の秘密鍵。本物の値ではない。
+// NewHandlerAPI が使い、内部 API のテストでは InternalBearer で送る。
+const InternalAPISecret = "handler-test-internal-secret"
+
 // NewHandlerAPI は、本番（server.New）と同じ Huma の設定とミドルウェア（apiconfig.UseMiddleware）を付けた
 // humatest の API を作る。エンドポイントは呼び出し側で登録する。
 //
@@ -45,7 +49,7 @@ func NewHandlerAPI(t testing.TB, profiles auth.ProfileEnsurer) humatest.TestAPI 
 		}
 		return id, nil
 	})
-	apiconfig.UseMiddleware(api, verifier, profiles, handlerTestRateLimit)
+	apiconfig.UseMiddleware(api, verifier, profiles, handlerTestRateLimit, InternalAPISecret)
 	return api
 }
 
@@ -73,6 +77,11 @@ func AgreedProfile() profile.Profile {
 // Bearer は、humatest の Get・Post などに渡す Authorization ヘッダー。利用者 ID は毎回新しく作る。
 func Bearer() string {
 	return BearerFor(uuid.New())
+}
+
+// InternalBearer は、内部 API を呼ぶときの Authorization ヘッダー（共有の秘密鍵 InternalAPISecret）。
+func InternalBearer() string {
+	return "Authorization: Bearer " + InternalAPISecret
 }
 
 // BearerFor は、利用者 userID の Authorization ヘッダー。

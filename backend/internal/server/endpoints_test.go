@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -157,5 +158,15 @@ func TestEndpoints_RejectBeforeHandler(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no operation requires authentication")
+	}
+}
+
+// TestEndpoints_InternalNotInOpenAPI は、内部 API（/internal/...）が OpenAPI に載らないことを確かめる。
+// 内部 API は auth.RequireInternal で Hidden にする（docs/api/v1/internal.md）。
+func TestEndpoints_InternalNotInOpenAPI(t *testing.T) {
+	for _, ep := range registeredEndpoints(t) {
+		if strings.HasPrefix(ep.path, auth.InternalPathPrefix) {
+			t.Errorf("OpenAPI contains %s; register internal operations with auth.RequireInternal", ep)
+		}
 	}
 }
