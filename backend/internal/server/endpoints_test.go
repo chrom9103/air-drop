@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"testing"
@@ -88,7 +87,8 @@ func TestEndpoints_OpenAPIResponses(t *testing.T) {
 					want = append(want, http.StatusForbidden)
 				}
 			}
-			if len(ep.op.Parameters) > 0 || ep.op.RequestBody != nil {
+			hasInput := len(ep.op.Parameters) > 0 || ep.op.RequestBody != nil
+			if hasInput {
 				want = append(want, http.StatusBadRequest)
 			}
 			for _, s := range want {
@@ -96,7 +96,18 @@ func TestEndpoints_OpenAPIResponses(t *testing.T) {
 					t.Errorf("responses has no %d", s)
 				}
 			}
-			if has(http.StatusUnprocessableEntity) && !slices.Contains(ep.op.Errors, http.StatusUnprocessableEntity) {
+			// 422 は、op.Errors で自分で宣言した操作にだけ残る。入力のある操作では、Huma が検証のエラーとして
+			// op.Errors に 422 を1つ足すので、その分を除いて数える（problem.DocumentRequestErrors と同じ数え方）。
+			declared := 0
+			for _, s := range ep.op.Errors {
+				if s == http.StatusUnprocessableEntity {
+					declared++
+				}
+			}
+			if hasInput {
+				declared--
+			}
+			if has(http.StatusUnprocessableEntity) && declared <= 0 {
 				t.Error("responses has 422, but the operation does not declare it in Errors (input errors are 400)")
 			}
 		})
