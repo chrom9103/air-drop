@@ -78,6 +78,9 @@ func run(cfg config.Config, logger *slog.Logger) error {
 			MaxSpeedMPS:  cfg.LocationMaxSpeedMPS,
 		}),
 	}
+	if err := deps.Validate(); err != nil {
+		return err
+	}
 
 	handler := server.New(logger, verifier, deps, server.Options{
 		CORSAllowedOrigins: cfg.CORSAllowedOrigins,

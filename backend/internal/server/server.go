@@ -3,8 +3,10 @@
 package server
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -36,7 +38,7 @@ type Options struct {
 
 // Deps は、New と RegisterAll が受け取る依存。本番は cmd/api が、受け入れテストは acceptance の buildHandler が作る。
 //
-// エンドポイントが新しい依存を使うときは、ここにフィールドを足し、cmd/api と buildHandler で値を渡す。
+// エンドポイントが新しい依存を使うときは、ここにフィールドを足し、Validate に確認を足し、cmd/api と buildHandler で値を渡す。
 // 依存の一部の操作だけを使うときは、フィールドを足さずに、インターフェース（Profiles・Storage）にメソッドを足す。
 // エンドポイントの登録（RegisterAll）では依存を呼ばないので、OpenAPI の生成（cmd/openapi）では空の Deps{} を渡す。
 type Deps struct {
@@ -48,6 +50,33 @@ type Deps struct {
 	Storage Storage
 	// Location は、置く・拾う・O2を送るときの位置の確認（BE-08）。
 	Location *location.Checker
+}
+
+// Validate は、必須の依存がすべて渡されているかを確かめる。足りなければ、足りないフィールドの名前を並べたエラーを返す。
+//
+// 本番の起動時（cmd/api）と受け入れテスト（buildHandler）で、New の前に呼ぶ。依存の渡し忘れは、そのエンドポイントを
+// 呼んだときに初めて panic（500）になり、/health では気づけないため、リクエストを受ける前に止める。
+// New は確かめないので、server のテストは使う依存だけを渡せる。OpenAPI の生成（空の Deps{}）でも呼ばない。
+// フィールドを足したら、ここにも確認を足す（直し忘れは TestDeps_ValidateChecksEveryField が見つける）。
+// 型付きの nil（nil のポインターを入れたインターフェース）は見分けない。
+func (d Deps) Validate() error {
+	var missing []string
+	if d.DB == nil {
+		missing = append(missing, "DB")
+	}
+	if d.Profiles == nil {
+		missing = append(missing, "Profiles")
+	}
+	if d.Storage == nil {
+		missing = append(missing, "Storage")
+	}
+	if d.Location == nil {
+		missing = append(missing, "Location")
+	}
+	if len(missing) > 0 {
+		return errors.New("server: missing dependencies: " + strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 // Profiles は、profiles の行の読み書き。認証のミドルウェア（auth.ProfileEnsurer）と、

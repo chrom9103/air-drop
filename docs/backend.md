@@ -27,7 +27,8 @@ backend/
 - `internal/logging` はロガーの作成だけを行い、HTTPやchiには依存しません。
 - エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
 - 依存は `server.Deps`（`internal/server`）にまとめて、`server.New(logger, verifier, deps, opts)` と `server.RegisterAll(api, deps)` に渡します（BE-11）。持っているのは、DB（`database.DB`）、`profiles` の読み書き（`server.Profiles`）、Storage（`server.Storage`）、位置の確認（`*location.Checker`）です。
-  - エンドポイントが新しい依存を使うときは、`server.Deps` にフィールドを足し、`cmd/api/main.go` と受け入れテストの `buildHandler`（`acceptance/harness_test.go`）で値を渡します。直すのはこの3か所だけです。
+  - エンドポイントが新しい依存を使うときは、`server.Deps` にフィールドを足して `Deps.Validate` に確認を足し、`cmd/api/main.go` と受け入れテストの `buildHandler`（`acceptance/harness_test.go`）で値を渡します。`Validate` の直し忘れは `TestDeps_ValidateChecksEveryField` が見つけます。
+  - `cmd/api` と `buildHandler` は、`server.New` の前に `deps.Validate()` を呼びます。依存の渡し忘れは、そのエンドポイントを呼んだときに初めて 500 になり、`/health` では気づけないため、起動時（受け入れテストでは開始時）に止めます。`server.New` は確かめないので、`internal/server` のテストは使う依存だけを渡せばよいです。
   - 今ある依存の別の操作（Storage の読み取り用の URL など）を使うときは、フィールドを足さずに、`server.Profiles`・`server.Storage` のインターフェースにメソッドを足します。
   - エンドポイントの登録では依存を呼ばないので、OpenAPI の生成（`cmd/openapi`）では空の `server.Deps{}` を渡します。
 - リソースのテストは、`testutil.NewAPI(t)`（中身は `humatest.New(t, server.APIConfig())`）で本番と同じHumaの設定を使います。

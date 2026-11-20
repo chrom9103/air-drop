@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -16,6 +18,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/location"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/storage"
@@ -235,5 +239,60 @@ func TestNew_CORSOnHealth(t *testing.T) {
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
 		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
+	}
+}
+
+// fullDeps は、すべてのフィールドを埋めた Deps。呼ばれることはないので、偽物でよい。
+func fullDeps(t *testing.T) Deps {
+	t.Helper()
+	return Deps{
+		DB:       noDB{},
+		Profiles: noProfiles{t},
+		Storage:  noUploads{t},
+		Location: location.NewChecker(location.Config{}),
+	}
+}
+
+// noDB は、Validate のテストで DB に入れる偽物。メソッドは呼ばない（呼ぶと埋め込んだ nil で panic する）。
+type noDB struct{ database.DB }
+
+// TestDeps_Validate は、必須の依存がすべてあれば nil を、足りなければ足りないフィールドの名前を含むエラーを返すことを確かめる。
+func TestDeps_Validate(t *testing.T) {
+	if err := fullDeps(t).Validate(); err != nil {
+		t.Fatalf("Validate() = %v, want nil", err)
+	}
+	err := Deps{}.Validate()
+	if err == nil {
+		t.Fatal("Validate() on empty Deps = nil, want error")
+	}
+	for _, name := range []string{"DB", "Profiles", "Storage", "Location"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not mention %s", err, name)
+		}
+	}
+}
+
+// TestDeps_ValidateChecksEveryField は、Deps のどのフィールドが空でも Validate がエラーを返すことを、
+// reflect でフィールドを1つずつ空にして確かめる。Deps にフィールドを足して Validate の確認を足し忘れると、このテストが失敗する。
+func TestDeps_ValidateChecksEveryField(t *testing.T) {
+	full := fullDeps(t)
+	typ := reflect.TypeOf(full)
+	for i := range typ.NumField() {
+		field := typ.Field(i)
+		if reflect.ValueOf(full).Field(i).IsZero() {
+			t.Fatalf("fullDeps の %s が空です。fullDeps に値を入れてください", field.Name)
+		}
+		t.Run(field.Name, func(t *testing.T) {
+			d := full
+			v := reflect.ValueOf(&d).Elem().Field(i)
+			v.Set(reflect.Zero(v.Type()))
+			err := d.Validate()
+			if err == nil {
+				t.Fatalf("Validate() with empty %s = nil, want error（Validate に %s の確認を足してください）", field.Name, field.Name)
+			}
+			if !strings.Contains(err.Error(), field.Name) {
+				t.Errorf("error %q does not mention %s", err, field.Name)
+			}
+		})
 	}
 }

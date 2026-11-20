@@ -76,6 +76,10 @@ func buildHandler(d appDeps) (http.Handler, error) {
 			MaxSpeedMPS:  provisionalMaxSpeedMPS,
 		}),
 	}
+	// 本番の起動時（cmd/api）と同じく、依存の渡し忘れをリクエストの前に見つける。
+	if err := deps.Validate(); err != nil {
+		return nil, err
+	}
 	// レート制限は internal/ratelimit のテストで確かめる。ここでは各 API の受け入れ条件を見るので、
 	// 同じ利用者で何度呼んでも上限に届かない値にする。CORS はブラウザを使わないので許可しない。
 	return server.New(d.Logger, verifier, deps, server.Options{RateLimitPerMinute: 1_000_000}), nil
