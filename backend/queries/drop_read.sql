@@ -1,4 +1,4 @@
--- Drop の読み書き（API-04、docs/db.md §4.2）
+-- 拾う・読む（API-04、docs/db.md §4.2）。internal/drop/read.go が使う
 -- PostGIS の関数は extensions スキーマにあるので、スキーマを付けて書く。
 -- sqlc は PostGIS の関数の型を知らないので、引数と戻り値にキャストを付ける。
 -- 投稿者の ID（author_id）と正確な位置（location）は、列として返さない（レスポンスに含めないため）。

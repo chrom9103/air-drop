@@ -1,7 +1,6 @@
 package drop
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -20,131 +19,10 @@ import (
 )
 
 // 拾う（POST /v1/drops/{id}/catch）の統合テスト。開発用 Supabase のトランザクションの中で動かし、最後にロールバックする。
+// 共通の道具（位置、偽の Storage、件数の確認）は fixtures_test.go にある。
 // DATABASE_URL がなければ、手元では飛ばす（testutil.NewTx）。
 // 位置の確認そのもの（誤差・キャンパス・速度の判定）は internal/location のテストが確かめるので、ここでは
 // 拾う処理と組み合わせたときのこと（断ったら位置の記録も取り消すなど）だけを確かめる。
-
-// テストで使う位置。実在の利用者の位置ではない。
-// キャンパスの中の点は、supabase/data/campus-boundary.geojson の境界から 100m 以上内側にある（internal/location のテストと同じ）。
-var campusCenter = location.Position{Lat: 35.5667, Lng: 139.4025, AccuracyM: 10}
-
-// metersPerDegreeLat は、緯度1度あたりのおおよその距離（m）。テストの位置を北へずらすのに使う。
-const metersPerDegreeLat = 111_320
-
-// north は、p から北へ m メートルずらし、誤差を accuracyM にした位置を返す。
-func north(p location.Position, m, accuracyM float64) location.Position {
-	return location.Position{Lat: p.Lat + m/metersPerDegreeLat, Lng: p.Lng, AccuracyM: accuracyM}
-}
-
-// testBodyText は、テストの Drop の本文。
-const testBodyText = "テストの本文"
-
-// testDrop は、insertDrop で作る Drop。ゼロ値なら、campusCenter に置いた、本文だけの表示中の Drop（寿命 5 時間）。
-type testDrop struct {
-	author pgtype.UUID
-	// at は正確な位置、displayAt はぼかした位置。displayAt がゼロ値なら at と同じにする。
-	at, displayAt location.Position
-	// expiresIn は、今から寿命が尽きるまで。ゼロ値なら 5 時間。負なら寿命が尽きている。
-	expiresIn            time.Duration
-	hidden               bool
-	imagePath, audioPath string
-	audioDurationMS      int32
-}
-
-// insertDrop は、d の Drop を tx に作り、その ID を返す。
-func insertDrop(t *testing.T, tx pgx.Tx, d testDrop) uuid.UUID {
-	t.Helper()
-	if d.at == (location.Position{}) {
-		d.at = campusCenter
-	}
-	if d.displayAt == (location.Position{}) {
-		d.displayAt = d.at
-	}
-	if d.expiresIn == 0 {
-		d.expiresIn = 5 * time.Hour
-	}
-	status := "active"
-	if d.hidden {
-		status = "hidden"
-	}
-	var image, audio pgtype.Text
-	var duration pgtype.Int4
-	if d.imagePath != "" {
-		image = pgtype.Text{String: d.imagePath, Valid: true}
-	}
-	if d.audioPath != "" {
-		audio = pgtype.Text{String: d.audioPath, Valid: true}
-		duration = pgtype.Int4{Int32: d.audioDurationMS, Valid: true}
-	}
-	var id pgtype.UUID
-	err := tx.QueryRow(context.Background(), `
-		insert into public.drops (author_id, display_name, location, display_location, body_text,
-		                          image_path, audio_path, audio_duration_ms, status, hidden_at, expires_at)
-		values ($1, 'テストの名札',
-		        extensions.st_setsrid(extensions.st_makepoint($2, $3), 4326)::extensions.geography,
-		        extensions.st_setsrid(extensions.st_makepoint($4, $5), 4326)::extensions.geography,
-		        $6, $7, $8, $9, $10, case when $10 = 'hidden' then now() end, $11)
-		returning id`,
-		d.author, d.at.Lng, d.at.Lat, d.displayAt.Lng, d.displayAt.Lat, testBodyText,
-		image, audio, duration, status, time.Now().Add(d.expiresIn),
-	).Scan(&id)
-	if err != nil {
-		t.Fatalf("insert drops: %v", err)
-	}
-	return id.Bytes
-}
-
-// requireCampus は、開発用 Supabase に campus の行があることを確かめる。ないと位置の確認がすべて out_of_campus になる。
-func requireCampus(t *testing.T, tx pgx.Tx) {
-	t.Helper()
-	if count(t, tx, `select count(*) from public.campus`) == 0 {
-		t.Fatal("開発用 Supabase に campus の行がありません（supabase/data/campus-boundary.geojson を投入してください）")
-	}
-}
-
-// count は、件数を返す SQL を実行する。
-func count(t *testing.T, tx pgx.Tx, sql string, args ...any) int {
-	t.Helper()
-	var n int
-	if err := tx.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	return n
-}
-
-// catches は、利用者 userID の拾った記録の件数を返す。
-func catches(t *testing.T, tx pgx.Tx, userID uuid.UUID) int {
-	t.Helper()
-	return count(t, tx, `select count(*) from public.catches where user_id = $1`, userID)
-}
-
-// hasLastPosition は、利用者 userID の直前の位置（user_last_positions）が記録されているかを返す。
-func hasLastPosition(t *testing.T, tx pgx.Tx, userID uuid.UUID) bool {
-	t.Helper()
-	return count(t, tx, `select count(*) from public.user_last_positions where user_id = $1`, userID) > 0
-}
-
-// fakeSigner は、読み取り用の署名付き URL の偽物。頼まれたパスを記録し、パスを含む決まった URL を返す。
-type fakeSigner struct {
-	requested []string
-	calls     int
-	err       error
-}
-
-func (f *fakeSigner) SignReadMany(_ context.Context, paths []string) (map[string]storage.SignedURL, error) {
-	f.calls++
-	f.requested = append(f.requested, paths...)
-	if f.err != nil {
-		return nil, f.err
-	}
-	out := make(map[string]storage.SignedURL, len(paths))
-	for _, p := range paths {
-		out[p] = storage.SignedURL{URL: signedURLFor(p)}
-	}
-	return out, nil
-}
-
-func signedURLFor(path string) string { return "https://storage.test/sign/" + path }
 
 // catchFixture は、拾うテストの道具。利用者を1人作り、その利用者として拾うリクエストを送る。
 type catchFixture struct {
@@ -157,7 +35,7 @@ type catchFixture struct {
 func newCatchFixture(t *testing.T) *catchFixture {
 	t.Helper()
 	tx := testutil.NewTx(t)
-	requireCampus(t, tx)
+	testutil.RequireCampus(t, tx)
 	return &catchFixture{t: t, tx: tx, signer: &fakeSigner{}, user: testutil.CreateUser(t, tx).Bytes}
 }
 
@@ -180,14 +58,14 @@ func (f *catchFixture) catch(id uuid.UUID, pos location.Position) *httptest.Resp
 
 func TestCatch(t *testing.T) {
 	f := newCatchFixture(t)
-	id := insertDrop(t, f.tx, testDrop{author: f.newUser()})
+	id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: f.newUser()})
 
 	rec := f.catch(id, north(campusCenter, 10, 10))
 
 	testutil.ExpectStatus(t, rec, http.StatusOK)
 	body := testutil.DecodeJSON(t, rec)
 	want := map[string]any{
-		"id": id.String(), "body_text": testBodyText, "display_name": "テストの名札", "is_mine": false,
+		"id": id.String(), "body_text": testutil.DropBodyText, "display_name": testutil.DropDisplayName, "is_mine": false,
 		"image_url": nil, "audio_url": nil, "audio_duration_ms": nil,
 	}
 	for k, v := range want {
@@ -209,7 +87,7 @@ func TestCatch(t *testing.T) {
 // もう一度拾っても、結果は変わらない（拾った記録は1件のまま）。
 func TestCatch_Again(t *testing.T) {
 	f := newCatchFixture(t)
-	id := insertDrop(t, f.tx, testDrop{author: f.newUser()})
+	id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: f.newUser()})
 
 	for range 2 {
 		testutil.ExpectStatus(t, f.catch(id, campusCenter), http.StatusOK)
@@ -222,7 +100,7 @@ func TestCatch_Again(t *testing.T) {
 // 自分の Drop も拾える（中身を返す）が、拾った記録は作らない（D2 に載せない）。
 func TestCatch_OwnDrop(t *testing.T) {
 	f := newCatchFixture(t)
-	id := insertDrop(t, f.tx, testDrop{author: pgtype.UUID{Bytes: f.user, Valid: true}})
+	id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: pgtype.UUID{Bytes: f.user, Valid: true}})
 
 	rec := f.catch(id, campusCenter)
 
@@ -250,7 +128,7 @@ func TestCatch_Range(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newCatchFixture(t)
 			// ぼかした位置は拾う人の近く（北へ 35m）に置く。判定にぼかした位置を使うと、外側でも拾えてしまう。
-			id := insertDrop(t, f.tx, testDrop{author: f.newUser(), displayAt: north(campusCenter, 35, 0)})
+			id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: f.newUser(), DisplayLat: north(campusCenter, 35, 0).Lat, DisplayLng: campusCenter.Lng})
 
 			rec := f.catch(id, tt.from)
 
@@ -276,10 +154,10 @@ func TestCatch_Unavailable(t *testing.T) {
 		drop func(f *catchFixture) uuid.UUID
 	}{
 		{"寿命が尽きた", func(f *catchFixture) uuid.UUID {
-			return insertDrop(f.t, f.tx, testDrop{author: f.newUser(), expiresIn: -time.Minute})
+			return testutil.CreateDrop(f.t, f.tx, testutil.DropSpec{Author: f.newUser(), ExpiresIn: -time.Minute})
 		}},
 		{"非表示", func(f *catchFixture) uuid.UUID {
-			return insertDrop(f.t, f.tx, testDrop{author: f.newUser(), hidden: true})
+			return testutil.CreateDrop(f.t, f.tx, testutil.DropSpec{Author: f.newUser(), Hidden: true})
 		}},
 		{"存在しない", func(*catchFixture) uuid.UUID { return uuid.New() }},
 	}
@@ -301,7 +179,7 @@ func TestCatch_Unavailable(t *testing.T) {
 // 位置の確認で断ったら、そのエラー（low_accuracy など）をそのまま返し、拾った記録を作らない。
 func TestCatch_PositionRejected(t *testing.T) {
 	f := newCatchFixture(t)
-	id := insertDrop(t, f.tx, testDrop{author: f.newUser()})
+	id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: f.newUser()})
 
 	testutil.ExpectProblem(t, f.catch(id, north(campusCenter, 0, testLocation.MaxAccuracyM+1)), problem.LowAccuracy)
 	if n := catches(t, f.tx, f.user); n != 0 {
@@ -315,7 +193,7 @@ func TestCatch_Media(t *testing.T) {
 	author := f.newUser()
 	image := storage.NewObjectPath(author.Bytes, "webp")
 	audio := storage.NewObjectPath(author.Bytes, "ogg")
-	id := insertDrop(t, f.tx, testDrop{author: author, imagePath: image, audioPath: audio, audioDurationMS: 9000})
+	id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: author, ImagePath: image, AudioPath: audio, AudioDurationMS: 9000})
 
 	rec := f.catch(id, campusCenter)
 
@@ -337,7 +215,7 @@ func TestCatch_Media(t *testing.T) {
 func TestCatch_SignError(t *testing.T) {
 	f := newCatchFixture(t)
 	author := f.newUser()
-	id := insertDrop(t, f.tx, testDrop{author: author, imagePath: storage.NewObjectPath(author.Bytes, "webp")})
+	id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: author, ImagePath: storage.NewObjectPath(author.Bytes, "webp")})
 	f.signer.err = errors.New("storage is down")
 
 	testutil.ExpectProblem(t, f.catch(id, campusCenter), problem.InternalError)
