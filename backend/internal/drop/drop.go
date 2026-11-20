@@ -6,7 +6,7 @@
 // 管理者の操作（/v1/admin/...）は internal/admin に置く。ファイルはタスクごとに分け、SQL も同じ名前で分ける（docs/backend.md）。
 //
 //	drop.go     Handler（依存）と Register
-//	view.go     レスポンス（dropView など）を作る共通の部分
+//	view.go     レスポンス（dropView、一覧の項目）とクエリの位置の共通の部分
 //	place.go    API-03  POST /v1/drops（queries/drop_place.sql）
 //	read.go     API-04  POST /v1/drops/{id}/catch、GET /v1/drops/{id}（queries/drop_read.sql）
 //	o2.go       API-05  POST /v1/drops/{id}/o2（queries/drop_o2.sql）
@@ -14,7 +14,7 @@
 //	catches.go  API-07  GET /v1/me/catches（queries/drop_catches.sql）
 //	report.go   API-08  POST /v1/drops/{id}/reports（queries/reports.sql）
 //
-// 今あるのは drop.go・view.go・read.go・o2.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
+// 今あるのは drop.go・view.go・read.go・o2.go・catches.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
 package drop
 
 import (
@@ -60,4 +60,5 @@ const dbTimeout = 5 * time.Second
 func (h *Handler) Register(api huma.API) {
 	h.registerRead(api)
 	h.registerO2(api)
+	h.registerCatches(api)
 }

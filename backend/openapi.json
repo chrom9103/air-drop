@@ -44,6 +44,34 @@
         },
         "type": "object"
       },
+      "CatchList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CatchList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる",
+            "items": {
+              "$ref": "#/components/schemas/DropListItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "CatchRequest": {
         "additionalProperties": false,
         "properties": {
@@ -63,6 +91,95 @@
         },
         "required": [
           "position"
+        ],
+        "type": "object"
+      },
+      "DisplayPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "description": "緯度",
+            "format": "double",
+            "type": "number"
+          },
+          "lng": {
+            "description": "経度",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "DropListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "description": "投稿時の表示名",
+            "type": "string"
+          },
+          "display_position": {
+            "$ref": "#/components/schemas/DisplayPosition",
+            "description": "ぼかした位置。地図上の位置へ飛ぶのに使う"
+          },
+          "expires_at": {
+            "description": "寿命が尽きる時刻",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Drop の ID",
+            "format": "uuid",
+            "type": "string"
+          },
+          "in_range": {
+            "description": "今の位置から 25m ＋ 誤差 以内か。クエリで位置を渡さなければ null",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "preview": {
+            "$ref": "#/components/schemas/DropPreview",
+            "description": "中身の見出し"
+          }
+        },
+        "required": [
+          "id",
+          "expires_at",
+          "display_name",
+          "preview",
+          "display_position",
+          "in_range"
+        ],
+        "type": "object"
+      },
+      "DropPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "has_audio": {
+            "description": "音声があるか",
+            "type": "boolean"
+          },
+          "has_image": {
+            "description": "画像があるか",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "本文。ないときは null",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "has_image",
+          "has_audio"
         ],
         "type": "object"
       },
@@ -1022,6 +1139,123 @@
           }
         ],
         "summary": "ニックネームを設定・変更する",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/catches": {
+      "get": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命が残っているものだけを、残り寿命が短い順に返す。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。",
+        "operationId": "list-my-catches",
+        "parameters": [
+          {
+            "description": "現在地の緯度。in_range を判定するときに渡す",
+            "explode": false,
+            "in": "query",
+            "name": "lat",
+            "schema": {
+              "description": "現在地の緯度。in_range を判定するときに渡す",
+              "format": "double",
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "description": "現在地の経度",
+            "explode": false,
+            "in": "query",
+            "name": "lng",
+            "schema": {
+              "description": "現在地の経度",
+              "format": "double",
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          },
+          {
+            "description": "位置の誤差（m）",
+            "explode": false,
+            "in": "query",
+            "name": "accuracy_m",
+            "schema": {
+              "description": "位置の誤差（m）",
+              "format": "double",
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatchList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "拾った Drop の一覧を返す",
         "tags": [
           "me"
         ]
