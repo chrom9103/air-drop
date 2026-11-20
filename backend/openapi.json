@@ -44,6 +44,100 @@
         },
         "type": "object"
       },
+      "CatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CatchRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position",
+            "description": "現在地（docs/api/README.md §3.1）"
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "type": "object"
+      },
+      "DropView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/DropView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "audio_duration_ms": {
+            "description": "音声の長さ（ミリ秒）。ないときは null",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "audio_url": {
+            "description": "音声の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body_text": {
+            "description": "本文（140字以内）。ないときは null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "description": "投稿時の表示名",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "寿命が尽きる時刻",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Drop の ID",
+            "format": "uuid",
+            "type": "string"
+          },
+          "image_url": {
+            "description": "画像の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_mine": {
+            "description": "自分の Drop か",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "body_text",
+          "image_url",
+          "audio_url",
+          "audio_duration_ms",
+          "expires_at",
+          "display_name",
+          "is_mine"
+        ],
+        "type": "object"
+      },
       "HealthOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -162,6 +256,37 @@
         ],
         "type": "object"
       },
+      "Position": {
+        "additionalProperties": false,
+        "properties": {
+          "accuracy_m": {
+            "description": "位置の誤差（m）。Geolocation API の coords.accuracy をそのまま送る",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "lat": {
+            "description": "緯度",
+            "format": "double",
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lng": {
+            "description": "経度",
+            "format": "double",
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "accuracy_m"
+        ],
+        "type": "object"
+      },
       "UploadRequest": {
         "additionalProperties": false,
         "properties": {
@@ -277,6 +402,226 @@
         "summary": "死活監視",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/drops/{id}": {
+      "get": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。拾っていない他人の Drop、寿命が尽きた・非表示の Drop、存在しない Drop は 404 not_found（区別しない）。署名付き URL の期限が切れたら、呼び直して新しい URL をもらう。",
+        "operationId": "get-drop",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "拾った Drop か自分の Drop の中身を返す",
+        "tags": [
+          "drops"
+        ]
+      }
+    },
+    "/v1/drops/{id}/catch": {
+      "post": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected、Drop との距離が 25m ＋ 誤差より遠ければ 422 out_of_range。寿命が尽きた・非表示・存在しない Drop は 404 not_found。すでに拾った Drop をもう一度拾っても、結果は変わらない。",
+        "operationId": "catch-drop",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drop を拾い、中身を返す",
+        "tags": [
+          "drops"
         ]
       }
     },

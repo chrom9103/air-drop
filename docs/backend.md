@@ -68,6 +68,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
      - `NewObjectPath` でパス（`<user_id>/<uuid>.<拡張子>`）を作り、`IsOwnedBy` で自分のフォルダのパスかを確かめる。
      - エラーには処理名と HTTP ステータスだけを含め、署名付き URL・パス（利用者 ID を含む）・キー・Storage の応答本文は含めない。`SignedURL` は文字列にしたりログに渡したりしても URL を出さない。
    - `/v1/uploads`（`internal/upload`、API-02）：ボディの形の誤り（`kind` が `image`・`audio` 以外、`size_bytes` が 1 未満など）は Huma の検証が 400 にし、ハンドラーは `kind` と `content_type` の組み合わせとサイズの上限（`upload.ImageMaxBytes`・`upload.AudioMaxBytes`。DEC-08 で決まった値なので設定値にしない）を確かめる。`content_type` は `mime.ParseMediaType` でパラメーター（`;codecs=opus` など）を除き、小文字にして比べ、拡張子もここから決める。`server.Deps.Storage`（本番は `storage.Client`）の `SignUpload` を使う。Storage の失敗は 500（発行の途中でクライアントが切断したら、§5 の仕組みで 499 になる）。
+   - `/v1/drops`（`internal/drop`）：拾う（`POST /v1/drops/{id}/catch`）と読む（`GET /v1/drops/{id}`）は `read.go` にある（API-04）。今は骨組み（API-04-0）で、入出力の型と登録だけがあり、ハンドラーは 501 を返す。処理は API-04-1（拾う）・API-04-2（読む）で書く。依存は `server.Deps` の DB・位置の確認・Storage（`drop.ReadSigner`。画像と音声の読み取り用の署名付き URL を `SignReadMany` で1回で発行する）。パスの ID は `format:"uuid"` で Huma が検証し、UUID でなければ 400 `invalid_request`（入力の型に直接書く。共通の構造体に埋め込むと Huma が `format` を検証しない）。レスポンスの `dropView` は、投稿者の ID・正確な位置・作成日時・O2 の回数を持たない。
    - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。

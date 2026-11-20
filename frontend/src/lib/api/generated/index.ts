@@ -4,6 +4,7 @@ export type { HTTPStatusCode3xx } from "./health/health";
 export type { HTTPStatusCode4xx } from "./health/health";
 export type { HTTPStatusCode5xx } from "./health/health";
 export type { HTTPStatusCodes } from "./health/health";
+export * from "./drops/drops";
 export * from "./health/health";
 export * from "./me/me";
 export * from "./uploads/uploads";
