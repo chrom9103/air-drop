@@ -246,21 +246,34 @@ alter publication supabase_realtime add table drop_markers;
 
 ### 4.2. 拾う
 
+位置の確認（§4.1 の1〜3）と同じトランザクションで行います（実装は `backend/queries/drops.sql`）。
+
 ```sql
--- name: CatchDrop :one
--- $1 user_id, $2 drop_id, $3 経度, $4 緯度, $5 誤差(m)
-insert into catches (user_id, drop_id)
-select $1, d.id
-from drops d
-where d.id = $2
-  and d.status = 'active'
-  and d.expires_at > now()
-  and st_dwithin(d.location, st_setsrid(st_makepoint($3, $4), 4326)::geography, 25 + $5)
-on conflict (user_id, drop_id) do update set caught_at = catches.caught_at
-returning drop_id;
+-- 1. 拾える状態のDropを読み、範囲内かを確かめる（4）
+-- name: GetCatchableDrop :one
+select id, display_name, body_text, image_path, audio_path, audio_duration_ms, expires_at,
+       (author_id = sqlc.arg(user_id))::bool as is_mine,
+       st_dwithin(location, st_setsrid(st_makepoint(sqlc.arg(lng), sqlc.arg(lat)), 4326)::geography,
+                  25 + sqlc.arg(accuracy_m))::bool as in_range
+from drops
+where id = sqlc.arg(drop_id)
+  and status = 'active'
+  and expires_at > sqlc.arg(now)
+for share;
+-- 行が返らなければ「寿命が尽きた・非表示・存在しない」（404）。in_range が false なら「範囲外」（422）。どちらもロールバック
+
+-- 2. 拾った記録を書く（自分のDropでなければ）
+-- name: InsertCatch :exec
+insert into catches (user_id, drop_id) values (sqlc.arg(user_id), sqlc.arg(drop_id))
+on conflict (user_id, drop_id) do nothing;
 ```
 
-行が返らなければ「範囲外または期限切れ」です。すでに拾っている場合も行が返るように、競合時は何も変えない更新をしています。行が返ったら、中身と署名付きURLを返します。
+- 読み取りと記録を分けて、404 `not_found` と 422 `out_of_range` を区別します。
+- 時刻は Go から渡します（§4.1。トランザクションの中では `now()` が変わらない）。
+- `for share` で行を共有ロックし、拾う間に期限切れの削除（§4.5）と競合して、`catches` の外部キーで失敗しないようにします。
+- すでに拾っていれば何もしません（もう一度拾っても結果は変わらない）。
+- 自分のDropは `catches` に書き込みません（中身は返す）。D2（拾ったDrop）は他人のDropだけにし、自分のDropはD1と `GET /v1/drops/{id}` で読みます。
+- コミットした後で、中身と署名付きURLを返します。
 
 ### 4.3. O2を送る（1トランザクション）
 
