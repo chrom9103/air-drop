@@ -3,6 +3,7 @@ package problem
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // errorResponseLog は、5xx の原因のログの msg。
@@ -96,7 +98,7 @@ func TestTransform_ClientClosed(t *testing.T) {
 	}{
 		{"切断", true, context.Canceled, StatusClientClosedRequest},
 		{"包んだ切断", true, fmt.Errorf("query: %w", context.Canceled), StatusClientClosedRequest},
-		{"切断と DB のエラーが重なった", true, errors.New("too many connections"), http.StatusInternalServerError},
+		{"切断と DB のエラーが重なった", true, &pgconn.PgError{Code: "53300"}, http.StatusInternalServerError},
 		{"切断と期限切れが重なった", true, context.DeadlineExceeded, http.StatusInternalServerError},
 		{"サーバーの内部の取り消し", false, context.Canceled, http.StatusInternalServerError},
 	}
@@ -201,5 +203,50 @@ func TestTransform_LogsOnce(t *testing.T) {
 	}
 	if got := strings.Count(logs.String(), errorResponseLog); got != 1 {
 		t.Errorf("error response logs for /fail = %d, want 1: %s", got, logs.String())
+	}
+}
+
+// TestTransform_SQLState は、原因が PostgreSQL のエラー（包んだものを含む）なら、SQLSTATE をログに出し、
+// エラーの文言は出さないことを確かめる（#144）。文言には、制約違反の値などが入りうる。
+func TestTransform_SQLState(t *testing.T) {
+	logs := captureLogs(t)
+	pgErr := &pgconn.PgError{Code: "42501", Message: "permission denied", Detail: "Key (lat)=(35.5)"}
+
+	rec := serveErr(t, huma.Error500InternalServerError("internal server error", fmt.Errorf("insert drop: %w", pgErr)))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+		t.Fatalf("log is not one JSON line: %q", logs.String())
+	}
+	if entry["msg"] != "error response" {
+		t.Errorf("msg = %v, want %q", entry["msg"], "error response")
+	}
+	if entry["sqlstate"] != "42501" {
+		t.Errorf("sqlstate = %v, want %q", entry["sqlstate"], "42501")
+	}
+	if entry["error_type"] != "*fmt.wrapError" {
+		t.Errorf("error_type = %v, want %q", entry["error_type"], "*fmt.wrapError")
+	}
+	for _, secret := range []string{"permission denied", "35.5", "insert drop"} {
+		if strings.Contains(logs.String(), secret) || strings.Contains(rec.Body.String(), secret) {
+			t.Errorf("log or body leaks %q: log=%s body=%s", secret, logs.String(), rec.Body.String())
+		}
+	}
+}
+
+// TestTransform_NoSQLState は、原因が PostgreSQL のエラーでなければ、sqlstate を出さないことを確かめる。
+func TestTransform_NoSQLState(t *testing.T) {
+	logs := captureLogs(t)
+
+	serveErr(t, huma.Error500InternalServerError("internal server error", errors.New("storage failed")))
+
+	if !strings.Contains(logs.String(), errorResponseLog) {
+		t.Fatalf("error response is not logged: %s", logs.String())
+	}
+	if strings.Contains(logs.String(), "sqlstate") {
+		t.Errorf("log has sqlstate: %s", logs.String())
 	}
 }

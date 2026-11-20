@@ -14,7 +14,7 @@ var logger = slog.New(slog.DiscardHandler)
 
 // SetLogger は、5xx の原因をログに出すロガーを設定する。
 // ログを出すのは、エラーを作るときではなく、レスポンスに書き出すとき（Transform）。
-// 5xx の原因は型名だけを出す。例外の文言には、座標などの値が入りうるため（docs/logging-and-errors.md §3.1）。
+// 5xx の原因は型名（と PostgreSQL の SQLSTATE）だけを出す。例外の文言には、座標などの値が入りうるため（docs/logging-and-errors.md §3.1）。
 func SetLogger(l *slog.Logger) {
 	logger = l
 }

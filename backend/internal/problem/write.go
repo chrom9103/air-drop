@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // StatusClientClosedRequest は、クライアントが切断したリクエストに付けるステータス（Huma と同じ 499）。
@@ -91,7 +92,8 @@ func clientClosed(ctx context.Context, causes []error) bool {
 }
 
 // logServerError は、5xx の原因を1行のログに出す。原因のないエラーは、アクセスログに任せて出さない。
-// 原因の文言は出さず、型名だけを出す（docs/logging-and-errors.md §3.1）。
+// 原因の文言は出さず、型名と、PostgreSQL のエラーなら SQLSTATE（権限エラーの 42501、接続数の超過の 53300 など）
+// だけを出す。SQLSTATE はエラーの種類を表すコードで、値を含まない（docs/logging-and-errors.md §3.1、#144）。
 func logServerError(ctx context.Context, e *ApiError) {
 	if len(e.causes) == 0 {
 		return
@@ -103,6 +105,12 @@ func logServerError(ctx context.Context, e *ApiError) {
 	attrs := []slog.Attr{
 		slog.Int("status", e.Status),
 		slog.String("error_type", strings.Join(types, ",")),
+	}
+	for _, err := range e.causes {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+			attrs = append(attrs, slog.String("sqlstate", pgErr.Code))
+			break
+		}
 	}
 	logger.LogAttrs(ctx, slog.LevelError, "error response", attrs...)
 }

@@ -76,7 +76,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - 5xx の原因のログと、クライアントの切断の扱いは、レスポンスを書き出す1か所（`problem.Transform`。`server.APIConfig` が `problem.Configure` で Huma の Transformers に付ける）で決める（#154）。ハンドラーやミドルウェアは、切断かどうかを見ずに、原因の `err` を付けた 500（`huma.Error500InternalServerError("internal server error", err)` など）を返すだけでよい。
      - `huma.NewError`（`problem.newError`）はエラーを作るだけで、ログを出さない。原因はレスポンスに出さないフィールドに持つ。作っただけで書き出さないエラーや、作り直して `huma.WriteErr` に渡したエラーで、ログが重ならない。
      - 5xx を書き出すとき、リクエストの context が Canceled で、**かつ**原因が `context.Canceled` を包んでいれば、クライアントの切断として 499 にし、原因のログを出さない（アクセスログには WARN の 499 が残る）。どちらかが欠ければ 500 のまま記録する。DB の本当のエラーが切断と重なったとき、障害を 499 に埋もれさせないため。`profile.Store` などが付ける期限切れ（`context.DeadlineExceeded`）も 500。
-     - それ以外の 5xx は、原因の型名（`error_type`）を、1行の `error response` のログに出す（[logging-and-errors.md](./logging-and-errors.md#31-backend-のログ)）。
+     - それ以外の 5xx は、原因の型名（`error_type`）と、PostgreSQL のエラーなら SQLSTATE（`sqlstate`）を、1行の `error response` のログに出す（[logging-and-errors.md](./logging-and-errors.md#31-backend-のログ)）。
      - Huma は本文を変換してからステータスを書くので、499 への差し替えは `problem.Middleware`（ミドルウェアの最初に付ける）が行う。付けていない API では、切断も 500 として記録する（障害を見逃さない側に倒す）。ハンドラーのテストでも、`problem.Configure` と `problem.Middleware` を付ける。
      - Huma を通らない `problem.Write`（chi の 404、panic の 500）は原因を持たないので、原因のログは出さない（panic は `middleware.Recover` がログに出す）。
    - リポジトリ直下で `go -C backend run ./cmd/openapi` を実行してHumaから `backend/openapi.json` を出力し、Orvalでフロントの型とFetch関数を生成する。`go -C backend` が生成コマンドの作業ディレクトリを `backend/` に固定する。CIで生成差分を検査する。
