@@ -1,4 +1,4 @@
-package location
+package location_test
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/chrom9103/air-drop/backend/internal/location"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
 )
@@ -17,17 +18,17 @@ import (
 // キャンパスの中の点は、supabase/data/campus-boundary.geojson の境界から 100m 以上内側にある。
 var (
 	// campusCenter は、キャンパスの中央付近。
-	campusCenter = Position{Lat: 35.5667, Lng: 139.4025, AccuracyM: 10}
+	campusCenter = location.Position{Lat: 35.5667, Lng: 139.4025, AccuracyM: 10}
 	// campusNearCenter は、campusCenter から北へ約33m。
-	campusNearCenter = Position{Lat: 35.5670, Lng: 139.4025, AccuracyM: 10}
+	campusNearCenter = location.Position{Lat: 35.5670, Lng: 139.4025, AccuracyM: 10}
 	// campusNorth は、campusCenter から北へ約130m。
-	campusNorth = Position{Lat: 35.5679, Lng: 139.4025, AccuracyM: 5}
+	campusNorth = location.Position{Lat: 35.5679, Lng: 139.4025, AccuracyM: 5}
 	// outsideCampus は、キャンパスの境界の南側の外。
-	outsideCampus = Position{Lat: 35.5600, Lng: 139.4000, AccuracyM: 10}
+	outsideCampus = location.Position{Lat: 35.5600, Lng: 139.4000, AccuracyM: 10}
 )
 
 // testConfig は、docs の仮の値と同じしきい値。
-var testConfig = Config{MaxAccuracyM: 50, MaxSpeedMPS: 10}
+var testConfig = location.Config{MaxAccuracyM: 50, MaxSpeedMPS: 10}
 
 // requireCampus は、開発用 Supabase に campus の行があることを確かめる。ないとキャンパスの判定のテストが意味をなさない。
 func requireCampus(t *testing.T, tx pgx.Tx) {
@@ -42,14 +43,14 @@ func requireCampus(t *testing.T, tx pgx.Tx) {
 }
 
 // lastPosition は、user_last_positions の行の緯度・経度・誤差・時刻を返す。行がなければ ok が false。
-func lastPosition(t *testing.T, tx pgx.Tx, userID pgtype.UUID) (pos Position, recordedAt time.Time, ok bool) {
+func lastPosition(t *testing.T, tx pgx.Tx, userID pgtype.UUID) (pos location.Position, recordedAt time.Time, ok bool) {
 	t.Helper()
 	err := tx.QueryRow(context.Background(), `
 		select extensions.st_y(location::extensions.geometry), extensions.st_x(location::extensions.geometry), accuracy_m, recorded_at
 		from public.user_last_positions where user_id = $1`, userID).
 		Scan(&pos.Lat, &pos.Lng, &pos.AccuracyM, &recordedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Position{}, time.Time{}, false
+		return location.Position{}, time.Time{}, false
 	}
 	if err != nil {
 		t.Fatalf("select user_last_positions: %v", err)
@@ -62,9 +63,9 @@ func TestVerify_OutOfCampus(t *testing.T) {
 	requireCampus(t, tx)
 	userID := testutil.CreateUser(t, tx)
 
-	err := NewChecker(testConfig).Verify(context.Background(), tx, userID, outsideCampus, time.Now())
+	err := location.NewChecker(testConfig).Verify(context.Background(), tx, userID, outsideCampus, time.Now())
 
-	assertCode(t, err, problem.OutOfCampus)
+	location.AssertCode(t, err, problem.OutOfCampus)
 	if _, _, ok := lastPosition(t, tx, userID); ok {
 		t.Error("user_last_positions に行ができた（断ったときは記録しない）")
 	}
@@ -76,7 +77,7 @@ func TestVerify_FirstPositionIsRecorded(t *testing.T) {
 	userID := testutil.CreateUser(t, tx)
 	now := time.Date(2026, 11, 18, 3, 0, 0, 0, time.UTC)
 
-	if err := NewChecker(testConfig).Verify(context.Background(), tx, userID, campusCenter, now); err != nil {
+	if err := location.NewChecker(testConfig).Verify(context.Background(), tx, userID, campusCenter, now); err != nil {
 		t.Fatalf("Verify() error = %v", err)
 	}
 
@@ -94,7 +95,7 @@ func TestVerify_WalkingUpdatesPosition(t *testing.T) {
 	tx := testutil.NewTx(t)
 	requireCampus(t, tx)
 	userID := testutil.CreateUser(t, tx)
-	c := NewChecker(testConfig)
+	c := location.NewChecker(testConfig)
 	start := time.Date(2026, 11, 18, 3, 0, 0, 0, time.UTC)
 
 	if err := c.Verify(context.Background(), tx, userID, campusCenter, start); err != nil {
@@ -117,7 +118,7 @@ func TestVerify_TooFastIsRejectedAndKeepsLastPosition(t *testing.T) {
 	tx := testutil.NewTx(t)
 	requireCampus(t, tx)
 	userID := testutil.CreateUser(t, tx)
-	c := NewChecker(testConfig)
+	c := location.NewChecker(testConfig)
 	start := time.Date(2026, 11, 18, 3, 0, 0, 0, time.UTC)
 
 	if err := c.Verify(context.Background(), tx, userID, campusCenter, start); err != nil {
@@ -126,7 +127,7 @@ func TestVerify_TooFastIsRejectedAndKeepsLastPosition(t *testing.T) {
 	// 1秒で約130m（誤差を引いても約115m）。秒速10mを超えるので断る。
 	err := c.Verify(context.Background(), tx, userID, campusNorth, start.Add(time.Second))
 
-	assertCode(t, err, problem.PositionRejected)
+	location.AssertCode(t, err, problem.PositionRejected)
 	got, recordedAt, _ := lastPosition(t, tx, userID)
 	assertSamePosition(t, got, campusCenter)
 	if !recordedAt.Equal(start) {
@@ -138,7 +139,7 @@ func TestVerify_SameMoveIsAcceptedAfterEnoughTime(t *testing.T) {
 	tx := testutil.NewTx(t)
 	requireCampus(t, tx)
 	userID := testutil.CreateUser(t, tx)
-	c := NewChecker(testConfig)
+	c := location.NewChecker(testConfig)
 	start := time.Date(2026, 11, 18, 3, 0, 0, 0, time.UTC)
 
 	if err := c.Verify(context.Background(), tx, userID, campusCenter, start); err != nil {
@@ -151,7 +152,7 @@ func TestVerify_SameMoveIsAcceptedAfterEnoughTime(t *testing.T) {
 }
 
 // assertSamePosition は、DB を往復した位置が送った位置と同じかを確かめる（誤差は real なので少しの差を許す）。
-func assertSamePosition(t *testing.T, got, want Position) {
+func assertSamePosition(t *testing.T, got, want location.Position) {
 	t.Helper()
 	const eps = 1e-6
 	if diff(got.Lat, want.Lat) > eps || diff(got.Lng, want.Lng) > eps || diff(got.AccuracyM, want.AccuracyM) > 1e-3 {
@@ -173,7 +174,7 @@ func TestVerify_WithoutProfileFails(t *testing.T) {
 	requireCampus(t, tx)
 	userID := testutil.CreateAuthUser(t, tx) // auth.users にだけいて、profiles の行はない
 
-	err := NewChecker(testConfig).Verify(context.Background(), tx, userID, campusCenter, time.Now())
+	err := location.NewChecker(testConfig).Verify(context.Background(), tx, userID, campusCenter, time.Now())
 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("Verify() error = %v, want pgx.ErrNoRows", err)

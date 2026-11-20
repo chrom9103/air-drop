@@ -26,6 +26,11 @@ backend/
 - Huma のルートの外で起きたエラー（panic、どのルートにも当たらないリクエスト）も、`internal/server` で Huma と同じエラー形式（RFC 9457）にして返します。405 は、`Allow` ヘッダーを付けるため chi の既定のまま返します（chi は、独自の 405 のハンドラーには許可するメソッドを渡さない）。
 - `internal/logging` はロガーの作成だけを行い、HTTPやchiには依存しません。
 - エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
+- 依存は `server.Deps`（`internal/server`）にまとめて、`server.New(logger, verifier, deps, opts)` と `server.RegisterAll(api, deps)` に渡します（BE-11）。持っているのは、DB（`database.DB`）、`profiles` の読み書き（`server.Profiles`）、Storage（`server.Storage`）、位置の確認（`*location.Checker`）です。
+  - エンドポイントが新しい依存を使うときは、`server.Deps` にフィールドを足して `Deps.Validate` に確認を足し、`cmd/api/main.go` と受け入れテストの `buildHandler`（`acceptance/harness_test.go`）で値を渡します。`Validate` の直し忘れは `TestDeps_ValidateChecksEveryField` が見つけます。
+  - `cmd/api` と `buildHandler` は、`server.New` の前に `deps.Validate()` を呼びます。依存の渡し忘れは、そのエンドポイントを呼んだときに初めて 500 になり、`/health` では気づけないため、起動時（受け入れテストでは開始時）に止めます。`server.New` は確かめないので、`internal/server` のテストは使う依存だけを渡せばよいです。
+  - 今ある依存の別の操作（Storage の読み取り用の URL など）を使うときは、フィールドを足さずに、`server.Profiles`・`server.Storage` のインターフェースにメソッドを足します。
+  - エンドポイントの登録では依存を呼ばないので、OpenAPI の生成（`cmd/openapi`）では空の `server.Deps{}` を渡します。
 - リソースのテストは、`testutil.NewAPI(t)`（中身は `humatest.New(t, server.APIConfig())`）で本番と同じHumaの設定を使います。
 - DBを使うリソースは、`*pgxpool.Pool` ではなく `database.DB`（`sqlcgen.DBTX` ＋ `Begin`）を受け取ります。本番ではプールを、統合テストではトランザクションを渡します。
 - Humaは型名からOpenAPIのスキーマ名を作り、パッケージ名を含めません。名前が重なると起動時に失敗するので、入出力の型名にはリソース名を含めます（例：`healthOutput`）。
@@ -61,7 +66,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
      - 返す URL は `<SUPABASE_URL>/storage/v1/object/...` の絶対 URL で、期限（`STORAGE_SIGNED_URL_TTL_SECONDS`、仮：10分）を一緒に返す。アップロード用の URL は Supabase 側で期限が2時間に決まる（開発用 Supabase で確かめた。指定する方法は見つかっていない）ので、返す期限より長く使える。
      - `NewObjectPath` でパス（`<user_id>/<uuid>.<拡張子>`）を作り、`IsOwnedBy` で自分のフォルダのパスかを確かめる。
      - エラーには処理名と HTTP ステータスだけを含め、署名付き URL・パス（利用者 ID を含む）・キー・Storage の応答本文は含めない。`SignedURL` は文字列にしたりログに渡したりしても URL を出さない。
-   - `/v1/uploads`（`internal/upload`、API-02）：ボディの形の誤り（`kind` が `image`・`audio` 以外、`size_bytes` が 1 未満など）は Huma の検証が 400 にし、ハンドラーは `kind` と `content_type` の組み合わせとサイズの上限（`upload.ImageMaxBytes`・`upload.AudioMaxBytes`。DEC-08 で決まった値なので設定値にしない）を確かめる。`content_type` は `mime.ParseMediaType` でパラメーター（`;codecs=opus` など）を除き、小文字にして比べ、拡張子もここから決める。`server.New` には `upload.Signer`（本番は `storage.Client`）を渡す。Storage の失敗は 500、発行の途中でクライアントが切断したら 499。
+   - `/v1/uploads`（`internal/upload`、API-02）：ボディの形の誤り（`kind` が `image`・`audio` 以外、`size_bytes` が 1 未満など）は Huma の検証が 400 にし、ハンドラーは `kind` と `content_type` の組み合わせとサイズの上限（`upload.ImageMaxBytes`・`upload.AudioMaxBytes`。DEC-08 で決まった値なので設定値にしない）を確かめる。`content_type` は `mime.ParseMediaType` でパラメーター（`;codecs=opus` など）を除き、小文字にして比べ、拡張子もここから決める。`server.Deps.Storage`（本番は `storage.Client`）の `SignUpload` を使う。Storage の失敗は 500、発行の途中でクライアントが切断したら 499。
    - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
