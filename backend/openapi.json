@@ -256,6 +256,78 @@
         ],
         "type": "object"
       },
+      "O2Request": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/O2Request.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position",
+            "description": "現在地（docs/api/README.md §3.1）"
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "type": "object"
+      },
+      "O2Result": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/O2Result.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "延びた後の寿命が尽きる時刻",
+            "format": "date-time",
+            "type": "string"
+          },
+          "o2": {
+            "$ref": "#/components/schemas/O2Tank",
+            "description": "送った後の O2 のタンク"
+          }
+        },
+        "required": [
+          "expires_at",
+          "o2"
+        ],
+        "type": "object"
+      },
+      "O2Tank": {
+        "additionalProperties": false,
+        "properties": {
+          "ready": {
+            "description": "満タンか（満タンのときだけ O2 を送れる）",
+            "type": "boolean"
+          },
+          "ready_at": {
+            "description": "タンクが満タンになる時刻。満タンなら null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ready",
+          "ready_at"
+        ],
+        "type": "object"
+      },
       "Position": {
         "additionalProperties": false,
         "properties": {
@@ -620,6 +692,136 @@
           }
         ],
         "summary": "Drop を拾い、中身を返す",
+        "tags": [
+          "drops"
+        ]
+      }
+    },
+    "/v1/drops/{id}/o2": {
+      "post": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命を 3 時間延ばす（残り 7 日を超えた分は切り捨てる）。自分の Drop にも送れる。タンクが満タンでなければ 409 tank_not_full。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected、Drop との距離が 25m ＋ 誤差より遠ければ 422 out_of_range。寿命が尽きた・非表示・存在しない Drop は 404 not_found。",
+        "operationId": "send-o2",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/O2Request"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/O2Result"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drop に O2 を送り、寿命を延ばす",
         "tags": [
           "drops"
         ]

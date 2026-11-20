@@ -4,7 +4,13 @@
  * AirDrop API
  * OpenAPI spec version: 1.0.0
  */
-import type { ApiError, CatchRequest, DropView } from "../models";
+import type {
+  ApiError,
+  CatchRequest,
+  DropView,
+  O2Request,
+  O2Result,
+} from "../models";
 
 import { customFetch } from "../../client";
 
@@ -205,5 +211,113 @@ export const catchDrop = async (
       ...getHeaders(options?.headers),
     },
     body: JSON.stringify(catchRequest),
+  });
+};
+
+export type sendO2Response200 = {
+  data: O2Result;
+  status: 200;
+};
+
+export type sendO2Response400 = {
+  data: ApiError;
+  status: 400;
+};
+
+export type sendO2Response401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type sendO2Response403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type sendO2Response404 = {
+  data: ApiError;
+  status: 404;
+};
+
+export type sendO2Response409 = {
+  data: ApiError;
+  status: 409;
+};
+
+export type sendO2Response422 = {
+  data: ApiError;
+  status: 422;
+};
+
+export type sendO2Response429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type sendO2Response500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type sendO2ResponseSuccess = sendO2Response200 & {
+  headers: Headers;
+};
+export type sendO2ResponseError = (
+  | sendO2Response400
+  | sendO2Response401
+  | sendO2Response403
+  | sendO2Response404
+  | sendO2Response409
+  | sendO2Response422
+  | sendO2Response429
+  | sendO2Response500
+) & {
+  headers: Headers;
+};
+
+export type sendO2Response = sendO2ResponseSuccess | sendO2ResponseError;
+
+export const getSendO2Url = (id: string) => {
+  return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/drops/${id}/o2`;
+};
+
+/**
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命を 3 時間延ばす（残り 7 日を超えた分は切り捨てる）。自分の Drop にも送れる。タンクが満タンでなければ 409 tank_not_full。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected、Drop との距離が 25m ＋ 誤差より遠ければ 422 out_of_range。寿命が尽きた・非表示・存在しない Drop は 404 not_found。
+ * @summary Drop に O2 を送り、寿命を延ばす
+ */
+export const sendO2 = async (
+  id: string,
+  o2Request: NonReadonly<O2Request>,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<sendO2Response> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<sendO2Response>(getSendO2Url(id), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(o2Request),
   });
 };

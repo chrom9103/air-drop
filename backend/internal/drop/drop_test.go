@@ -27,7 +27,7 @@ func newTestAPI(t *testing.T, db database.DB, signer ReadSigner) humatest.TestAP
 	return api
 }
 
-// TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（拾う：404・422、読む：404）が OpenAPI に載ることを確かめる。
+// TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（拾う：404・422、読む：404、O2：404・409・422）が OpenAPI に載ることを確かめる。
 func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	paths := newTestAPI(t, nil, nil).OpenAPI().Paths
 	tests := []struct {
@@ -37,6 +37,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	}{
 		{"POST /v1/drops/{id}/catch", paths["/v1/drops/{id}/catch"].Post, []int{http.StatusNotFound, http.StatusUnprocessableEntity}},
 		{"GET /v1/drops/{id}", paths["/v1/drops/{id}"].Get, []int{http.StatusNotFound}},
+		{"POST /v1/drops/{id}/o2", paths["/v1/drops/{id}/o2"].Post, []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -49,7 +50,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	}
 }
 
-// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、拾うときの position は必須）を、
+// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、拾う・O2 を送るときの position は必須）を、
 // ハンドラーに届く前に Huma の検証が 400 invalid_request で断ることを確かめる（docs/api/README.md §5）。
 func TestInputValidation(t *testing.T) {
 	const id = "0b7e3f5a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -62,6 +63,11 @@ func TestInputValidation(t *testing.T) {
 			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}}`}},
 		{"拾う：position がない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/catch", Body: `{}`}},
 		{"拾う：緯度が範囲外", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/catch",
+			Body: `{"position":{"lat":91,"lng":139.4025,"accuracy_m":10}}`}},
+		{"O2：ID が UUID でない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/not-a-uuid/o2",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}}`}},
+		{"O2：position がない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/o2", Body: `{}`}},
+		{"O2：緯度が範囲外", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/o2",
 			Body: `{"position":{"lat":91,"lng":139.4025,"accuracy_m":10}}`}},
 	}
 	for _, tt := range tests {
