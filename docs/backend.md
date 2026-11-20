@@ -56,6 +56,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - ハンドラーで `profiles` の書き換え（`profile.Store`）が失敗したら、`auth.ProfileError(err)` でレスポンスにする（利用者がいなければ 401、それ以外は 500。ミドルウェアと同じ対応）。
    - `/v1/me`（`internal/me`、API-01）：`GET` は `auth.CurrentProfile` の行から状態を作り、DB を読み直さない。O2 のタンクは `profile.TankRefill`（1時間）で満タンになるとして計算する。`PATCH` のボディの形の誤りは Huma の検証が 400 にし、ハンドラーは前後の空白を除いた文字数（コードポイントで1〜16字、`me.NicknameMaxRunes`）と U+0000（DB に保存できない）を確かめる。除く空白はフロントの検査（JavaScript の `trim`）と揃える（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）。`POST /v1/me/guidelines-agreement` は、仮で `GET /v1/me` と同じ形を 200 で返す（レスポンスは未定）。
    - ミドルウェアで、ステータスだけでは決まらない `code`（403 の `guidelines_required` など）を返すときは `problem.WriteHuma` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
+   - Supabase Auth の管理 API の部品（`internal/authadmin`、BE-15）：アカウント削除（`DELETE /v1/me`、API-10）で使う。`DeleteUser` は、サービス権限のキー（`apikey` ヘッダー。Storage と同じ）で `DELETE /auth/v1/admin/users/{id}` を呼び、`auth.users` の行を消す（連鎖削除でその人のデータが消える）。利用者がいなければ（404）`authadmin.ErrUserNotFound` を返し、どう扱うかは呼ぶ側が決める。それ以外の失敗は `authadmin.StatusError`（処理名と HTTP ステータス）。URL は利用者 ID を含むので、エラーには URL・利用者 ID・キー・応答本文を含めない。外部のパッケージは使わない。Auth の管理 API が `apikey` だけで通るかは、開発用 Supabase では未確認（推定）。`server.Deps` への配線は、使うエンドポイントを作る API-10 で行う。
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
    - しきい値は設定値にし、当面は仮の値（誤差50m）で作る。
