@@ -120,7 +120,10 @@ func TestBlur_UniformInDisk(t *testing.T) {
 
 // TestNewBlurrer は、本番の乱数でも半径以内に収まり、呼ぶたびに違う位置になることを確かめる。
 func TestNewBlurrer(t *testing.T) {
-	b := NewBlurrer(testRadiusM)
+	b, err := NewBlurrer(testRadiusM)
+	if err != nil {
+		t.Fatal(err)
+	}
 	lat1, lng1 := b.Blur(testLat, testLng)
 	lat2, lng2 := b.Blur(testLat, testLng)
 	for _, p := range [][2]float64{{lat1, lng1}, {lat2, lng2}} {
@@ -130,5 +133,34 @@ func TestNewBlurrer(t *testing.T) {
 	}
 	if lat1 == lat2 && lng1 == lng2 {
 		t.Error("2回呼んで同じ位置になりました（乱数が効いていない）")
+	}
+}
+
+// TestNewBlurrer_Invalid は、正の有限な数でない半径を断ることを確かめる。
+func TestNewBlurrer_Invalid(t *testing.T) {
+	for _, r := range []float64{0, -1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := NewBlurrer(r); err == nil {
+			t.Errorf("NewBlurrer(%v) がエラーになりません", r)
+		}
+	}
+}
+
+// TestBlur_ZeroValuePanics は、NewBlurrer を通さずに作った Blurrer が、正確な位置を返さずに止まることを確かめる。
+func TestBlur_ZeroValuePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("ゼロ値の Blurrer で panic しません")
+		}
+	}()
+	var b Blurrer
+	b.Blur(testLat, testLng)
+}
+
+// TestCryptoFloat64_Range は、cryptoFloat64 が 0 以上 1 未満を返すことを確かめる。
+func TestCryptoFloat64_Range(t *testing.T) {
+	for range 10000 {
+		if f := cryptoFloat64(); f < 0 || f >= 1 {
+			t.Fatalf("cryptoFloat64() = %v, want [0, 1)", f)
+		}
 	}
 }

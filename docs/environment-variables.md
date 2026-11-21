@@ -84,7 +84,7 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | API のデプロイ（OPS-01） | Workload Identity 連携のプロバイダーのリソース名（`projects/<プロジェクト番号>/locations/global/workloadIdentityPools/github/providers/air-drop`） |
 | `GCP_SERVICE_ACCOUNT` | API のデプロイ（OPS-01） | デプロイに使うサービスアカウントのメールアドレス（`github-deployer@<プロジェクトID>.iam.gserviceaccount.com`）。作り方は [backend.md](./backend.md#gcp-の準備) |
 | `CLOUDFLARE_ACCOUNT_ID` | フロントのデプロイ（OPS-02） | Cloudflare のアカウント ID |
-| `LOG_LEVEL`・`SUPABASE_URL`・`CORS_ALLOWED_ORIGINS`・`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`・`LOCATION_BLUR_RADIUS_M`・`RATE_LIMIT_PER_MINUTE` | API のデプロイ（OPS-01） | 2.1 を参照。位置の確認のしきい値とリクエスト数の上限は、省略時の値から変えるときだけ登録する |
+| `LOG_LEVEL`・`SUPABASE_URL`・`CORS_ALLOWED_ORIGINS`・`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`・`LOCATION_BLUR_RADIUS_M`・`RATE_LIMIT_PER_MINUTE` | API のデプロイ（OPS-01） | 2.1 を参照。位置の確認のしきい値、ぼかす幅、リクエスト数の上限は、省略時の値から変えるときだけ登録する|
 | `NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | フロントのデプロイ（OPS-02）、Supabase の停止防止 ping（OPS-04） | 2.2 を参照 |
 | `NEXT_PUBLIC_API_URL` | フロントのデプロイ（OPS-02）、定期実行の `/internal/storage-cleanup`（OPS-04） | 2.2 を参照 |
 | `NEXT_PUBLIC_SITE_URL` | フロントのデプロイ（OPS-02） | 2.2 を参照 |
