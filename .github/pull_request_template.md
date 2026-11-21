@@ -20,7 +20,7 @@
 
 ## 確認事項
 - [ ] 変更したディレクトリの検証（AGENTS.md の Build & Test）がすべて通る
-- [ ] API-01〜11 の PR の場合、そのタスクIDの受け入れテスト（`go test -tags acceptance ./acceptance/ -run '^TestAPIxx_'`）がすべて通り、結果を「動作確認手順」に書いた
+- [ ] API の子Issueの PR の場合、その子Issueに書かれた受け入れテスト（`go test -tags acceptance ./acceptance/ -run '...'`）がすべて通り、結果を「動作確認手順」に書いた
 - [ ] API・DB・画面を変えた場合、`docs/` の対応する仕様書を同じ PR で更新した
 - [ ] API を変えた場合、`openapi.json` とフロントの型を生成し直した
 - [ ] 位置・Dropの中身・ニックネームなどの個人情報や署名付きURLを、ログ・エラー・テストデータに含めていない

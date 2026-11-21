@@ -6,11 +6,22 @@
  */
 
 export * from "./apiError";
+export * from "./catchList";
+export * from "./catchRequest";
+export * from "./displayPosition";
+export * from "./dropListItem";
+export * from "./dropPreview";
+export * from "./dropView";
 export * from "./healthOutputBody";
+export * from "./listMyCatchesParams";
 export * from "./meO2State";
 export * from "./meState";
 export * from "./meStateRole";
 export * from "./meUpdate";
+export * from "./o2Request";
+export * from "./o2Result";
+export * from "./o2Tank";
+export * from "./position";
 export * from "./uploadRequest";
 export * from "./uploadRequestKind";
 export * from "./uploadTicket";

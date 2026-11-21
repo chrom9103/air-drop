@@ -8,14 +8,18 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/location"
 	"github.com/chrom9103/air-drop/backend/internal/logging"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/storage"
@@ -42,12 +46,22 @@ func (n noProfiles) UpdateNickname(context.Context, uuid.UUID, string) (profile.
 	return profile.Profile{}, errors.New("noProfiles")
 }
 
-// noUploads は、呼ばれたらテストを失敗にする upload.Signer。
+// noUploads は、呼ばれたらテストを失敗にする Storage（upload.Signer・drop.ReadSigner・cleanup.Deleter）。
 type noUploads struct{ t *testing.T }
 
 func (n noUploads) SignUpload(context.Context, string) (storage.SignedURL, error) {
 	n.t.Error("SignUpload must not be called for routes without security")
 	return storage.SignedURL{}, errors.New("noUploads")
+}
+
+func (n noUploads) SignReadMany(context.Context, []string) (map[string]storage.SignedURL, error) {
+	n.t.Error("SignReadMany must not be called for routes without security")
+	return nil, errors.New("noUploads")
+}
+
+func (n noUploads) Delete(context.Context, []string) error {
+	n.t.Error("Delete must not be called for routes without security")
+	return errors.New("noUploads")
 }
 
 // newHandler は、テスト用に New を呼ぶ。ここのテストは認証のないルートだけを叩くので、
@@ -59,7 +73,7 @@ func newHandler(t *testing.T, logger *slog.Logger) http.Handler {
 		t.Error("verifier must not be called for routes without security")
 		return uuid.Nil, auth.ErrInvalidToken
 	})
-	return New(logger, noVerify, noProfiles{t}, noUploads{t}, Options{
+	return New(logger, noVerify, Deps{Profiles: noProfiles{t}, Storage: noUploads{t}}, Options{
 		CORSAllowedOrigins: []string{testOrigin},
 		RateLimitPerMinute: 60,
 	})
@@ -79,47 +93,14 @@ func TestNew_ServesHealth(t *testing.T) {
 }
 
 // TestRegisterAll_RegistersEndpoints は、OpenAPI生成で使う共有登録処理に、各リソースのエンドポイントが含まれることを確かめる。
+// OpenAPI の生成（cmd/openapi）と同じく、空の Deps で登録できることも確かめる（登録では依存を呼ばない）。
 func TestRegisterAll_RegistersEndpoints(t *testing.T) {
-	api := humachi.New(chi.NewRouter(), APIConfig())
-	RegisterAll(api, noProfiles{t}, noUploads{t})
-	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads"} {
+	api := humachi.New(chi.NewRouter(), apiconfig.Config())
+	RegisterAll(api, Deps{})
+	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads", "/v1/drops/{id}", "/v1/drops/{id}/catch", "/v1/drops/{id}/o2", "/v1/me/catches"} {
 		if _, ok := api.OpenAPI().Paths[path]; !ok {
 			t.Errorf("OpenAPI does not contain %s", path)
 		}
-	}
-}
-
-// TestAPIConfig_DeclaresBearer は、OpenAPI に Bearer の JWT の認証方式が載ることを確かめる。
-// フロントは、この宣言をもとに Authorization ヘッダーを付ける。
-func TestAPIConfig_DeclaresBearer(t *testing.T) {
-	api := humachi.New(chi.NewRouter(), APIConfig())
-	scheme, ok := api.OpenAPI().Components.SecuritySchemes[auth.SchemeName]
-	if !ok {
-		t.Fatalf("OpenAPI does not declare the %q security scheme", auth.SchemeName)
-	}
-	if scheme.Type != "http" || scheme.Scheme != "bearer" {
-		t.Errorf("security scheme = %s/%s, want http/bearer", scheme.Type, scheme.Scheme)
-	}
-}
-
-// TestAPIConfig_DocumentsRequestErrorsAs400 は、APIConfig を使うと、入力の検証のエラーが
-// OpenAPI に 422 ではなく 400 として載ることを確かめる（problem.DocumentRequestErrors を付けている）。
-func TestAPIConfig_DocumentsRequestErrorsAs400(t *testing.T) {
-	api := humachi.New(chi.NewRouter(), APIConfig())
-	huma.Register(api, huma.Operation{
-		OperationID: "post-test",
-		Method:      http.MethodPost,
-		Path:        "/test",
-		Errors:      []int{http.StatusForbidden},
-	}, func(context.Context, *struct{ Body struct{ Name string } }) (*struct{}, error) {
-		return &struct{}{}, nil
-	})
-	responses := api.OpenAPI().Paths["/test"].Post.Responses
-	if _, ok := responses["422"]; ok {
-		t.Error("responses has 422, want none")
-	}
-	if _, ok := responses["400"]; !ok {
-		t.Error("responses has no 400")
 	}
 }
 
@@ -201,6 +182,74 @@ func TestNew_AccessLog(t *testing.T) {
 	}
 }
 
+// failingProfiles は、EnsureProfile で onEnsure を呼び、err を返す Profiles。ほかの操作は noProfiles と同じ。
+type failingProfiles struct {
+	noProfiles
+	onEnsure func()
+	err      error
+}
+
+func (f failingProfiles) EnsureProfile(context.Context, uuid.UUID) (profile.Profile, error) {
+	f.onEnsure()
+	return profile.Profile{}, f.err
+}
+
+// TestNew_ServerErrorLogs は、New が problem.Middleware と problem.Transform を付けていて、
+// 認証のミドルウェアの 5xx の原因のログが1回だけ出ること、クライアントの切断は 499 にして
+// 5xx として記録しないことを確かめる（#154）。判定の細かい場合分けは internal/problem のテストで確かめる。
+func TestNew_ServerErrorLogs(t *testing.T) {
+	tests := []struct {
+		name          string
+		cancel        bool
+		err           error
+		wantStatus    int
+		wantSeverity  string
+		wantErrorLogs int
+	}{
+		{"DB のエラー", false, errors.New("connection refused"), http.StatusInternalServerError, "ERROR", 1},
+		{"クライアントの切断", true, context.Canceled, 499, "WARNING", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			onEnsure := func() {}
+			if tt.cancel {
+				onEnsure = cancel
+			}
+			verifier := auth.VerifierFunc(func(context.Context, string) (uuid.UUID, error) { return uuid.New(), nil })
+			h := New(logging.New(&buf, slog.LevelInfo), verifier, Deps{
+				Profiles: failingProfiles{noProfiles: noProfiles{t}, onEnsure: onEnsure, err: tt.err},
+				Storage:  noUploads{t},
+			}, Options{RateLimitPerMinute: 60})
+
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/v1/me", nil)
+			req.Header.Set("Authorization", "Bearer token")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			// logging は Cloud Logging のキー（message・severity）で出す
+			if got := strings.Count(buf.String(), `"message":"error response"`); got != tt.wantErrorLogs {
+				t.Errorf("error response logs = %d, want %d: %s", got, tt.wantErrorLogs, buf.String())
+			}
+			var access map[string]any
+			for line := range strings.Lines(buf.String()) {
+				var entry map[string]any
+				if err := json.Unmarshal([]byte(line), &entry); err == nil && entry["message"] == "request" {
+					access = entry
+				}
+			}
+			if access["status"] != float64(tt.wantStatus) || access["severity"] != tt.wantSeverity {
+				t.Errorf("access log status/severity = %v/%v, want %d/%s", access["status"], access["severity"], tt.wantStatus, tt.wantSeverity)
+			}
+		})
+	}
+}
+
 // TestNew_CORSPreflight は、New が CORS を Huma より前に付け、許可したオリジンのプリフライトに
 // Huma の 404・405 ではなく許可のヘッダーで応答することを確かめる。中身は internal/middleware のテストで確かめる。
 func TestNew_CORSPreflight(t *testing.T) {
@@ -234,5 +283,69 @@ func TestNew_CORSOnHealth(t *testing.T) {
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
 		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
+	}
+}
+
+// fullDeps は、すべてのフィールドを埋めた Deps。呼ばれることはないので、偽物でよい。
+func fullDeps(t *testing.T) Deps {
+	t.Helper()
+	return Deps{
+		DB:        noDB{},
+		Profiles:  noProfiles{t},
+		Storage:   noUploads{t},
+		Location:  location.NewChecker(location.Config{}),
+		AuthAdmin: noAuthAdmin{t},
+	}
+}
+
+// noAuthAdmin は、呼ばれたらテストを失敗にする AuthAdmin。
+type noAuthAdmin struct{ t *testing.T }
+
+func (n noAuthAdmin) DeleteUser(context.Context, uuid.UUID) error {
+	n.t.Error("DeleteUser must not be called")
+	return errors.New("noAuthAdmin")
+}
+
+// noDB は、Validate のテストで DB に入れる偽物。メソッドは呼ばない（呼ぶと埋め込んだ nil で panic する）。
+type noDB struct{ database.DB }
+
+// TestDeps_Validate は、必須の依存がすべてあれば nil を、足りなければ足りないフィールドの名前を含むエラーを返すことを確かめる。
+func TestDeps_Validate(t *testing.T) {
+	if err := fullDeps(t).Validate(); err != nil {
+		t.Fatalf("Validate() = %v, want nil", err)
+	}
+	err := Deps{}.Validate()
+	if err == nil {
+		t.Fatal("Validate() on empty Deps = nil, want error")
+	}
+	for _, name := range []string{"DB", "Profiles", "Storage", "Location"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not mention %s", err, name)
+		}
+	}
+}
+
+// TestDeps_ValidateChecksEveryField は、Deps のどのフィールドが空でも Validate がエラーを返すことを、
+// reflect でフィールドを1つずつ空にして確かめる。Deps にフィールドを足して Validate の確認を足し忘れると、このテストが失敗する。
+func TestDeps_ValidateChecksEveryField(t *testing.T) {
+	full := fullDeps(t)
+	typ := reflect.TypeOf(full)
+	for i := range typ.NumField() {
+		field := typ.Field(i)
+		if reflect.ValueOf(full).Field(i).IsZero() {
+			t.Fatalf("fullDeps の %s が空です。fullDeps に値を入れてください", field.Name)
+		}
+		t.Run(field.Name, func(t *testing.T) {
+			d := full
+			v := reflect.ValueOf(&d).Elem().Field(i)
+			v.Set(reflect.Zero(v.Type()))
+			err := d.Validate()
+			if err == nil {
+				t.Fatalf("Validate() with empty %s = nil, want error（Validate に %s の確認を足してください）", field.Name, field.Name)
+			}
+			if !strings.Contains(err.Error(), field.Name) {
+				t.Errorf("error %q does not mention %s", err, field.Name)
+			}
+		})
 	}
 }

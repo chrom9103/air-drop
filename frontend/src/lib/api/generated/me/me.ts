@@ -4,7 +4,13 @@
  * AirDrop API
  * OpenAPI spec version: 1.0.0
  */
-import type { ApiError, MeState, MeUpdate } from "../models";
+import type {
+  ApiError,
+  CatchList,
+  ListMyCatchesParams,
+  MeState,
+  MeUpdate,
+} from "../models";
 
 import { customFetch } from "../../client";
 
@@ -35,6 +41,62 @@ type NonReadonly<T> = [T] extends [UnionToIntersection<T>]
         : T[P];
     }
   : DistributeReadOnlyOverUnions<T>;
+
+export type deleteMeResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteMeResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type deleteMeResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type deleteMeResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type deleteMeResponse500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type deleteMeResponseSuccess = deleteMeResponse204 & {
+  headers: Headers;
+};
+export type deleteMeResponseError = (
+  | deleteMeResponse401
+  | deleteMeResponse403
+  | deleteMeResponse429
+  | deleteMeResponse500
+) & {
+  headers: Headers;
+};
+
+export type deleteMeResponse = deleteMeResponseSuccess | deleteMeResponseError;
+
+export const getDeleteMeUrl = () => {
+  return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/me`;
+};
+
+/**
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required。未同意で使えるようにするかは未決）。Supabase の管理 API で利用者を削除し、連鎖削除でその人のデータをすべて消す。画像・音声のファイルは、削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * @summary アカウントを削除する
+ */
+export const deleteMe = async (
+  options?: Parameters<typeof customFetch>[1],
+): Promise<deleteMeResponse> => {
+  return customFetch<deleteMeResponse>(getDeleteMeUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
 
 export type getMeResponse200 = {
   data: MeState;
@@ -170,6 +232,82 @@ export const updateMe = async (
       ...getHeaders(options?.headers),
     },
     body: JSON.stringify(meUpdate),
+  });
+};
+
+export type listMyCatchesResponse200 = {
+  data: CatchList;
+  status: 200;
+};
+
+export type listMyCatchesResponse400 = {
+  data: ApiError;
+  status: 400;
+};
+
+export type listMyCatchesResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type listMyCatchesResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type listMyCatchesResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type listMyCatchesResponse500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type listMyCatchesResponseSuccess = listMyCatchesResponse200 & {
+  headers: Headers;
+};
+export type listMyCatchesResponseError = (
+  | listMyCatchesResponse400
+  | listMyCatchesResponse401
+  | listMyCatchesResponse403
+  | listMyCatchesResponse429
+  | listMyCatchesResponse500
+) & {
+  headers: Headers;
+};
+
+export type listMyCatchesResponse =
+  listMyCatchesResponseSuccess | listMyCatchesResponseError;
+
+export const getListMyCatchesUrl = (params?: ListMyCatchesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/me/catches?${stringifiedParams}`
+    : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/me/catches`;
+};
+
+/**
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命が残っているものだけを、残り寿命が短い順に返す。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。
+ * @summary 拾った Drop の一覧を返す
+ */
+export const listMyCatches = async (
+  params?: ListMyCatchesParams,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<listMyCatchesResponse> => {
+  return customFetch<listMyCatchesResponse>(getListMyCatchesUrl(params), {
+    ...options,
+    method: "GET",
   });
 };
 

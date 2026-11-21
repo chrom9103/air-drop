@@ -1,0 +1,101 @@
+package drop
+
+import (
+	"net/http"
+	"strconv"
+	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/humatest"
+
+	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/location"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/testutil"
+)
+
+// testLocation は、位置の確認のしきい値。仕様書の案の値（誤差 50m、秒速 10m。DEC-06 で決める）と同じにする。
+var testLocation = location.Config{MaxAccuracyM: 50, MaxSpeedMPS: 10}
+
+// newTestAPI は、本番と同じ設定とミドルウェア（testutil.NewHandlerAPI）で、同意済みの利用者として
+// /v1/drops を登録した API を作る。db には、統合テストなら testutil.NewTx(t) のトランザクションを渡す。
+// 認証・同意・OpenAPI の共通の確認は internal/server の endpoints_test.go が行うので、ここでは書かない（docs/backend.md）。
+func newTestAPI(t *testing.T, db database.DB, signer ReadSigner) humatest.TestAPI {
+	t.Helper()
+	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(testutil.AgreedProfile()))
+	New(db, location.NewChecker(testLocation), signer).Register(api)
+	return api
+}
+
+// TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（拾う：404・422、読む：404、O2：404・409・422）が OpenAPI に載ることを確かめる。
+func TestOpenAPI_DeclaredErrors(t *testing.T) {
+	paths := newTestAPI(t, nil, nil).OpenAPI().Paths
+	tests := []struct {
+		name string
+		op   *huma.Operation
+		want []int
+	}{
+		{"POST /v1/drops/{id}/catch", paths["/v1/drops/{id}/catch"].Post, []int{http.StatusNotFound, http.StatusUnprocessableEntity}},
+		{"GET /v1/drops/{id}", paths["/v1/drops/{id}"].Get, []int{http.StatusNotFound}},
+		{"POST /v1/drops/{id}/o2", paths["/v1/drops/{id}/o2"].Post, []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, s := range tt.want {
+				if _, ok := tt.op.Responses[strconv.Itoa(s)]; !ok {
+					t.Errorf("responses has no %d", s)
+				}
+			}
+		})
+	}
+}
+
+// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、拾う・O2 を送るときの position は必須、一覧の位置の範囲と3つ揃えること）を、
+// ハンドラーに届く前に Huma の検証が 400 invalid_request で断ることを確かめる（docs/api/README.md §5）。
+func TestInputValidation(t *testing.T) {
+	const id = "0b7e3f5a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+	tests := []struct {
+		name string
+		req  testutil.Request
+	}{
+		{"読む：ID が UUID でない", testutil.Request{Method: http.MethodGet, Path: "/v1/drops/not-a-uuid"}},
+		{"拾う：ID が UUID でない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/not-a-uuid/catch",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}}`}},
+		{"拾う：position がない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/catch", Body: `{}`}},
+		{"拾う：緯度が範囲外", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/catch",
+			Body: `{"position":{"lat":91,"lng":139.4025,"accuracy_m":10}}`}},
+		{"O2：ID が UUID でない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/not-a-uuid/o2",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}}`}},
+		{"O2：position がない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/o2", Body: `{}`}},
+		{"O2：緯度が範囲外", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/o2",
+			Body: `{"position":{"lat":91,"lng":139.4025,"accuracy_m":10}}`}},
+		{"拾った一覧：緯度が範囲外", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=91&lng=139.4025&accuracy_m=10"}},
+		{"拾った一覧：誤差が負", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=35.5667&lng=139.4025&accuracy_m=-1"}},
+		{"拾った一覧：緯度が数でない", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=north&lng=139.4025&accuracy_m=10"}},
+		{"拾った一覧：位置の一部だけ", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=35.5667&lng=139.4025"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := testutil.Send(t, newTestAPI(t, nil, nil), tt.req)
+			testutil.ExpectProblem(t, rec, problem.InvalidRequest)
+		})
+	}
+}
+
+// TestOpenAPI_ListItemsNotNullable は、一覧の items が null を許さない配列として OpenAPI に載ることを確かめる。
+// Huma は既定でスライスを null も許す型にするので、nullable:"false" を外すとフロントの型が DropListItem[] | null に戻る。
+func TestOpenAPI_ListItemsNotNullable(t *testing.T) {
+	schemas := newTestAPI(t, nil, nil).OpenAPI().Components.Schemas.Map()
+	for _, name := range []string{"CatchList"} {
+		t.Run(name, func(t *testing.T) {
+			s, ok := schemas[name]
+			if !ok {
+				t.Fatalf("OpenAPI has no schema %s", name)
+			}
+			items := s.Properties["items"]
+			if items == nil || items.Type != huma.TypeArray || items.Nullable {
+				t.Errorf("%s.items は null を許さない配列にしてください", name)
+			}
+		})
+	}
+}

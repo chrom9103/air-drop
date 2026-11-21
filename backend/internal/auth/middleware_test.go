@@ -1,12 +1,14 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -21,8 +23,7 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 
-	// 401 に code を付ける huma.NewError の差し替え（init）を、本番と同じく効かせる
-	_ "github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 )
 
@@ -107,10 +108,14 @@ type meOutput struct {
 
 // newTestAPI は、認証が要る /me（Authenticated）と /agreed（Agreed）、要らない /open を持つ API を作る。
 // ほかに、Agreed のビットを持たない条件の /other-bit と、Require を使わず Security だけを宣言した /bare も持つ。
-// ミドルウェアは本番（server.New）と同じく Authenticate → Authorize の順に付ける（間のレート制限は internal/ratelimit で確かめる）。
+// ミドルウェアは本番（server.New）と同じく problem.Middleware → Authenticate → Authorize の順に付ける
+// （間のレート制限は internal/ratelimit で確かめる）。
 func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.TestAPI {
 	t.Helper()
-	_, api := humatest.New(t)
+	config := huma.DefaultConfig("test", "1.0.0")
+	problem.Configure(&config)
+	_, api := humatest.New(t, config)
+	api.UseMiddleware(problem.Middleware)
 	api.UseMiddleware(Authenticate(api, v))
 	api.UseMiddleware(Authorize(api, profiles))
 	handler := func(ctx context.Context, _ *struct{}) (*meOutput, error) {
@@ -139,12 +144,22 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 		Method:      http.MethodGet,
 		Path:        "/agreed",
 	}, Agreed), handler)
-	// 今後足す Poster などの条件の代わり。Agreed のビットを含めずに作る
+	// 今後足す Poster などの条件の代わり。Agreed のビットを含めずに、まだ使っていないビットで作る
 	huma.Register(api, Require(huma.Operation{
 		OperationID: "get-other-bit",
 		Method:      http.MethodGet,
 		Path:        "/other-bit",
-	}, Requirement(1<<1)), handler)
+	}, Requirement(1<<10)), handler)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-admin",
+		Method:      http.MethodGet,
+		Path:        "/admin",
+	}, Admin), handler)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-agreed-admin",
+		Method:      http.MethodGet,
+		Path:        "/agreed-admin",
+	}, Agreed|Admin), handler)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-bare",
 		Method:      http.MethodGet,
@@ -168,10 +183,15 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 	return api
 }
 
-// profilesOf は、渡された利用者 ID の行を返す ProfileEnsurer。agreed なら同意済みの行にする。
+// profilesOf は、渡された利用者 ID の一般の利用者の行を返す ProfileEnsurer。agreed なら同意済みの行にする。
 func profilesOf(agreed bool) ProfileEnsurerFunc {
+	return profilesWithRole("user", agreed)
+}
+
+// profilesWithRole は、渡された利用者 ID の、role の行を返す ProfileEnsurer。agreed なら同意済みの行にする。
+func profilesWithRole(role string, agreed bool) ProfileEnsurerFunc {
 	return func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
-		p := profile.Profile{ID: id, Role: "user"}
+		p := profile.Profile{ID: id, Role: role}
 		if agreed {
 			at := time.Now()
 			p.GuidelinesAgreedAt = &at
@@ -355,6 +375,62 @@ func TestMiddleware_Requirement(t *testing.T) {
 	}
 }
 
+// TestMiddleware_Admin は、管理者の条件（Admin）を付けた操作で、同意済みの管理者だけを通すことを確かめる（BE-14）。
+// 同意を先に確かめるので、未同意なら管理者かどうかにかかわらず 403 guidelines_required、
+// 同意済みの一般の利用者は 403 forbidden。Agreed と組み合わせても同じになる。
+func TestMiddleware_Admin(t *testing.T) {
+	tests := []struct {
+		name       string
+		role       string
+		agreed     bool
+		wantStatus int
+		wantCode   string
+	}{
+		{"同意済みの管理者は通す", profile.RoleAdmin, true, http.StatusOK, ""},
+		{"同意済みの一般の利用者は 403 forbidden", "user", true, http.StatusForbidden, "forbidden"},
+		{"未同意の管理者は 403 guidelines_required", profile.RoleAdmin, false, http.StatusForbidden, "guidelines_required"},
+		{"未同意の一般の利用者は 403 guidelines_required", "user", false, http.StatusForbidden, "guidelines_required"},
+	}
+	for _, path := range []string{"/admin", "/agreed-admin"} {
+		for _, tt := range tests {
+			t.Run(path+"/"+tt.name, func(t *testing.T) {
+				key := newSigningKey(t)
+				api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profilesWithRole(tt.role, tt.agreed))
+
+				resp := api.Get(path, "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+				if resp.Code != tt.wantStatus {
+					t.Fatalf("status = %d, want %d: %s", resp.Code, tt.wantStatus, resp.Body.String())
+				}
+				if tt.wantCode != "" {
+					if code, _ := decodeError(t, resp.Body.Bytes()); code != tt.wantCode {
+						t.Errorf("code = %q, want %q", code, tt.wantCode)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestMiddleware_AdminOnlyWhereRequired は、管理者でも、管理者の条件のない操作はふつうに通り、
+// 管理者の条件を付けていない操作に、一般の利用者が 403 forbidden にならないことを確かめる。
+func TestMiddleware_AdminOnlyWhereRequired(t *testing.T) {
+	for _, role := range []string{"user", profile.RoleAdmin} {
+		for _, path := range []string{"/me", "/agreed", "/bare"} {
+			t.Run(role+path, func(t *testing.T) {
+				key := newSigningKey(t)
+				api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profilesWithRole(role, true))
+
+				resp := api.Get(path, "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+				if resp.Code != http.StatusOK {
+					t.Errorf("status = %d, want %d: %s", resp.Code, http.StatusOK, resp.Body.String())
+				}
+			})
+		}
+	}
+}
+
 // TestMiddleware_ProfileErrors は、profiles の行を用意できないときの応答を確かめる。
 func TestMiddleware_ProfileErrors(t *testing.T) {
 	tests := []struct {
@@ -393,8 +469,11 @@ func TestMiddleware_ProfileErrors(t *testing.T) {
 }
 
 // TestMiddleware_ClientCanceled は、profiles の行を読んでいる間にクライアントが切断したら、
-// 500 にせず（5xx として記録せず）、本文を書かずに 499 で終えることを確かめる。
+// 500 にせず（5xx として記録せず）、499 で終えることを確かめる。
 func TestMiddleware_ClientCanceled(t *testing.T) {
+	var logs bytes.Buffer
+	problem.SetLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { problem.SetLogger(slog.New(slog.DiscardHandler)) })
 	key := newSigningKey(t)
 	reqCtx, cancel := context.WithCancel(context.Background())
 	profiles := ProfileEnsurerFunc(func(ctx context.Context, _ uuid.UUID) (profile.Profile, error) {
@@ -409,11 +488,11 @@ func TestMiddleware_ClientCanceled(t *testing.T) {
 	resp := httptest.NewRecorder()
 	api.Adapter().ServeHTTP(resp, req)
 
-	if resp.Code != statusClientClosedRequest {
-		t.Errorf("status = %d, want %d", resp.Code, statusClientClosedRequest)
+	if resp.Code != problem.StatusClientClosedRequest {
+		t.Errorf("status = %d, want %d", resp.Code, problem.StatusClientClosedRequest)
 	}
-	if resp.Body.Len() != 0 {
-		t.Errorf("body = %q, want empty", resp.Body.String())
+	if strings.Contains(logs.String(), `"msg":"error response"`) {
+		t.Errorf("client cancel is logged as a server error: %s", logs.String())
 	}
 }
 
@@ -452,6 +531,7 @@ func TestRequire(t *testing.T) {
 	}{
 		{"Authenticated", Authenticated, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests}},
 		{"Agreed", Agreed, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusForbidden}},
+		{"Admin", Admin, []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusForbidden}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -473,5 +553,32 @@ func TestRequire(t *testing.T) {
 	}
 	if len(errs) != 1 || len(metadata) != 1 {
 		t.Errorf("Require modified the caller's Errors %v or Metadata %v", errs, metadata)
+	}
+}
+
+// TestRequirementOf は、共通の確認で使う RequiresAuth と RequirementOf が、Authorize と同じ判断を返すことを確かめる。
+// Require を付けずに Security だけを宣言した操作は、付け忘れでも同意の確認を飛ばさないよう Agreed になる。
+func TestRequirementOf(t *testing.T) {
+	securityOnly := huma.Operation{Security: []map[string][]string{{SchemeName: {}}}}
+	tests := []struct {
+		name     string
+		op       huma.Operation
+		wantAuth bool
+		wantReq  Requirement
+	}{
+		{"Require(Authenticated)", Require(huma.Operation{}, Authenticated), true, Authenticated},
+		{"Require(Agreed)", Require(huma.Operation{}, Agreed), true, Agreed},
+		{"Security だけ", securityOnly, true, Agreed},
+		{"認証なし", huma.Operation{}, false, Agreed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := RequiresAuth(&tt.op); got != tt.wantAuth {
+				t.Errorf("RequiresAuth = %v, want %v", got, tt.wantAuth)
+			}
+			if got := RequirementOf(&tt.op); got != tt.wantReq {
+				t.Errorf("RequirementOf = %v, want %v", got, tt.wantReq)
+			}
+		})
 	}
 }

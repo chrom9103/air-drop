@@ -25,14 +25,12 @@ func (f ProfileEnsurerFunc) EnsureProfile(ctx context.Context, userID uuid.UUID)
 }
 
 // ProfileError は、profiles の読み書きのエラーを、レスポンスのエラーにする。
-// クライアントが切断した（ctx が Canceled）なら 499（5xx として記録しない）、利用者がいない（profile.ErrNotFound。
-// トークンの確認の後に削除された）なら 401、それ以外は 500。
+// 利用者がいない（profile.ErrNotFound。トークンの確認の後に削除された）なら 401、それ以外は 500。
 // 認証のミドルウェアとハンドラーの両方で使い、この対応を1か所にする。
-// DB のエラーの文言は返さない（5xx の原因は problem のロガーが型名だけ出す。利用者IDは出さない）。
-func ProfileError(ctx context.Context, err error) huma.StatusError {
+// クライアントの切断による 500 は、書き出すときに problem.Transform が 499 にする（5xx として記録しない）。
+// DB のエラーの文言は返さない（5xx の原因は problem が型名だけをログに出す。利用者IDは出さない）。
+func ProfileError(err error) huma.StatusError {
 	switch {
-	case errors.Is(ctx.Err(), context.Canceled):
-		return huma.NewError(statusClientClosedRequest, "client closed request", err)
 	case errors.Is(err, profile.ErrNotFound):
 		return huma.Error401Unauthorized(unauthorizedMessage)
 	default:

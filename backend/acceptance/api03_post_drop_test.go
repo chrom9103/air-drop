@@ -41,7 +41,7 @@ func TestAPI03_Auth(t *testing.T) {
 	checkGuidelinesRequired(t, h, api03Post)
 }
 
-// ニックネームが未設定のまま置こうとすると 403 nickname_required（API-01 の決まり）。
+// ニックネームが未設定のまま置こうとすると 403 nickname_required。
 func TestAPI03_NicknameRequired(t *testing.T) {
 	h := newHarness(t)
 	u := h.newUser(agreed())

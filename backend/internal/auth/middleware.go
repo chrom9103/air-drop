@@ -21,15 +21,11 @@ const SchemeName = "bearer"
 // unauthorizedMessage は、401 unauthorized の detail。トークンがない・正しくない・利用者がいない、を区別しない。
 const unauthorizedMessage = "missing or invalid access token"
 
-// statusClientClosedRequest は、クライアントが切断したリクエストに付けるステータス（Huma と同じ 499）。
-// 何も書かずに返すので、アクセスログに残るだけで、利用者には届かない。
-const statusClientClosedRequest = 499
-
 // Requirement は、エンドポイントに必要な認可の条件（docs/api/README.md §2 の認可レベル）。
 // Poster と Active は組み合わせて使うので、条件はビットで表し、| で組み合わせる。
 // Authenticated 以外の条件は、すべてガイドラインへの同意を前提にする（§2）。Authorize は、
 // Agreed のビットの有無にかかわらず、Authenticated 以外なら同意を確かめる。
-// 今あるのは Agreed だけ。Poster（nickname_required）などは、使うエンドポイントの PR で足す。
+// 今あるのは Agreed と Admin。Poster（nickname_required）などは、使うエンドポイントの PR で足す。
 type Requirement uint
 
 const (
@@ -38,6 +34,9 @@ const (
 	Authenticated Requirement = 0
 	// Agreed は、ガイドラインに同意していること。満たさなければ 403 guidelines_required。
 	Agreed Requirement = 1 << 0
+	// Admin は、管理者（profiles.role が admin）であること。満たさなければ 403 forbidden。
+	// 管理者も、ガイドラインへの同意が要る。未同意なら、管理者かどうかにかかわらず 403 guidelines_required。
+	Admin Requirement = 1 << 1
 )
 
 // requirementMetadataKey は、Operation.Metadata に認可の条件を入れるキー。
@@ -134,15 +133,10 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 		}
 
 		// 1. profiles の行を用意して読む（期限は profile.Store が付ける）
+		// クライアントの切断は、書き出すときに problem.Transform が 499 にする
 		p, err := profiles.EnsureProfile(ctx.Context(), id)
-		switch {
-		case err == nil:
-		case errors.Is(ctx.Context().Err(), context.Canceled):
-			// クライアントが切断した。サーバーの障害ではないので、5xx として記録しない
-			ctx.SetStatus(statusClientClosedRequest)
-			return
-		default:
-			se := ProfileError(ctx.Context(), err)
+		if err != nil {
+			se := ProfileError(err)
 			_ = huma.WriteErr(api, ctx, se.GetStatus(), se.Error(), err)
 			return
 		}
@@ -151,6 +145,11 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 		req := requirement(ctx.Operation())
 		if req != Authenticated && !p.Agreed() {
 			problem.WriteHuma(api, ctx, problem.GuidelinesRequired, "guidelines agreement required")
+			return
+		}
+		// 3. 管理者の条件は、同意を確かめた後に確かめる（未同意の利用者には、まず同意を求める）
+		if req&Admin != 0 && !p.IsAdmin() {
+			problem.WriteHuma(api, ctx, problem.Forbidden, "admin role required")
 			return
 		}
 
@@ -175,4 +174,16 @@ func requirement(op *huma.Operation) Requirement {
 		return req
 	}
 	return Agreed
+}
+
+// RequiresAuth は、op が認証（Security の bearer）を宣言しているかを返す。Authenticate と Authorize は、宣言した操作だけを確かめる。
+// 全エンドポイントに共通の確認（internal/server のテスト）で、確かめる操作を選ぶのに使う。
+func RequiresAuth(op *huma.Operation) bool {
+	return requiresAuth(op)
+}
+
+// RequirementOf は、Authorize が op に対して確かめる認可の条件を返す（Require を付けていなければ Agreed）。
+// 全エンドポイントに共通の確認（internal/server のテスト）で、403 を期待するかを決めるのに使う。
+func RequirementOf(op *huma.Operation) Requirement {
+	return requirement(op)
 }

@@ -33,7 +33,7 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `DATABASE_URL` | **Secret** | DB の接続文字列。Supavisor（トランザクションモード、ポート `6543`）を使う。統合テスト（`go test`）も使う | 開発用 Supabase | 開発用 Supabase | BE-01 |
 | `SUPABASE_URL` | Variable | Supabase のプロジェクト URL。JWKS の取得、Storage・管理 API の呼び出しに使う | 開発用 Supabase | 開発用 Supabase | BE-04 |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Secret** | Supabase のサービス権限のキー。新しい形式の **secret key（`sb_secret_…`）** を入れる（従来の `service_role` の JWT は使わない）。Storage の署名付き URL、利用者の削除に使う。`sb_secret_` で始まらなければ起動しない | 開発用 Supabase | 開発用 Supabase | BE-10 |
-| `INTERNAL_API_SECRET` | **Secret** | 内部 API（`/internal/...`）の共有の秘密鍵。`openssl rand -base64 32` などで作る | 任意の値 | ローカルとは別の値 | API-11 |
+| `INTERNAL_API_SECRET` | **Secret** | 内部 API（`/internal/...`）の共有の秘密鍵。`openssl rand -base64 32` などで作る。空なら起動しない | 任意の値 | ローカルとは別の値 | BE-16 |
 | `CORS_ALLOWED_ORIGINS` | Variable | CORS で許可するフロントのオリジン。複数あるときはカンマで区切る。スキームとホスト（とポート）だけを書き、末尾の `/`・パス・ワイルドカード（`*`）は書かない（書くと起動しない）。空ならどのオリジンも許可しない | `http://localhost:3000` | フロントの URL（`https://air-drop-frontend.<サブドメイン>.workers.dev`） | BE-05 |
 | `RATE_LIMIT_PER_MINUTE` | Variable | 利用者ごとに1分あたりに受け付けるリクエスト数の上限。省略時 `60`（仮） | 省略 | 省略（値を決めたら登録） | BE-05 |
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | Variable | Storage の署名付き URL（アップロード用・読み取り用）の有効期限（秒）。省略時 `600`（仮） | 省略 | 省略（値を決めたら登録） | BE-10 |
@@ -92,7 +92,7 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 - Workload Identity 連携を使うので、GCP のサービスアカウントのキー（JSON）は登録しません。
 - マイグレーションは開発用 Supabase のダッシュボードで手動で適用するので（[db.md](./db.md#5-マイグレーション)）、DB に書き込むためのワークフロー用の Secret はありません。
 - 今のワークフローで Secret を使うのは、`backend.yaml` の統合テスト（`DATABASE_URL`）と、`frontend-deploy.yaml` のデプロイ（`CLOUDFLARE_API_TOKEN`）と、`backend-deploy.yaml` のデプロイ（`DATABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY`・`INTERNAL_API_SECRET`）です。統合テストとフロントのデプロイは、Secret が空だと失敗します。
-- `backend-deploy.yaml` は、空の Secret・Variable を Cloud Run に渡しません。コードがまだ読まない値（`SUPABASE_SERVICE_ROLE_KEY`・`INTERNAL_API_SECRET`）は、未登録でもデプロイできます。`CORS_ALLOWED_ORIGINS` が未登録だと、デプロイはできますが、ブラウザ（フロント）から API を呼べません。`DATABASE_URL`・`SUPABASE_URL` が空だと、API が起動せずデプロイが失敗します。
+- `backend-deploy.yaml` は、空の Secret・Variable を Cloud Run に渡しません。`CORS_ALLOWED_ORIGINS` が未登録だと、デプロイはできますが、ブラウザ（フロント）から API を呼べません。`DATABASE_URL`・`SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY`・`INTERNAL_API_SECRET` が空だと、API が起動せずデプロイが失敗します。
 - `frontend-deploy.yaml` は `NEXT_PUBLIC_` で始まる Variables をビルド時に渡します。未登録の値は空でビルドされます（`NEXT_PUBLIC_API_URL` が空のときは、ローカル用の既定値 `http://localhost:8080` になります）。
 
 ---

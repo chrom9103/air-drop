@@ -44,6 +44,214 @@
         },
         "type": "object"
       },
+      "CatchList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CatchList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる",
+            "items": {
+              "$ref": "#/components/schemas/DropListItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CatchRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position",
+            "description": "現在地（docs/api/README.md §3.1）"
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "type": "object"
+      },
+      "DisplayPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "description": "緯度",
+            "format": "double",
+            "type": "number"
+          },
+          "lng": {
+            "description": "経度",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "DropListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "description": "投稿時の表示名",
+            "type": "string"
+          },
+          "display_position": {
+            "$ref": "#/components/schemas/DisplayPosition",
+            "description": "ぼかした位置。地図上の位置へ飛ぶのに使う"
+          },
+          "expires_at": {
+            "description": "寿命が尽きる時刻",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Drop の ID",
+            "format": "uuid",
+            "type": "string"
+          },
+          "in_range": {
+            "description": "今の位置から 25m ＋ 誤差 以内か。クエリで位置を渡さなければ null",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "preview": {
+            "$ref": "#/components/schemas/DropPreview",
+            "description": "中身の見出し"
+          }
+        },
+        "required": [
+          "id",
+          "expires_at",
+          "display_name",
+          "preview",
+          "display_position",
+          "in_range"
+        ],
+        "type": "object"
+      },
+      "DropPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "has_audio": {
+            "description": "音声があるか",
+            "type": "boolean"
+          },
+          "has_image": {
+            "description": "画像があるか",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "本文。ないときは null",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "has_image",
+          "has_audio"
+        ],
+        "type": "object"
+      },
+      "DropView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/DropView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "audio_duration_ms": {
+            "description": "音声の長さ（ミリ秒）。ないときは null",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "audio_url": {
+            "description": "音声の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body_text": {
+            "description": "本文（140字以内）。ないときは null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "description": "投稿時の表示名",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "寿命が尽きる時刻",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Drop の ID",
+            "format": "uuid",
+            "type": "string"
+          },
+          "image_url": {
+            "description": "画像の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_mine": {
+            "description": "自分の Drop か",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "body_text",
+          "image_url",
+          "audio_url",
+          "audio_duration_ms",
+          "expires_at",
+          "display_name",
+          "is_mine"
+        ],
+        "type": "object"
+      },
       "HealthOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -159,6 +367,109 @@
         },
         "required": [
           "nickname"
+        ],
+        "type": "object"
+      },
+      "O2Request": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/O2Request.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position",
+            "description": "現在地（docs/api/README.md §3.1）"
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "type": "object"
+      },
+      "O2Result": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/O2Result.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "延びた後の寿命が尽きる時刻",
+            "format": "date-time",
+            "type": "string"
+          },
+          "o2": {
+            "$ref": "#/components/schemas/O2Tank",
+            "description": "送った後の O2 のタンク"
+          }
+        },
+        "required": [
+          "expires_at",
+          "o2"
+        ],
+        "type": "object"
+      },
+      "O2Tank": {
+        "additionalProperties": false,
+        "properties": {
+          "ready": {
+            "description": "満タンか（満タンのときだけ O2 を送れる）",
+            "type": "boolean"
+          },
+          "ready_at": {
+            "description": "タンクが満タンになる時刻。満タンなら null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ready",
+          "ready_at"
+        ],
+        "type": "object"
+      },
+      "Position": {
+        "additionalProperties": false,
+        "properties": {
+          "accuracy_m": {
+            "description": "位置の誤差（m）。Geolocation API の coords.accuracy をそのまま送る",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "lat": {
+            "description": "緯度",
+            "format": "double",
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lng": {
+            "description": "経度",
+            "format": "double",
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "accuracy_m"
         ],
         "type": "object"
       },
@@ -280,7 +591,415 @@
         ]
       }
     },
+    "/v1/drops/{id}": {
+      "get": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。拾っていない他人の Drop、寿命が尽きた・非表示の Drop、存在しない Drop は 404 not_found（区別しない）。署名付き URL の期限が切れたら、呼び直して新しい URL をもらう。",
+        "operationId": "get-drop",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "拾った Drop か自分の Drop の中身を返す",
+        "tags": [
+          "drops"
+        ]
+      }
+    },
+    "/v1/drops/{id}/catch": {
+      "post": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected、Drop との距離が 25m ＋ 誤差より遠ければ 422 out_of_range。寿命が尽きた・非表示・存在しない Drop は 404 not_found。すでに拾った Drop をもう一度拾っても、結果は変わらない。",
+        "operationId": "catch-drop",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drop を拾い、中身を返す",
+        "tags": [
+          "drops"
+        ]
+      }
+    },
+    "/v1/drops/{id}/o2": {
+      "post": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命を 3 時間延ばす（残り 7 日を超えた分は切り捨てる）。自分の Drop にも送れる。タンクが満タンでなければ 409 tank_not_full。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected、Drop との距離が 25m ＋ 誤差より遠ければ 422 out_of_range。寿命が尽きた・非表示・存在しない Drop は 404 not_found。",
+        "operationId": "send-o2",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/O2Request"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/O2Result"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drop に O2 を送り、寿命を延ばす",
+        "tags": [
+          "drops"
+        ]
+      }
+    },
     "/v1/me": {
+      "delete": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required。未同意で使えるようにするかは未決）。Supabase の管理 API で利用者を削除し、連鎖削除でその人のデータをすべて消す。画像・音声のファイルは、削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
+        "operationId": "delete-me",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "アカウントを削除する",
+        "tags": [
+          "me"
+        ]
+      },
       "get": {
         "description": "ガイドラインに未同意でも使える。profiles に行がなければ作る（作成直後は満タン、ニックネームは未設定）。",
         "operationId": "get-me",
@@ -417,6 +1136,123 @@
           }
         ],
         "summary": "ニックネームを設定・変更する",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/catches": {
+      "get": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命が残っているものだけを、残り寿命が短い順に返す。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。",
+        "operationId": "list-my-catches",
+        "parameters": [
+          {
+            "description": "現在地の緯度。in_range を判定するときに渡す",
+            "explode": false,
+            "in": "query",
+            "name": "lat",
+            "schema": {
+              "description": "現在地の緯度。in_range を判定するときに渡す",
+              "format": "double",
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "description": "現在地の経度",
+            "explode": false,
+            "in": "query",
+            "name": "lng",
+            "schema": {
+              "description": "現在地の経度",
+              "format": "double",
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          },
+          {
+            "description": "位置の誤差（m）",
+            "explode": false,
+            "in": "query",
+            "name": "accuracy_m",
+            "schema": {
+              "description": "位置の誤差（m）",
+              "format": "double",
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatchList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "拾った Drop の一覧を返す",
         "tags": [
           "me"
         ]

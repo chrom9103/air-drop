@@ -26,7 +26,27 @@ backend/
 - Huma のルートの外で起きたエラー（panic、どのルートにも当たらないリクエスト）も、`internal/server` で Huma と同じエラー形式（RFC 9457）にして返します。405 は、`Allow` ヘッダーを付けるため chi の既定のまま返します（chi は、独自の 405 のハンドラーには許可するメソッドを渡さない）。
 - `internal/logging` はロガーの作成だけを行い、HTTPやchiには依存しません。
 - エンドポイントはリソースごとのパッケージ（`internal/health`、`internal/drop` など）に置き、`Register(api huma.API)` で登録します。依存（DB、認証、ロガーなど）があるリソースは、依存を持つ構造体を作り、その `Register` メソッドで登録します。
-- リソースのテストは、`testutil.NewAPI(t)`（中身は `humatest.New(t, server.APIConfig())`）で本番と同じHumaの設定を使います。
+- パッケージは、URL ではなく**扱うデータと依存**で分けます。
+  - `internal/drop`：利用者が Drop を扱うものすべて（置く・拾う・読む・O2・通報・削除）。`/v1/me/drops`・`/v1/me/catches` も Drop の一覧なので、ここに置きます。
+  - `internal/admin`：管理者の操作（`/v1/admin/...`、API-09）。
+  - `internal/me`：`/v1/me` のうち `profiles` だけを扱うもの（状態・同意・ニックネーム）。
+  - 依存が違うものは分けます（アカウント削除は `internal/account`、ファイル掃除は `internal/cleanup`、アップロードは `internal/upload`）。
+- パッケージの中は、**タスクごとに1ファイル**にします（`internal/drop` なら `place.go`（API-03）、`read.go`（API-04）、`o2.go`（API-05）、`mine.go`（API-06）、`catches.go`（API-07）、`report.go`（API-08）。一覧はパッケージの説明にあります）。
+  - 依存を持つ構造体と `Register` は `drop.go` などパッケージ名のファイルに置き、`Register` は各ファイルの `registerXxx` を呼ぶだけにします。骨組みのタスク（API-xx-0）は、ここに1行足します。
+  - 複数のタスクで使う部分は、役割の名前のファイルに置きます（例：レスポンスを作る `view.go`）。
+  - テストもファイルと同じ名前にし（`read.go` → `read_test.go`）、パッケージの中で共通の道具は `fixtures_test.go` に置きます。
+  - SQL（`backend/queries/`）も同じ単位で分けます（`drop_read.sql`、`drop_place.sql` など）。sqlc はファイルごとに生成するので、並行して作業しても生成コードがぶつかりにくくなります。
+- 複数のエンドポイントで繰り返す手順は、共通の部品を使います。
+  - トランザクション：`database.InTx(ctx, db, timeout, fn)`。Begin・期限・ロールバック・コミットをまとめ、`fn` がエラーを返せばロールバックします（位置の確認で記録した位置も取り消される）。
+  - エラー：ハンドラーは、返すエラーを `problem.OrInternal(err)` に通します。404・422 などのレスポンスのエラーはそのまま、DB・Storage の失敗は原因を付けた 500 になります。
+  - sqlc の引数の UUID：`database.UUID(id)`。
+- 依存は `server.Deps`（`internal/server`）にまとめて、`server.New(logger, verifier, deps, opts)` と `server.RegisterAll(api, deps)` に渡します（BE-11）。持っているのは、DB（`database.DB`）、`profiles` の読み書き（`server.Profiles`）、Storage（`server.Storage`）、位置の確認（`*location.Checker`）です。
+  - エンドポイントが新しい依存を使うときは、`server.Deps` にフィールドを足して `Deps.Validate` に確認を足し、`cmd/api/main.go` と受け入れテストの `buildHandler`（`acceptance/harness_test.go`）で値を渡します。`Validate` の直し忘れは `TestDeps_ValidateChecksEveryField` が見つけます。
+  - `cmd/api` と `buildHandler` は、`server.New` の前に `deps.Validate()` を呼びます。依存の渡し忘れは、そのエンドポイントを呼んだときに初めて 500 になり、`/health` では気づけないため、起動時（受け入れテストでは開始時）に止めます。`server.New` は確かめないので、`internal/server` のテストは使う依存だけを渡せばよいです。
+  - 今ある依存の別の操作（Storage の読み取り用の URL など）を使うときは、フィールドを足さずに、`server.Profiles`・`server.Storage` のインターフェースにメソッドを足します。
+  - エンドポイントの登録では依存を呼ばないので、OpenAPI の生成（`cmd/openapi`）では空の `server.Deps{}` を渡します。
+- Huma の設定（`apiconfig.Config`）と、Huma のミドルウェアを付ける順番（`apiconfig.UseMiddleware`）は `internal/apiconfig` にあり、本番（`server.New`）とテスト（`internal/testutil`）が同じものを使います。`internal/server` はすべてのリソースのパッケージを import するので、リソースのパッケージのテストからは import できないためです。
+- リソースのテストは、`testutil.NewAPI(t)`（設定だけ）か `testutil.NewHandlerAPI(t, profiles)`（設定と認証・認可のミドルウェア）で、本番と同じ組み立てを使います（[ハンドラーのテスト](#ハンドラーのテスト)）。
 - DBを使うリソースは、`*pgxpool.Pool` ではなく `database.DB`（`sqlcgen.DBTX` ＋ `Begin`）を受け取ります。本番ではプールを、統合テストではトランザクションを渡します。
 - Humaは型名からOpenAPIのスキーマ名を作り、パッケージ名を含めません。名前が重なると起動時に失敗するので、入出力の型名にはリソース名を含めます（例：`healthOutput`）。
 
@@ -43,13 +63,16 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
    - SupabaseのJWKSでJWTの署名と有効期限を検証し、`sub` を利用者IDとして使う（lestrrat-go/jwx。AuthWebAppと同じ検証方式）。
    - `profiles` に行がなければ作成する。
    - サービス権限で接続しRLSを素通りするので、**権限チェックは必ずGo側で行う**（ガイドラインへの同意、ニックネーム、投稿停止、自分のDropか、管理者か）。
-   - ミドルウェアは、`auth.Authenticate`（トークンを確かめ、利用者IDを context に入れる。DB は使わない）→ レート制限 → `auth.Authorize`（`profiles` の行を用意して読み、認可の条件を確かめる）の順に付ける（`server.New`）。上限を超えたリクエストは DB を使わずに断り、認可で断るリクエストも上限に数える。
-   - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` や `auth.Require(op, auth.Agreed)` で付ける。`Require` は Security（bearer）と、ミドルウェアが返しうるエラー（401・429、条件があれば 403）を `op.Errors` に足し、OpenAPI に載せる。Poster・Active は、使うエンドポイント（API-03 など）で `auth.Requirement` に足す。Authenticated 以外の条件は、どれもガイドラインへの同意を前提にする（`auth.Authorize` は、Authenticated 以外なら同意を確かめる）。Security は直接書かず `Require` で付ける。付け忘れて Security だけを書いた操作は、同意の確認を飛ばさないよう `auth.Agreed` として扱う（403 は `op.Errors` に入らない）。
-   - `auth.Authorize` は、読んだ `profiles` の行を context に入れる。ハンドラーは `auth.CurrentProfile` で取り出し、自分の行を読み直さない。利用者が消えていれば（トークンの確認の後に削除された）401、クライアントが切断したら 5xx にせず 499 で終える。
+   - ミドルウェアは、`problem.Middleware`（エラーの書き出し。§5）→ `auth.AuthenticateInternal`（内部 API の秘密鍵。下）→ `auth.Authenticate`（トークンを確かめ、利用者IDを context に入れる。DB は使わない）→ レート制限 → `auth.Authorize`（`profiles` の行を用意して読み、認可の条件を確かめる）の順に付ける（`apiconfig.UseMiddleware`）。上限を超えたリクエストは DB を使わずに断り、認可で断るリクエストも上限に数える。
+   - 内部 API（`/internal/...`、API-11）は、利用者の JWT ではなく共有の秘密鍵（`INTERNAL_API_SECRET`）の Bearer で認証する（BE-16）。登録時に `auth.RequireInternal(op)` を付ける。`RequireInternal` は操作を `Hidden` にして OpenAPI から外し、Security を外し（JWT を受け付けず、`auth.Authenticate`・レート制限・`auth.Authorize` は素通りする）、401 を `op.Errors` に足す。`auth.AuthenticateInternal` は、印のある操作か、パスが `/internal/` で始まる操作（付け忘れても素通りさせない）だけ確かめ、Bearer を SHA-256 にしてから `crypto/subtle` で秘密鍵と比べる（時間から中身も長さも分からない）。一致しなければ 401 `unauthorized`。秘密鍵と受け取った値は、ログにもエラーにも出さない。ハンドラーのテストでは `testutil.InternalBearer()` を送る。
+   - 認可の条件（[api/README.md](./api/README.md#認可レベル)）は、エンドポイントの登録時に `auth.Require(op, auth.Authenticated)` や `auth.Require(op, auth.Agreed)` で付ける。`Require` は Security（bearer）と、ミドルウェアが返しうるエラー（401・429、条件があれば 403）を `op.Errors` に足し、OpenAPI に載せる。管理者だけが使う操作（`/v1/admin/...`、API-09）は `auth.Require(op, auth.Admin)` で付ける。`auth.Authorize` は同意を確かめた後に `profiles.role` が `admin`（`profile.Profile.IsAdmin`）かを確かめ、そうでなければ 403 `forbidden` にする。未同意の利用者は、管理者かどうかにかかわらず 403 `guidelines_required` になる（BE-14）。Poster・Active は、使うエンドポイント（API-03 など）で `auth.Requirement` に足す。Authenticated 以外の条件は、どれもガイドラインへの同意を前提にする（`auth.Authorize` は、Authenticated 以外なら同意を確かめる）。Security は直接書かず `Require` で付ける。付け忘れて Security だけを書いた操作は、同意の確認を飛ばさないよう `auth.Agreed` として扱う（403 は `op.Errors` に入らない）。
+   - `auth.Authorize` は、読んだ `profiles` の行を context に入れる。ハンドラーは `auth.CurrentProfile` で取り出し、自分の行を読み直さない。利用者が消えていれば（トークンの確認の後に削除された）401、それ以外の失敗は 500（クライアントの切断は §5 の仕組みで 499 になる）。
    - `profiles` の型と読み書きは `internal/profile` に置く（`profile.Profile`、`profile.Store`）。`Store` は DB の呼び出しごとに `profile.QueryTimeout`（5秒）の期限を付け、利用者がいなければ `profile.ErrNotFound` を返す。
-   - ハンドラーで `profiles` の書き換え（`profile.Store`）が失敗したら、`auth.ProfileError(ctx, err)` でレスポンスにする（クライアントが切断したら 499、利用者がいなければ 401、それ以外は 500。ミドルウェアと同じ対応）。
+   - ハンドラーで `profiles` の書き換え（`profile.Store`）が失敗したら、`auth.ProfileError(err)` でレスポンスにする（利用者がいなければ 401、それ以外は 500。ミドルウェアと同じ対応）。
    - `/v1/me`（`internal/me`、API-01）：`GET` は `auth.CurrentProfile` の行から状態を作り、DB を読み直さない。O2 のタンクは `profile.TankRefill`（1時間）で満タンになるとして計算する。`PATCH` のボディの形の誤りは Huma の検証が 400 にし、ハンドラーは前後の空白を除いた文字数（コードポイントで1〜16字、`me.NicknameMaxRunes`）と U+0000（DB に保存できない）を確かめる。除く空白はフロントの検査（JavaScript の `trim`）と揃える（`unicode.IsSpace` から U+0085 を外し、U+FEFF を足したもの）。`POST /v1/me/guidelines-agreement` は、仮で `GET /v1/me` と同じ形を 200 で返す（レスポンスは未定）。
+   - `DELETE /v1/me`（`internal/account`、API-10）：アカウント削除だけは、`profiles` ではなく Supabase Auth の管理 API を使うので、`internal/me` と分ける。`server.Deps.AuthAdmin`（本番は `authadmin.Client`）の `DeleteUser` で `auth.users` の行を消すと、`profiles` → `drops` などが連鎖で消え、画像・音声のパスは `drops` の削除のトリガー（`drops_enqueue_cleanup`、DB-09）が `storage_cleanup` に入れる（Storage は呼ばない）。成功時のレスポンスは未定で、仮で 204 No Content。未同意の利用者に使わせるかは未決で、今の規則どおり 403 `guidelines_required`。API-10-0 は骨組み（登録と仮のハンドラー）で、処理は API-10-1 で書く。
    - ミドルウェアで、ステータスだけでは決まらない `code`（403 の `guidelines_required` など）を返すときは `problem.WriteHuma` を使う（`huma.WriteErr` はステータスから `code` を決めるため）。
+   - Supabase Auth の管理 API の部品（`internal/authadmin`、BE-15）：アカウント削除（`DELETE /v1/me`、API-10）で使う。`DeleteUser` は、サービス権限のキー（`apikey` ヘッダー。Storage と同じ）で `DELETE /auth/v1/admin/users/{id}` を呼び、`auth.users` の行を消す（連鎖削除でその人のデータが消える）。利用者がいなければ（404）`authadmin.ErrUserNotFound` を返し、どう扱うかは呼ぶ側が決める。それ以外の失敗は `authadmin.StatusError`（処理名と HTTP ステータス）。URL は利用者 ID を含むので、エラーには URL・利用者 ID・キー・応答本文を含めない。外部のパッケージは使わない。Auth の管理 API が `apikey` だけで通るかは、開発用 Supabase では未確認（推定）。`server.Deps` への配線は、使うエンドポイントを作る API-10 で行う。
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
    - しきい値は設定値にし、当面は仮の値（誤差50m）で作る。
@@ -61,13 +84,22 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
      - 返す URL は `<SUPABASE_URL>/storage/v1/object/...` の絶対 URL で、期限（`STORAGE_SIGNED_URL_TTL_SECONDS`、仮：10分）を一緒に返す。アップロード用の URL は Supabase 側で期限が2時間に決まる（開発用 Supabase で確かめた。指定する方法は見つかっていない）ので、返す期限より長く使える。
      - `NewObjectPath` でパス（`<user_id>/<uuid>.<拡張子>`）を作り、`IsOwnedBy` で自分のフォルダのパスかを確かめる。
      - エラーには処理名と HTTP ステータスだけを含め、署名付き URL・パス（利用者 ID を含む）・キー・Storage の応答本文は含めない。`SignedURL` は文字列にしたりログに渡したりしても URL を出さない。
-   - `/v1/uploads`（`internal/upload`、API-02）：ボディの形の誤り（`kind` が `image`・`audio` 以外、`size_bytes` が 1 未満など）は Huma の検証が 400 にし、ハンドラーは `kind` と `content_type` の組み合わせとサイズの上限（`upload.ImageMaxBytes`・`upload.AudioMaxBytes`。DEC-08 で決まった値なので設定値にしない）を確かめる。`content_type` は `mime.ParseMediaType` でパラメーター（`;codecs=opus` など）を除き、小文字にして比べ、拡張子もここから決める。`server.New` には `upload.Signer`（本番は `storage.Client`）を渡す。Storage の失敗は 500、発行の途中でクライアントが切断したら 499。
-   - `/internal/storage-cleanup` で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。
+   - `/v1/uploads`（`internal/upload`、API-02）：ボディの形の誤り（`kind` が `image`・`audio` 以外、`size_bytes` が 1 未満など）は Huma の検証が 400 にし、ハンドラーは `kind` と `content_type` の組み合わせとサイズの上限（`upload.ImageMaxBytes`・`upload.AudioMaxBytes`。DEC-08 で決まった値なので設定値にしない）を確かめる。`content_type` は `mime.ParseMediaType` でパラメーター（`;codecs=opus` など）を除き、小文字にして比べ、拡張子もここから決める。`server.Deps.Storage`（本番は `storage.Client`）の `SignUpload` を使う。Storage の失敗は 500（発行の途中でクライアントが切断したら、§5 の仕組みで 499 になる）。
+   - `/v1/drops`（`internal/drop`）：拾う（`POST /v1/drops/{id}/catch`）と読む（`GET /v1/drops/{id}`）は `read.go` にある（API-04）。骨組み（API-04-0）の後、拾う（`catchDrop`）を API-04-1、読む（`getDrop`）を API-04-2 で書いた。拾うは、1つのトランザクション（`database.InTx`。期限は `dbTimeout` 5秒）で、位置の確認（`location.Verify`）→ `GetCatchableDrop`（`backend/queries/drop_read.sql`。表示中で寿命が残る Drop を `for share` で読み、正確な位置との距離が 25m ＋ 誤差 以内かも返す。時刻は Go から渡す）→ 自分の Drop でなければ `InsertCatch`（`on conflict do nothing`）の順に行う。行がなければ 404 `not_found`、範囲外なら 422 `out_of_range` で、どちらもロールバックして位置の記録も取り消す。署名付き URL はコミットした後で発行し（トランザクションの中で Storage を待たない）、失敗したら 500（拾った記録は残るが、もう一度拾っても結果は変わらない）。読むは、位置を使わず、`GetReadableDrop`（表示中で寿命が残り、自分の Drop か拾った記録（`catches`）がある Drop を読む。時刻は Go から渡す）を1回呼ぶだけなので、トランザクションは張らない（期限は `dbTimeout`）。行がなければ 404 `not_found`（拾っていない他人の Drop・寿命が尽きた・非表示・存在しないを区別しない。非表示の自分の Drop を本人に見せるかは未決で、決まるまでは本人にも 404）。行からレスポンスを作る部分（`view.go` の `dropContent` → `view`）は、拾うと読むで共通にし、署名付き URL の発行に失敗したら 500。依存は `server.Deps` の DB・位置の確認・Storage（`drop.ReadSigner`。画像と音声の読み取り用の署名付き URL を `SignReadMany` で1回で発行する）。パスの ID は `format:"uuid"` で Huma が検証し、UUID でなければ 400 `invalid_request`（入力の型に直接書く。共通の構造体に埋め込むと Huma が `format` を検証しない）。レスポンスの `dropView` は、投稿者の ID・正確な位置・作成日時・O2 の回数を持たない。
+   - 拾った Drop の一覧（`GET /v1/me/catches`）は `internal/drop` の `catches.go` にある（API-07。パスは `/v1/me` だが、Drop の一覧なので `internal/drop` に置く）。骨組み（API-07-0）で入出力の型と登録を作り、処理（`listCatches`）は API-07-1 で書く（今は 501）。一覧の項目（`DropListItem`・`DropPreview`・`DisplayPosition`）は `view.go` に置き、`GET /v1/me/drops`（API-06）でも使う。クエリの位置（`lat`・`lng`・`accuracy_m`）は任意で、範囲は Huma のタグで検証し、渡したかどうかは入力の型の `Resolve`（`positionQuery`）で確かめる。一部だけを渡したときは 400 `invalid_request`（仕様書に書かれていないため、docs/api/README.md §5 の「入力の形の誤りは 400」に合わせた）。依存は DB と時刻だけなので、`server.Deps` は変えていない。
+   - `/internal/storage-cleanup`（`internal/cleanup`、API-11）で削除待ちのファイルを消す（GitHub Actionsから呼ぶ）。`auth.RequireInternal` で登録し、共有の秘密鍵で認証して OpenAPI に載せない。依存は `server.Deps` の DB と Storage（`cleanup.Deleter`。本番は `storage.Client` の `Delete`）。`storage_cleanup` の行は、`drops` の削除のトリガー（`drops_enqueue_cleanup`、DB-09）が入れる。成功時のレスポンスは未定で、仮で 204 No Content。アップロードしたのに投稿されなかったファイルも掃除するかは未決。API-11-0 は骨組み（登録と仮のハンドラー）で、処理は API-11-1 で書く。
+   - O2 を送る（`POST /v1/drops/{id}/o2`）は `internal/drop` の `o2.go` にある（API-05）。骨組み（API-05-0）で入出力の型（`O2Request`・`O2Result`・`O2Tank`）と登録を作り、処理（`sendO2`）は API-05-1 で書く（今は 501）。固有のエラーは 404・409（`tank_not_full`）・422（位置の失敗と `out_of_range`）。`O2Tank` は `GET /v1/me` の `MeO2State` と同じ形。依存は拾うと同じ（DB・位置の確認・時刻）なので、`server.Deps` は変えていない。認可レベルは仕様では `Active` だが、`Active`（投稿停止中でない）は第2段階で効くもので `auth` にまだないため、`auth.Agreed` で登録している。
 5. **エラー・OpenAPI**:
    - エラーはRFC 9457形式＋ `code` で返す（[api/README.md](./api/README.md#32-レスポンスとエラー)）。
    - Huma の `ErrorDetail` と `errors` 配列はAPIレスポンスに含めない（[logging-and-errors.md](./logging-and-errors.md#32-backend-の-api-エラーレスポンス)）。
    - 入力の検証は Huma に任せ、エンドポイントごとにボディを読み直さない。Huma が作る検証のエラー（422）、大きすぎるボディ（413）、読めない Content-Type（415）は、`internal/problem` が `huma.NewError` の中で `400 invalid_request` にする。ボディのキーは大文字小文字を区別して検証し（`huma.ValidateStrictCasing`）、スキーマにないキーは Huma の既定（`additionalProperties: false`）で断る。位置の失敗の 422 は `problem.New` で作るので、変わらない。
-   - Huma は、`op.Errors` があり、パラメーターかボディを持つ操作の OpenAPI に 422 を足す。`problem.DocumentRequestErrors`（`server.APIConfig` で `OnAddOperation` に付ける）が、その 422 を 400 に付け替える。位置の失敗を返す操作は、`op.Errors` に自分で 422 を入れれば、422 も残る。
+   - Huma は、`op.Errors` があり、パラメーターかボディを持つ操作の OpenAPI に 422 を足す。`problem.DocumentRequestErrors`（`apiconfig.Config` が `problem.Configure` で `OnAddOperation` に付ける）が、その 422 を 400 に付け替える。位置の失敗を返す操作は、`op.Errors` に自分で 422 を入れれば、422 も残る。
+   - 5xx の原因のログと、クライアントの切断の扱いは、レスポンスを書き出す1か所（`problem.Transform`。`apiconfig.Config` が `problem.Configure` で Huma の Transformers に付ける）で決める（#154）。ハンドラーやミドルウェアは、切断かどうかを見ずに、原因の `err` を付けた 500（`huma.Error500InternalServerError("internal server error", err)` など）を返すだけでよい。
+     - `huma.NewError`（`problem.newError`）はエラーを作るだけで、ログを出さない。原因はレスポンスに出さないフィールドに持つ。作っただけで書き出さないエラーや、作り直して `huma.WriteErr` に渡したエラーで、ログが重ならない。
+     - 5xx を書き出すとき、リクエストの context が Canceled で、**かつ**原因が `context.Canceled` を包んでいれば、クライアントの切断として 499 にし、原因のログを出さない（アクセスログには WARN の 499 が残る）。どちらかが欠ければ 500 のまま記録する。DB の本当のエラーが切断と重なったとき、障害を 499 に埋もれさせないため。`profile.Store` などが付ける期限切れ（`context.DeadlineExceeded`）も 500。
+     - それ以外の 5xx は、原因の型名（`error_type`）と、PostgreSQL のエラーなら SQLSTATE（`sqlstate`）を、1行の `error response` のログに出す（[logging-and-errors.md](./logging-and-errors.md#31-backend-のログ)）。
+     - Huma は本文を変換してからステータスを書くので、499 への差し替えは `problem.Middleware`（ミドルウェアの最初に付ける）が行う。付けていない API では、切断も 500 として記録する（障害を見逃さない側に倒す）。ハンドラーのテストでも、`problem.Configure` と `problem.Middleware` を付ける。
+     - Huma を通らない `problem.Write`（chi の 404、panic の 500）は原因を持たないので、原因のログは出さない（panic は `middleware.Recover` がログに出す）。
    - リポジトリ直下で `go -C backend run ./cmd/openapi` を実行してHumaから `backend/openapi.json` を出力し、Orvalでフロントの型とFetch関数を生成する。`go -C backend` が生成コマンドの作業ディレクトリを `backend/` に固定する。CIで生成差分を検査する。
 6. **CORS・レート制限**:
    - CORSはフロントのURL（`*.workers.dev` のオリジン）だけ許可する。ワイルドカード（`*.workers.dev` 全体）は許可しない。利用者ごとに総リクエスト数の上限をかける。
@@ -78,7 +110,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 - **WebSocketを持たない**。リアルタイムはすべてSupabase Realtimeに任せる。
 - **投稿者のIDと正確な位置をレスポンスに含めない**。
 - ロガーは個人情報を出さない（[logging-and-errors.md](./logging-and-errors.md)）。
-- 各エンドポイントのPRには、統合テストとフロント用の型の再生成を含める。
+- 各エンドポイントのPRには、統合テストとフロント用の型の再生成を含める。画面の実装は、対応するFEタスクで行ってよい。
 
 ---
 
@@ -98,8 +130,12 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | 位置のぼかしの幅（`LOCATION_BLUR_RADIUS_M`） | 地図に出す位置をずらす最大の距離（仮：5m） |
 | 利用者ごとのリクエスト数の上限（`RATE_LIMIT_PER_MINUTE`） | 1分あたりの回数（仮：60回） |
 
+<<<<<<< HEAD
 起動時に読み込むのは次の11です（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05、ぼかす幅は BE-09、
 サービス権限のキーと署名付きURLの期限は BE-10 で追加）。
+=======
+起動時に読み込むのは次の11です（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05、サービス権限のキーと署名付きURLの期限は BE-10、内部APIの秘密鍵は BE-16 で追加）。
+>>>>>>> origin/main
 
 | 環境変数 | 説明 | 省略時 |
 | :--- | :--- | :--- |
@@ -108,6 +144,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | `DATABASE_URL` | DBの接続文字列。未設定ならエラーで起動しない。起動時に接続を確かめ、失敗したら起動を止める | 必須 |
 | `SUPABASE_URL` | SupabaseのプロジェクトURL。`https://` で始まらなければエラーで起動しない。起動時にJWKSを取得し、失敗したら起動を止める | 必須 |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabaseのサービス権限のキー。新しい形式のsecret keyでなければ（`sb_secret_` で始まらなければ）エラーで起動しない | 必須 |
+| `INTERNAL_API_SECRET` | 内部API（`/internal/...`）の共有の秘密鍵。空ならエラーで起動しない | 必須 |
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | Storageの署名付きURLの有効期限（秒）。正の整数でなければエラーで起動しない | `600`（仮。[api/README.md](./api/README.md#6-未決事項) の未決） |
 | `LOCATION_BLUR_RADIUS_M` | 地図に出す位置（`display_location`）を、元の位置からずらす最大の距離（m）。正の数でなければエラーで起動しない | `5`（仮。QA-01の実測から見直す） |
 | `LOCATION_MAX_ACCURACY_M` | 位置の確認で受け付ける誤差の上限（m）。正の数でなければエラーで起動しない | `50`（仮。DEC-06で決める） |
@@ -138,13 +175,40 @@ DBを使うテストは、開発用Supabase（`DATABASE_URL`）に接続しま�
 
 - `testutil.NewTx(t)` でトランザクションを張り、テストが終わったら必ずロールバックします。開発用Supabaseは開発者と共有していて、`drop_markers` はRealtimeで配信されるため、テストのデータはコミットしません。
 - テスト用の利用者は、同じトランザクションの中で `auth.users` に行を足して作ります（`testutil.CreateUser` は `profiles` も作り、`testutil.CreateAuthUser` は `auth.users` だけを作る）。メールアドレスなどの個人情報は入れません。
+- テスト用の Drop は `testutil.CreateDrop(t, tx, testutil.DropSpec{...})` で作ります（位置の既定はキャンパスの中央付近 `testutil.CampusCenterLat`・`CampusCenterLng`）。位置の確認を通すテストでは、先に `testutil.RequireCampus` で `campus` の行があることを確かめます。
 - トランザクションの中では `now()` が変わりません。時刻を使う判定（移動速度、O2の7日上限など）は、SQLの `now()` に頼らず、Goから時刻を引数で渡して確かめられるようにします。
 - `DATABASE_URL` がなければ、手元では統合テストを飛ばします（`t.Skip`）。CI（`CI=true`）では失敗させます。CIはリポジトリの Secret `DATABASE_URL` を読みます。
 - 手元で統合テストを流すときは、`DATABASE_URL` を環境変数に入れて `go test ./...` を実行します。開発用Supabaseに最新のマイグレーションが当たっていないと失敗します。
 
+### ハンドラーのテスト
+
+エンドポイントの単体テストは、道具（`internal/testutil` の `handler.go`）を使い、**そのエンドポイントの業務のルールだけ**を書きます（BE-13）。
+
+```go
+func newTestAPI(t *testing.T, s Signer) humatest.TestAPI {
+	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(testutil.AgreedProfile()))
+	New(s).Register(api)
+	return api
+}
+
+rec := testutil.Send(t, newTestAPI(t, s), testutil.Request{Method: http.MethodPost, Path: "/v1/uploads", Body: body})
+testutil.ExpectProblem(t, rec, problem.InvalidRequest)
+```
+
+- `testutil.NewHandlerAPI(t, profiles)`：本番と同じ設定とミドルウェアの API を作ります。トークンは検証せず、その値（UUID）を利用者 ID として扱います。`profiles` は認可のミドルウェアが返す `profiles` の行で、決まった行でよければ `testutil.FixedProfile(testutil.AgreedProfile())` などを渡します。
+- リクエスト：`testutil.Bearer()`（humatest の `Get`・`Post` に渡すヘッダー）、`testutil.Send`（context・利用者・生のボディを指定して送る）、`testutil.JSON`（値をボディの文字列にする）。
+- レスポンス：`testutil.ExpectStatus`、`testutil.ExpectProblem`（ステータスと `code` を確かめる）、`testutil.DecodeJSON`、`testutil.CaptureProblemLogs`（5xx の原因のログに個人情報などが出ないかを見る）。
+
+次のことは、全エンドポイントに共通なので、各ハンドラーのテストでは書きません。
+
+- **認証・同意・OpenAPI**：`internal/server` の `endpoints_test.go` が、`RegisterAll` に登録したすべての操作に対してまとめて確かめます。新しいエンドポイントを登録すると、自動で対象になります。
+  - OpenAPI：認証のある操作に 401・429・500 が、同意が要る操作に 403 が、入力のある操作に 400 が載ること。422 は、`op.Errors` で自分で宣言した操作にだけ載ること。
+  - 動き：トークンがなければ 401、同意が要る操作で未同意なら 403。どちらも、ハンドラーと依存を呼ぶ前に断ること。
+- **クライアントの切断（499）と 5xx のログ**：`problem.Transform` が1か所で扱い、`internal/problem` のテストで確かめます。ハンドラーは、原因の `err` を付けた 500 を返すだけでよいです。
+
 ### APIの受け入れテスト
 
-API-01〜11 の受け入れテストは `backend/acceptance/` にあります（ビルドタグ `acceptance`。普段の `go test ./...` と CI では動きません）。各 API の PR は、そのタスク ID の受け入れテストがすべて通ることを完了条件にします。
+API-01〜11 の受け入れテストは `backend/acceptance/` にあります（ビルドタグ `acceptance`。普段の `go test ./...` と CI では動きません）。API の子Issue（[development-plan.md](./development-plan.md#44-バックエンドタスク)）の PR は、その子Issueに書かれた受け入れテストが通ることを、親の API タスクは、そのタスク ID の受け入れテストがすべて通ることを完了条件にします。
 
 - 実行：`DATABASE_URL` を環境変数に入れて、`go test -tags acceptance ./acceptance/ -run '^TestAPI04_'` のようにタスク ID で選びます。
 - サーバー全体をプロセスの中で組み立て（`buildHandler`）、`httptest` で呼びます。DB は統合テストと同じくロールバックするトランザクション、JWT は `testutil.NewIssuer`、Storage と Auth の管理 API は偽の Supabase です。

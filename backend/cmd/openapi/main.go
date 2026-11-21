@@ -11,16 +11,15 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/chrom9103/air-drop/backend/internal/profile"
+	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/server"
-	"github.com/chrom9103/air-drop/backend/internal/storage"
 )
 
 func main() {
 	router := chi.NewRouter()
-	api := humachi.New(router, server.APIConfig())
-	// OpenAPI の生成では DB も Storage も使わない
-	server.RegisterAll(api, profile.NewStore(nil), storage.New(storage.Config{}))
+	api := humachi.New(router, apiconfig.Config())
+	// エンドポイントの登録では依存を呼ばないので、OpenAPI の生成では空の Deps を渡す（DB も Storage も使わない）
+	server.RegisterAll(api, server.Deps{})
 
 	spec, err := api.OpenAPI().MarshalJSON()
 	if err != nil {

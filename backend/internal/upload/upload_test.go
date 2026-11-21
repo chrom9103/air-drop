@@ -1,25 +1,21 @@
 package upload
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
 	"github.com/google/uuid"
 
-	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
-	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/storage"
+	"github.com/chrom9103/air-drop/backend/internal/testutil"
 )
 
 // secretURL は、偽の Signer が返す署名付き URL。エラーのときにレスポンスやログに出ていないかも確かめる。
@@ -29,77 +25,35 @@ const secretURL = "https://example.supabase.co/storage/v1/object/upload/sign/dro
 type fakeSigner struct {
 	expiresAt time.Time
 	err       error
-	// onSign は、SignUpload の中で呼ぶ（発行の途中でクライアントが切断した、などを作る）
-	onSign func()
-	paths  []string
+	paths     []string
 }
 
 func (f *fakeSigner) SignUpload(_ context.Context, path string) (storage.SignedURL, error) {
 	f.paths = append(f.paths, path)
-	if f.onSign != nil {
-		f.onSign()
-	}
 	if f.err != nil {
 		return storage.SignedURL{}, f.err
 	}
 	return storage.SignedURL{URL: secretURL, ExpiresAt: f.expiresAt}, nil
 }
 
-// newTestAPI は、本番（server.New）と同じ順で認証・認可のミドルウェアを付け、/v1/uploads を登録した API を作る。
-// トークンの値をそのまま利用者 ID として扱う。agreed が false なら、ガイドラインに未同意の利用者にする。
-func newTestAPI(t *testing.T, s Signer, agreed bool) humatest.TestAPI {
+// newTestAPI は、本番と同じ設定とミドルウェア（testutil.NewHandlerAPI）で、同意済みの利用者として
+// /v1/uploads を登録した API を作る。
+func newTestAPI(t *testing.T, s Signer) humatest.TestAPI {
 	t.Helper()
-	config := huma.DefaultConfig("test", "1.0.0")
-	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, problem.DocumentRequestErrors)
-	_, api := humatest.New(t, config)
-	verifier := auth.VerifierFunc(func(_ context.Context, token string) (uuid.UUID, error) {
-		return uuid.Parse(token)
-	})
-	ensure := auth.ProfileEnsurerFunc(func(_ context.Context, id uuid.UUID) (profile.Profile, error) {
-		p := profile.Profile{ID: id, Role: "user"}
-		if agreed {
-			at := time.Now()
-			p.GuidelinesAgreedAt = &at
-		}
-		return p, nil
-	})
-	api.UseMiddleware(auth.Authenticate(api, verifier))
-	api.UseMiddleware(auth.Authorize(api, ensure))
+	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(testutil.AgreedProfile()))
 	New(s).Register(api)
 	return api
 }
 
-// post は、利用者 userID として body（JSON の文字列）を ctx で送る。
-func post(ctx context.Context, api humatest.TestAPI, userID uuid.UUID, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/uploads", strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+userID.String())
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	api.Adapter().ServeHTTP(rec, req)
-	return rec
-}
-
-func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+// post は、利用者 userID として body（JSON の文字列）を送る。
+func post(t *testing.T, api humatest.TestAPI, userID uuid.UUID, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	var body map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("body is not JSON: %q", rec.Body.String())
-	}
-	return body
+	return testutil.Send(t, api, testutil.Request{Method: http.MethodPost, Path: "/v1/uploads", UserID: userID, Body: body})
 }
 
 func requestBody(kind, contentType string, size int64) string {
 	b, _ := json.Marshal(map[string]any{"kind": kind, "content_type": contentType, "size_bytes": size})
 	return string(b)
-}
-
-// captureProblemLogs は、problem のロガーの出力を、テストの間だけ取り出す。
-func captureProblemLogs(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var buf bytes.Buffer
-	problem.SetLogger(slog.New(slog.NewJSONHandler(&buf, nil)))
-	t.Cleanup(func() { problem.SetLogger(slog.New(slog.DiscardHandler)) })
-	return &buf
 }
 
 // TestCreateUpload は、許可する形式で、自分のフォルダのパスと、Storage が発行した署名付き URL を返すことを確かめる。
@@ -128,12 +82,10 @@ func TestCreateUpload(t *testing.T) {
 			s := &fakeSigner{expiresAt: expiresAt}
 			userID := uuid.New()
 
-			rec := post(context.Background(), newTestAPI(t, s, true), userID, requestBody(tt.kind, tt.contentType, tt.size))
+			rec := post(t, newTestAPI(t, s), userID, requestBody(tt.kind, tt.contentType, tt.size))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
-			}
-			body := decode(t, rec)
+			testutil.ExpectStatus(t, rec, http.StatusOK)
+			body := testutil.DecodeJSON(t, rec)
 			path, _ := body["path"].(string)
 			if !storage.IsOwnedBy(path, userID) || !strings.HasSuffix(path, tt.wantExt) {
 				t.Errorf("path = %q, want <user_id>/<uuid>%s", path, tt.wantExt)
@@ -182,14 +134,9 @@ func TestCreateUpload_Rejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &fakeSigner{}
-			rec := post(context.Background(), newTestAPI(t, s, true), uuid.New(), tt.body)
+			rec := post(t, newTestAPI(t, s), uuid.New(), tt.body)
 
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusBadRequest, rec.Body.String())
-			}
-			if body := decode(t, rec); body["code"] != string(problem.InvalidRequest) {
-				t.Errorf("code = %v, want %q", body["code"], problem.InvalidRequest)
-			}
+			testutil.ExpectProblem(t, rec, problem.InvalidRequest)
 			if len(s.paths) != 0 {
 				t.Errorf("SignUpload was called %d times for an invalid body", len(s.paths))
 			}
@@ -197,37 +144,16 @@ func TestCreateUpload_Rejects(t *testing.T) {
 	}
 }
 
-// TestCreateUpload_RequiresAgreement は、未同意なら 403 guidelines_required で断り、署名付き URL を頼まないことを確かめる。
-func TestCreateUpload_RequiresAgreement(t *testing.T) {
-	s := &fakeSigner{}
-	rec := post(context.Background(), newTestAPI(t, s, false), uuid.New(), requestBody("image", "image/webp", 1000))
-
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
-	}
-	if body := decode(t, rec); body["code"] != string(problem.GuidelinesRequired) {
-		t.Errorf("code = %v, want %q", body["code"], problem.GuidelinesRequired)
-	}
-	if len(s.paths) != 0 {
-		t.Error("SignUpload was called without agreement")
-	}
-}
-
 // TestCreateUpload_StorageError は、Storage の失敗を 500 internal_error にし、
 // レスポンスとログに、パスやエラーの文言を出さないことを確かめる。
 func TestCreateUpload_StorageError(t *testing.T) {
-	logs := captureProblemLogs(t)
+	logs := testutil.CaptureProblemLogs(t)
 	userID := uuid.New()
 	s := &fakeSigner{err: errors.New("storage: sign upload failed: status 503")}
 
-	rec := post(context.Background(), newTestAPI(t, s, true), userID, requestBody("image", "image/webp", 1000))
+	rec := post(t, newTestAPI(t, s), userID, requestBody("image", "image/webp", 1000))
 
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
-	}
-	if body := decode(t, rec); body["code"] != string(problem.InternalError) {
-		t.Errorf("code = %v, want %q", body["code"], problem.InternalError)
-	}
+	testutil.ExpectProblem(t, rec, problem.InternalError)
 	for name, out := range map[string]string{"body": rec.Body.String(), "logs": logs.String()} {
 		for _, secret := range []string{userID.String(), "sign upload failed", secretURL} {
 			if strings.Contains(out, secret) {
@@ -237,36 +163,5 @@ func TestCreateUpload_StorageError(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), `"msg":"error response"`) {
 		t.Errorf("storage error is not logged: %s", logs.String())
-	}
-}
-
-// TestCreateUpload_ClientCanceled は、発行の途中でクライアントが切断したら、
-// 500 にせず（5xx として記録せず）、499 で終えることを確かめる。
-func TestCreateUpload_ClientCanceled(t *testing.T) {
-	logs := captureProblemLogs(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	s := &fakeSigner{onSign: cancel, err: context.Canceled}
-
-	rec := post(ctx, newTestAPI(t, s, true), uuid.New(), requestBody("image", "image/webp", 1000))
-
-	if rec.Code != statusClientClosedRequest {
-		t.Errorf("status = %d, want %d", rec.Code, statusClientClosedRequest)
-	}
-	if strings.Contains(logs.String(), `"msg":"error response"`) {
-		t.Errorf("client cancel is logged as a server error: %s", logs.String())
-	}
-}
-
-// TestOpenAPI_Responses は、返しうるエラーのステータスが OpenAPI に載り、返さない 422 が載らないことを確かめる。
-func TestOpenAPI_Responses(t *testing.T) {
-	op := newTestAPI(t, &fakeSigner{}, true).OpenAPI().Paths["/v1/uploads"].Post
-	for _, s := range []string{"200", "400", "401", "403", "429", "500"} {
-		if _, ok := op.Responses[s]; !ok {
-			t.Errorf("responses has no %s", s)
-		}
-	}
-	if _, ok := op.Responses["422"]; ok {
-		t.Error("responses has 422, want none")
 	}
 }
