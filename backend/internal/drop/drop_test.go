@@ -64,7 +64,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 }
 
 // TestInputValidation は、骨組みで決めた入力の形（UUID の ID、置く・拾う・O2 を送るときの position は必須、
-// 置くときの本文の 140 字と音声の 15 秒、一覧の位置の範囲と3つ揃えること）を、
+// 置くときの本文の 140 字と音声の長さ（1ms〜15 秒）、一覧の位置の範囲と3つ揃えること）を、
 // ハンドラーに届く前に Huma の検証が 400 invalid_request で断ることを確かめる（docs/api/README.md §5）。
 func TestInputValidation(t *testing.T) {
 	const id = "0b7e3f5a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -79,6 +79,10 @@ func TestInputValidation(t *testing.T) {
 			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"body_text":"` + strings.Repeat("あ", 141) + `"}`}},
 		{"置く：音声が 15 秒を超える", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
 			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"audio_path":"a/b.ogg","audio_duration_ms":15001}`}},
+		{"置く：音声の長さが 0", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"audio_path":"a/b.ogg","audio_duration_ms":0}`}},
+		{"置く：音声の長さが負", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"audio_path":"a/b.ogg","audio_duration_ms":-5}`}},
 		{"読む：ID が UUID でない", testutil.Request{Method: http.MethodGet, Path: "/v1/drops/not-a-uuid"}},
 		{"拾う：ID が UUID でない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/not-a-uuid/catch",
 			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}}`}},

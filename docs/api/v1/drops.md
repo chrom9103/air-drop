@@ -30,7 +30,7 @@ Dropを置きます（C1→C2）。
 | `body_text` | string \| null | △ | 140字以内 |
 | `image_path` | string \| null | △ | `POST /v1/uploads` で受け取った、自分のフォルダのパス |
 | `audio_path` | string \| null | △ | 同上 |
-| `audio_duration_ms` | integer \| null | — | 15000以下。`audio_path` があるときは必須 |
+| `audio_duration_ms` | integer \| null | — | 1以上15000以下。`audio_path` があるときは必須 |
 
 △：`body_text`・`image_path`・`audio_path` のうち、少なくとも1つは必須。
 

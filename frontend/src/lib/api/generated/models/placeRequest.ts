@@ -10,7 +10,8 @@ export interface PlaceRequest {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /**
-   * 音声の長さ（ミリ秒、15000 以下）。audio_path があるときは必須
+   * 音声の長さ（ミリ秒、1〜15000）。audio_path があるときは必須
+   * @minimum 1
    * @maximum 15000
    * @nullable
    */

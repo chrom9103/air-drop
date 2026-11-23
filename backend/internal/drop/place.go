@@ -27,7 +27,7 @@ type placeRequest struct {
 	BodyText        *string           `json:"body_text" required:"false" nullable:"true" maxLength:"140" doc:"本文（140 字以内）。本文・画像・音声のうち、少なくとも1つは必須"`
 	ImagePath       *string           `json:"image_path" required:"false" nullable:"true" doc:"POST /v1/uploads で受け取った、自分のフォルダの画像のパス"`
 	AudioPath       *string           `json:"audio_path" required:"false" nullable:"true" doc:"POST /v1/uploads で受け取った、自分のフォルダの音声のパス"`
-	AudioDurationMs *int32            `json:"audio_duration_ms" required:"false" nullable:"true" maximum:"15000" doc:"音声の長さ（ミリ秒、15000 以下）。audio_path があるときは必須"`
+	AudioDurationMs *int32            `json:"audio_duration_ms" required:"false" nullable:"true" minimum:"1" maximum:"15000" doc:"音声の長さ（ミリ秒、1〜15000）。audio_path があるときは必須"`
 }
 
 type placeInput struct {

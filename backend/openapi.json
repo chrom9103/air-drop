@@ -455,9 +455,10 @@
             "type": "string"
           },
           "audio_duration_ms": {
-            "description": "音声の長さ（ミリ秒、15000 以下）。audio_path があるときは必須",
+            "description": "音声の長さ（ミリ秒、1〜15000）。audio_path があるときは必須",
             "format": "int32",
             "maximum": 15000,
+            "minimum": 1,
             "type": [
               "integer",
               "null"
