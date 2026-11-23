@@ -97,7 +97,7 @@ func TestNew_ServesHealth(t *testing.T) {
 func TestRegisterAll_RegistersEndpoints(t *testing.T) {
 	api := humachi.New(chi.NewRouter(), apiconfig.Config())
 	RegisterAll(api, Deps{})
-	for _, path := range []string{"/health", "/v1/me", "/v1/me/guidelines-agreement", "/v1/uploads", "/v1/drops/{id}", "/v1/drops/{id}/catch", "/v1/drops/{id}/o2", "/v1/me/catches"} {
+	for _, path := range []string{"/health", "/v1/me", "/v1/drops", "/v1/me/guidelines-agreement", "/v1/uploads", "/v1/drops/{id}", "/v1/drops/{id}/catch", "/v1/drops/{id}/o2", "/v1/me/catches"} {
 		if _, ok := api.OpenAPI().Paths[path]; !ok {
 			t.Errorf("OpenAPI does not contain %s", path)
 		}
@@ -289,11 +289,16 @@ func TestNew_CORSOnHealth(t *testing.T) {
 // fullDeps は、すべてのフィールドを埋めた Deps。呼ばれることはないので、偽物でよい。
 func fullDeps(t *testing.T) Deps {
 	t.Helper()
+	blurrer, err := location.NewBlurrer(5)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return Deps{
 		DB:        noDB{},
 		Profiles:  noProfiles{t},
 		Storage:   noUploads{t},
 		Location:  location.NewChecker(location.Config{}),
+		Blurrer:   blurrer,
 		AuthAdmin: noAuthAdmin{t},
 	}
 }

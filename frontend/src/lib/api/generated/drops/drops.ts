@@ -10,6 +10,8 @@ import type {
   DropView,
   O2Request,
   O2Result,
+  PlaceRequest,
+  PlaceResult,
 } from "../models";
 
 import { customFetch } from "../../client";
@@ -41,6 +43,102 @@ type NonReadonly<T> = [T] extends [UnionToIntersection<T>]
         : T[P];
     }
   : DistributeReadOnlyOverUnions<T>;
+
+export type placeDropResponse201 = {
+  data: PlaceResult;
+  status: 201;
+};
+
+export type placeDropResponse400 = {
+  data: ApiError;
+  status: 400;
+};
+
+export type placeDropResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type placeDropResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type placeDropResponse422 = {
+  data: ApiError;
+  status: 422;
+};
+
+export type placeDropResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type placeDropResponse500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type placeDropResponseSuccess = placeDropResponse201 & {
+  headers: Headers;
+};
+export type placeDropResponseError = (
+  | placeDropResponse400
+  | placeDropResponse401
+  | placeDropResponse403
+  | placeDropResponse422
+  | placeDropResponse429
+  | placeDropResponse500
+) & {
+  headers: Headers;
+};
+
+export type placeDropResponse =
+  placeDropResponseSuccess | placeDropResponseError;
+
+export const getPlaceDropUrl = () => {
+  return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/drops`;
+};
+
+/**
+ * ガイドラインに同意し、ニックネームを設定してから使える（未同意なら 403 guidelines_required、ニックネームが未設定なら 403 nickname_required）。本文・画像・音声のうち、少なくとも1つは必須。画像・音声は POST /v1/uploads で受け取った、自分のフォルダのパスを送る。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected。ハンドルネームがあればそれを、なければ投稿時点のニックネームを表示名にする。寿命は投稿時から 24 時間。
+ * @summary Drop を置く
+ */
+export const placeDrop = async (
+  placeRequest: NonReadonly<PlaceRequest>,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<placeDropResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<placeDropResponse>(getPlaceDropUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(placeRequest),
+  });
+};
 
 export type getDropResponse200 = {
   data: DropView;

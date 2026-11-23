@@ -14,7 +14,7 @@
 //	catches.go  API-07  GET /v1/me/catches（queries/drop_catches.sql）
 //	report.go   API-08  POST /v1/drops/{id}/reports（queries/reports.sql）
 //
-// 今あるのは drop.go・view.go・read.go・o2.go・catches.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
+// 今あるのは drop.go・view.go・place.go・read.go・o2.go・catches.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
 package drop
 
 import (
@@ -40,6 +40,8 @@ type Handler struct {
 	db database.DB
 	// location は、置く・拾うときの位置の確認（BE-08。誤差の上限、キャンパスの範囲、移動速度）。
 	location *location.Checker
+	// blurrer は、置くときに地図に出す位置（display_location）をぼかす（BE-09）。位置の確認を通った位置だけを渡す。
+	blurrer *location.Blurrer
 	// signer は、画像・音声の読み取り用の署名付き URL を発行する。
 	signer ReadSigner
 	// now は、今の時刻（位置の確認に渡す）。テストでは差し替えられる。
@@ -47,8 +49,8 @@ type Handler struct {
 }
 
 // New は、依存を持つ Handler を返す。
-func New(db database.DB, loc *location.Checker, signer ReadSigner) *Handler {
-	return &Handler{db: db, location: loc, signer: signer, now: time.Now}
+func New(db database.DB, loc *location.Checker, blurrer *location.Blurrer, signer ReadSigner) *Handler {
+	return &Handler{db: db, location: loc, blurrer: blurrer, signer: signer, now: time.Now}
 }
 
 // dbTimeout は、1つのリクエストで DB（トランザクション全体）を待つ上限。profile.QueryTimeout と同じ値にする。
@@ -58,6 +60,7 @@ const dbTimeout = 5 * time.Second
 // Register は、このパッケージのエンドポイントを api に登録する。
 // 各ファイルの registerXxx を呼ぶだけにする（骨組みのタスクでは、ここに1行足す）。
 func (h *Handler) Register(api huma.API) {
+	h.registerPlace(api)
 	h.registerRead(api)
 	h.registerO2(api)
 	h.registerCatches(api)

@@ -66,6 +66,12 @@ func run(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("load JWKS: %w", err)
 	}
 
+	// ぼかす幅は config.Load でも確かめているが、NewBlurrer の確認も通らなければ起動を止める
+	blurrer, err := location.NewBlurrer(cfg.LocationBlurRadiusM)
+	if err != nil {
+		return fmt.Errorf("create blurrer: %w", err)
+	}
+
 	deps := server.Deps{
 		DB:       pool,
 		Profiles: profile.NewStore(pool),
@@ -78,6 +84,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 			MaxAccuracyM: cfg.LocationMaxAccuracyM,
 			MaxSpeedMPS:  cfg.LocationMaxSpeedMPS,
 		}),
+		Blurrer: blurrer,
 		AuthAdmin: authadmin.New(authadmin.Config{
 			SupabaseURL:    cfg.SupabaseURL,
 			ServiceRoleKey: cfg.SupabaseServiceRoleKey,

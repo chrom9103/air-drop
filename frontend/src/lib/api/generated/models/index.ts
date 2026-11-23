@@ -21,6 +21,8 @@ export * from "./meUpdate";
 export * from "./o2Request";
 export * from "./o2Result";
 export * from "./o2Tank";
+export * from "./placeRequest";
+export * from "./placeResult";
 export * from "./position";
 export * from "./uploadRequest";
 export * from "./uploadRequestKind";
