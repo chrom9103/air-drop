@@ -25,7 +25,7 @@ const unauthorizedMessage = "missing or invalid access token"
 // Poster と Active は組み合わせて使うので、条件はビットで表し、| で組み合わせる。
 // Authenticated 以外の条件は、すべてガイドラインへの同意を前提にする（§2）。Authorize は、
 // Agreed のビットの有無にかかわらず、Authenticated 以外なら同意を確かめる。
-// 今あるのは Agreed と Admin。Poster（nickname_required）などは、使うエンドポイントの PR で足す。
+// 今あるのは Agreed・Admin・Poster。Active（投稿停止中でない、suspended）は第2段階で、使うエンドポイントの PR で足す。
 type Requirement uint
 
 const (
@@ -37,6 +37,9 @@ const (
 	// Admin は、管理者（profiles.role が admin）であること。満たさなければ 403 forbidden。
 	// 管理者も、ガイドラインへの同意が要る。未同意なら、管理者かどうかにかかわらず 403 guidelines_required。
 	Admin Requirement = 1 << 1
+	// Poster は、ニックネームが設定済みであること（Drop を置く、API-03）。満たさなければ 403 nickname_required。
+	// 同意を先に確かめるので、未同意なら、ニックネームの有無にかかわらず 403 guidelines_required。
+	Poster Requirement = 1 << 2
 )
 
 // requirementMetadataKey は、Operation.Metadata に認可の条件を入れるキー。
@@ -150,6 +153,12 @@ func Authorize(api huma.API, profiles ProfileEnsurer) func(huma.Context, func(hu
 		// 3. 管理者の条件は、同意を確かめた後に確かめる（未同意の利用者には、まず同意を求める）
 		if req&Admin != 0 && !p.IsAdmin() {
 			problem.WriteHuma(api, ctx, problem.Forbidden, "admin role required")
+			return
+		}
+
+		// 4. 投稿の条件も、同意を確かめた後に確かめる
+		if req&Poster != 0 && p.Nickname == nil {
+			problem.WriteHuma(api, ctx, problem.NicknameRequired, "nickname required")
 			return
 		}
 
