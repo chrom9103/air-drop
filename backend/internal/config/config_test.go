@@ -177,6 +177,28 @@ func TestLoad_LocationInvalid(t *testing.T) {
 	}
 }
 
+// TestLoad_LocationBlurRadiusMax は、ぼかす幅が上限（location.MaxBlurRadiusM）を超えたら起動を止めることを確かめる。
+func TestLoad_LocationBlurRadiusMax(t *testing.T) {
+	cfg, err := Load(envFrom(with(map[string]string{"LOCATION_BLUR_RADIUS_M": "20"})))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.LocationBlurRadiusM != 20 {
+		t.Errorf("LocationBlurRadiusM = %v, want 20", cfg.LocationBlurRadiusM)
+	}
+	for _, v := range []string{"20.5", "5000", "1e9"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := Load(envFrom(with(map[string]string{"LOCATION_BLUR_RADIUS_M": v})))
+			if err == nil {
+				t.Fatal("Load() error = nil, want error")
+			}
+			if !strings.Contains(err.Error(), "LOCATION_BLUR_RADIUS_M") {
+				t.Errorf("error %q does not name LOCATION_BLUR_RADIUS_M", err)
+			}
+		})
+	}
+}
+
 func TestLoad_CORSAllowedOrigins(t *testing.T) {
 	tests := []struct {
 		name string

@@ -136,12 +136,19 @@ func TestNewBlurrer(t *testing.T) {
 	}
 }
 
-// TestNewBlurrer_Invalid は、正の有限な数でない半径を断ることを確かめる。
+// TestNewBlurrer_Invalid は、正の数でない半径と、上限（MaxBlurRadiusM）を超える半径を断ることを確かめる。
 func TestNewBlurrer_Invalid(t *testing.T) {
-	for _, r := range []float64{0, -1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+	for _, r := range []float64{0, -1, math.NaN(), math.Inf(1), math.Inf(-1), MaxBlurRadiusM + 0.0001, 5000, 1e9} {
 		if _, err := NewBlurrer(r); err == nil {
 			t.Errorf("NewBlurrer(%v) がエラーになりません", r)
 		}
+	}
+}
+
+// TestNewBlurrer_Max は、上限ちょうどの半径は受け付けることを確かめる。
+func TestNewBlurrer_Max(t *testing.T) {
+	if _, err := NewBlurrer(MaxBlurRadiusM); err != nil {
+		t.Errorf("NewBlurrer(%v) error = %v, want nil", MaxBlurRadiusM, err)
 	}
 }
 

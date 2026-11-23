@@ -141,7 +141,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabaseのサービス権限のキー。新しい形式のsecret keyでなければ（`sb_secret_` で始まらなければ）エラーで起動しない | 必須 |
 | `INTERNAL_API_SECRET` | 内部API（`/internal/...`）の共有の秘密鍵。空ならエラーで起動しない | 必須 |
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | Storageの署名付きURLの有効期限（秒）。正の整数でなければエラーで起動しない | `600`（仮。[api/README.md](./api/README.md#6-未決事項) の未決） |
-| `LOCATION_BLUR_RADIUS_M` | 地図に出す位置（`display_location`）を、元の位置からずらす最大の距離（m）。正の数でなければエラーで起動しない | `5`（仮。QA-01の実測から見直す） |
+| `LOCATION_BLUR_RADIUS_M` | 地図に出す位置（`display_location`）を、元の位置からずらす最大の距離（m）。正の数でないか、20 を超える（`location.MaxBlurRadiusM`。拾える距離 25m より小さくする）とエラーで起動しない | `5`（仮。QA-01の実測から見直す） |
 | `LOCATION_MAX_ACCURACY_M` | 位置の確認で受け付ける誤差の上限（m）。正の数でなければエラーで起動しない | `50`（仮。DEC-06で決める） |
 | `LOCATION_MAX_SPEED_MPS` | 位置の確認で受け付ける移動速度の上限（m/s）。正の数でなければエラーで起動しない | `10`（仮。DEC-06で決める） |
 | `CORS_ALLOWED_ORIGINS` | CORSで許可するオリジン（カンマ区切り）。`http`・`https` のスキームとホスト（とポート）だけでできていなければ、エラーで起動しない（ワイルドカード、パス、末尾の `/` は不可） | 空（どのオリジンも許可しない） |

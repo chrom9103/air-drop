@@ -39,7 +39,7 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | Variable | Storage の署名付き URL（アップロード用・読み取り用）の有効期限（秒）。省略時 `600`（仮） | 省略 | 省略（値を決めたら登録） | BE-10 |
 | `LOCATION_MAX_ACCURACY_M` | Variable | 位置の確認で受け付ける誤差の上限（m）。省略時 `50`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
 | `LOCATION_MAX_SPEED_MPS` | Variable | 位置の確認で受け付ける移動速度の上限（m/s）。省略時 `10`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
-| `LOCATION_BLUR_RADIUS_M` | Variable | 地図に出す位置をずらす最大の距離（m）。省略時 `5`（仮） | 省略 | 省略（値を見直したら登録） | BE-09 |
+| `LOCATION_BLUR_RADIUS_M` | Variable | 地図に出す位置をずらす最大の距離（m）。省略時 `5`（仮）。20 を超えるとエラーで起動しない | 省略 | 省略（値を見直したら登録） | BE-09 |
 
 署名付き URL の有効期限も値が未決のため（[api/README.md](./api/README.md#6-未決事項)）、当面はコードの省略時の値（仮）を使います。
 
