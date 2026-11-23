@@ -11,10 +11,12 @@ import (
 const earthRadiusM = 6_371_008.8
 
 // MaxBlurRadiusM は、ぼかす幅（LOCATION_BLUR_RADIUS_M）の上限（m）。
-// 拾える距離（25m ＋ 誤差）より十分小さくし、地図の光の粒と拾える位置が大きくずれないようにする。
+// 25m の円の中に見える光の粒は、正確な位置からは最大 25m ＋ 幅 だけ離れる。拾えるのは 25m ＋ 誤差 以内なので、
+// 幅が誤差以下なら必ず拾える。requirements.md §6.1 の試算と同じ誤差 10m で成り立つよう、上限を 10m にする
+// （仮の値 5m の2倍で、QA-01 の実測で広げる余地も残す。docs/db.md §4.6）。
 // 単位の間違い（5000 など）で、表示位置がキャンパスの外に出たり、緯度が ±90 を超えたりしないよう、起動時に断る。
 // 設定値にはしない（ぼかす幅そのものは設定値で、ここはその安全のための上限）。
-const MaxBlurRadiusM = 20
+const MaxBlurRadiusM = 10
 
 // Blurrer は、Drop の display_location（地図に出すぼかした位置）を計算する（BE-09、docs/db.md §4.6）。
 // 必ず NewBlurrer で作る。
