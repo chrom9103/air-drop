@@ -24,3 +24,7 @@ export const RANGE_RADIUS_M = 25;
 
 // 現在地に移るときの拡大率（仮の値）。25m の円が画面に十分大きく入る程度。
 export const LOCATE_ZOOM = 18;
+
+// 光の粒の段階を計算し直し、期限を過ぎた粒を消す間隔（ミリ秒。仮の値）。
+// 粒ごとにタイマーを持つより単純で、30 秒の遅れなら利用者には分からない（推定）。
+export const MARKER_TICK_MS = 30_000;
