@@ -1,14 +1,21 @@
 // 地図の上に重ねる画面（シート・モーダル）を、クエリで表す（docs/pages/index.md）。
 // クエリは戻るボタンのためだけに使う。React やブラウザに依存しないので、node のテストで確かめる。
 //
-//   ?sheet=<name>   下の層。C1・D1〜D3
+//   ?sheet=<name>   下の層。C1（入力は post、プレビューは post-preview）・D1〜D3
 //   ?drop=<id>      その上。B2〜B4
 //   ?confirm=<name> いちばん上。削除の確認などのモーダル
 
-export const SHEETS = ["post", "mine", "picked", "settings"] as const;
+export const SHEETS = [
+  "post",
+  "post-preview",
+  "mine",
+  "picked",
+  "settings",
+] as const;
 export type SheetName = (typeof SHEETS)[number];
 
-export const CONFIRMS = ["delete"] as const;
+// delete：削除の確認（D1）。place：長押しの代わりに、Drop を置く前に確かめる（C1）。
+export const CONFIRMS = ["delete", "place"] as const;
 export type ConfirmName = (typeof CONFIRMS)[number];
 
 // 下から上の順。上の層は下の層より手前に出る。

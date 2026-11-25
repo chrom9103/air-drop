@@ -4,3 +4,13 @@
 // backend の LOCATION_MAX_ACCURACY_M の既定値（50）と同じにしている。最終的な判定はサーバーが行う。
 // 値を二重に持つので、backend の既定値を変えるときは、ここも合わせる。
 export const PLACE_MAX_ACCURACY_M = 50;
+
+// 「長押しで落とす」の長さ（ミリ秒。仮の値）。動きを減らす設定のときも変えない。
+export const LONG_PRESS_MS = 800;
+
+// プレビュー（P2）で、現在地（落ちる場所）を置く画面の高さの位置（上端 0、下端 1。仮の値）。
+// デザインキャンバス「C1 プレビュー」の矢印の位置（844px の画面で y≈550）に合わせた。
+export const PREVIEW_ANCHOR_Y = 0.65;
+
+// 投稿に成功したときの知らせを出しておく時間（ミリ秒。仮の値）。
+export const PLACED_NOTICE_MS = 4000;

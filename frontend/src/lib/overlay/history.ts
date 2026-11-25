@@ -116,6 +116,23 @@ export function createOverlayNavigator(browser: BrowserLike) {
     }
   }
 
+  // 1 つ前の画面（change を開いた画面）に戻る。C1 のプレビューから入力に戻る「直す」などに使う。
+  // すぐ下の履歴がその画面なら、戻るボタンと同じく 1 つ戻る（履歴を増やさない）。
+  // そうでなければ（リロードや URL を直接開いたときなど）、戻らずにいまの履歴をその画面に置き換える。
+  function returnTo(change: OpenChange) {
+    if (traversing) return;
+    const current = location.search;
+    const target = openInSearch(current, change);
+    if (sameOverlay(target, current)) return;
+    const previous = readPrevious(history.state);
+    const below = previous.at(-1);
+    if (below !== undefined && sameOverlay(below, target)) {
+      back(1);
+      return;
+    }
+    history.replaceState(overlayState(previous), "", urlWith(location, target));
+  }
+
   // 戻らずに、いまの履歴からその層（と、それより上）を取り除く。下の履歴の記録はそのまま残す。
   // リロードや URL を直接開いたときに、モーダルを開き直さないために使う。
   // 戻ると、進むボタンでモーダルがまた開いてしまう。
@@ -130,7 +147,7 @@ export function createOverlayNavigator(browser: BrowserLike) {
     );
   }
 
-  return { open, close, dismissInPlace };
+  return { open, close, returnTo, dismissInPlace };
 }
 
 export type OverlayNavigator = ReturnType<typeof createOverlayNavigator>;

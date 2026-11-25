@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef } from "react";
 import { useMapContext } from "@/components/map/map-context";
 import { Button } from "@/components/ui/button";
 import { ErrorIcon } from "@/components/ui/icons";
@@ -11,9 +11,8 @@ import { useOnline } from "@/hooks/use-online";
 import { usePostDraft } from "@/hooks/use-post-draft";
 import { LOCATE_ZOOM } from "@/lib/map/config";
 import { displayedPosition } from "@/lib/map/location";
-import { fetchMe } from "@/lib/me/api";
 import { NICKNAME_MAX_LENGTH, NICKNAME_MIN_LENGTH } from "@/lib/me/nickname";
-import { placeBlock, placeBlockMessage } from "@/lib/post/block";
+import { placeBlock, placeBlockInputMessage } from "@/lib/post/block";
 import { PLACE_MAX_ACCURACY_M } from "@/lib/post/config";
 import { postDraft } from "@/lib/post/draft";
 import {
@@ -29,21 +28,30 @@ import {
 type PostSheetProps = {
   open: boolean;
   onClose: () => void;
-  // 401 unauthorized が返ったら呼ぶ（A2 のログインへ戻す）。
-  onLoginRequired: () => void;
+  // 「プレビューを見る」。入力が正しいときだけ呼ぶ。
+  onPreview: () => void;
+  // 投稿時点のニックネーム（GET /v1/me）。読めていなければ null。
+  nickname: string | null;
+  // 送信が 400 invalid_request で断られたときの文言。入力を変えたら呼び出し側で消す。
+  submitError: string | null;
 };
 
 // C1 投稿の作成：入力の段階（docs/pages/post.md、デザインキャンバス「C1 入力」）。
 // 入力は下書き（lib/post/draft.ts）に持つので、閉じても残る。
 // 置けない理由（位置・通信）は地図の上の帯に出すが、書くことは止めない（lib/post/block.ts）。
 // 開いたら一度だけ、現在地をシートに隠れない部分の中央に移す。そのあとは自由に動かせる。
-// プレビュー（P2）と送信は FE-11 の 2 つ目の PR で作る。
-export function PostSheet({ open, onClose, onLoginRequired }: PostSheetProps) {
+// 「プレビューを見る」でプレビュー（P2。post-preview.tsx）へ進む。
+export function PostSheet({
+  open,
+  onClose,
+  onPreview,
+  nickname,
+  submitError,
+}: PostSheetProps) {
   const draft = usePostDraft();
   const geo = useGeolocation(true);
   const online = useOnline();
   const { map, campus } = useMapContext();
-  const nickname = useNickname(open, onLoginRequired);
   const contentRef = useRef<HTMLDivElement>(null);
   const movedRef = useRef(false);
   const bodyId = useId();
@@ -81,11 +89,11 @@ export function PostSheet({ open, onClose, onLoginRequired }: PostSheetProps) {
   const bodyErr = bodyError(body);
   const handleErr = handleNameError(handle);
   const readiness = previewReadiness(draft);
-  const blockMessage = block ? placeBlockMessage(block) : null;
+  const blockMessage = block ? placeBlockInputMessage(block) : null;
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    // プレビュー（P2）は FE-11 の 2 つ目の PR で開けるようにする。
+    if (readiness.ready) onPreview();
   }
 
   return (
@@ -188,16 +196,21 @@ export function PostSheet({ open, onClose, onLoginRequired }: PostSheetProps) {
               )}
             </div>
 
-            <Button
-              type="submit"
-              className="mt-2 w-full"
-              disabled
-              reason={
-                readiness.ready ? "プレビューは準備中です" : readiness.reason
-              }
-            >
-              プレビューを見る
-            </Button>
+            <div className="mt-2 flex flex-col gap-2">
+              {submitError && (
+                <Notice kind="error" title="Dropを置けませんでした">
+                  {submitError}
+                </Notice>
+              )}
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={!readiness.ready}
+                reason={readiness.ready ? undefined : readiness.reason}
+              >
+                プレビューを見る
+              </Button>
+            </div>
           </form>
         </div>
       </Sheet>
@@ -212,31 +225,4 @@ function FieldError({ id, children }: { id: string; children: string }) {
       {children}
     </p>
   );
-}
-
-// 開くたびに GET /v1/me でニックネームを読む（ハンドルネームの欄のプレースホルダーに使う）。
-// 読めなければ null のまま（「ニックネーム」と出す）。401 のときはログインへ戻す。
-function useNickname(
-  open: boolean,
-  onLoginRequired: () => void,
-): string | null {
-  const [nickname, setNickname] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    void fetchMe().then((r) => {
-      if (!active) return;
-      if (r.ok) {
-        setNickname(r.me.nickname);
-        return;
-      }
-      if (r.code === "unauthorized") onLoginRequired();
-    });
-    return () => {
-      active = false;
-    };
-  }, [open, onLoginRequired]);
-
-  return nickname;
 }

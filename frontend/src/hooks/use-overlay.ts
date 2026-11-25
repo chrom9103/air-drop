@@ -39,6 +39,8 @@ export type OverlayControls = Overlay & {
   openConfirm: (name: ConfirmName) => void;
   // その層と、それより上を閉じる。戻るボタンと同じく履歴を戻る。
   close: (layer: Layer) => void;
+  // 1 つ前のシートに戻る（C1 のプレビューから入力へ）。すぐ下の履歴がそれなら戻り、なければ置き換える。
+  returnToSheet: (name: SheetName) => void;
   // すべて閉じて地図に戻る。
   closeAll: () => void;
 };
@@ -74,6 +76,8 @@ export function useOverlay(): OverlayControls {
     openDrop: (id) => navigator().open({ layer: "drop", value: id }),
     openConfirm: (name) => navigator().open({ layer: "confirm", value: name }),
     close: (layer) => navigator().close(layer),
+    returnToSheet: (name) =>
+      navigator().returnTo({ layer: "sheet", value: name }),
     closeAll: () => navigator().close("sheet"),
   };
 }

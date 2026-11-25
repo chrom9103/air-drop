@@ -53,41 +53,51 @@ export function placeBlock({
   return null;
 }
 
-// 帯に出す文言（案）。states.md・api/README.md の文言に、「書くことはできます」を添える。
+// 帯に出す文言（案）。title は states.md・api/README.md の文言、hint はどうすれば落とせるか。
+// 入力の段階では hint の前に「書くことはできます。」を添える（placeBlockInputMessage）。
 export function placeBlockMessage(block: PlaceBlock): {
   title: string;
-  body: string;
+  hint: string;
 } {
   switch (block.kind) {
     case "denied":
       return {
         title: "位置情報が許可されていません",
-        body: "書くことはできます。ブラウザの設定から位置情報を許可すると、落とせるようになります",
+        hint: "ブラウザの設定から位置情報を許可すると、落とせるようになります",
       };
     case "unsupported":
       return {
         title: "このブラウザでは位置情報を使えません",
-        body: "書くことはできます。位置情報を使えるブラウザで開くと、落とせるようになります",
+        hint: "位置情報を使えるブラウザで開くと、落とせるようになります",
       };
     case "no_position":
       return {
         title: "現在地を探しています",
-        body: "書くことはできます。現在地がわかると、落とせるようになります",
+        hint: "現在地がわかると、落とせるようになります",
       };
     case "offline":
       return {
         title: "オフラインです",
-        body: "書くことはできます。つながると、落とせるようになります",
+        hint: "つながると、落とせるようになります",
       };
     case "low_accuracy":
       return {
         title: `位置がはっきりしません（誤差 ${block.accuracyM}m）`,
-        body: "書くことはできます。窓際か屋外に出ると、落とせるようになります",
+        hint: "窓際か屋外に出ると、落とせるようになります",
       };
     case "out_of_campus":
       return {
         title: "相模原キャンパスの中で使えます",
-        body: "書くことはできます。キャンパスの中に入ると、落とせるようになります",
+        hint: "キャンパスの中に入ると、落とせるようになります",
       };
   }
+}
+
+// 入力の段階（C1）の帯の本文。書くことは止めないことを先に伝える。
+export function placeBlockInputMessage(block: PlaceBlock): {
+  title: string;
+  body: string;
+} {
+  const { title, hint } = placeBlockMessage(block);
+  return { title, body: `書くことはできます。${hint}` };
 }
