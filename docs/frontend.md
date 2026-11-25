@@ -30,7 +30,11 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 3. **位置情報**:
    - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
 4. **地図（B1）**:
-   - MapLibre GL JS ＋ OpenFreeMap。`next/dynamic` の `ssr: false` で読み込む。
+   - MapLibre GL JS ＋ OpenFreeMap。`next/dynamic` の `ssr: false` で読み込む（`src/components/map/map-screen.tsx`）。
+   - スタイルは `public/map/style.json`。`npm run generate:map-style`（`scripts/generate-map-style.mts`）が OpenFreeMap の Positron を取ってきて、`src/lib/map/style.ts` の上書き（地名の日本語化）を当てて書き出す。書き出した JSON もコミットし、見た目を固定する。Positron の修正を取り込むときは、生成し直して差分を確かめる。
+   - タイル・文字の形・アイコンは、スタイルに書かれた OpenFreeMap の URL から読む（固定しない）。
+   - 回転と傾きはできないようにし、北を常に上にする。出典表記は下端の中央に自分で出す（[visual-design.md](./design/visual-design.md) 3.3）。
+   - 地図の設定値（仮の中心など）は `src/lib/map/config.ts` に置く。
    - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:
@@ -77,6 +81,7 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | :--- | :--- |
 | 依存のインストール | `npm ci` |
 | APIの型・Fetch関数の生成 | `npm run generate:api`（先に `backend/` でOpenAPIを生成） |
+| 地図のスタイルの生成 | `npm run generate:map-style`（OpenFreeMap から取得する） |
 | 起動 | `npm run dev`。backend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
 | 型チェック | `npm run typecheck` |
 | Lint | `npm run lint` |
