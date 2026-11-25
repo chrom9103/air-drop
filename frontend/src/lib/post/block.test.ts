@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { GeoPosition, GeolocationState } from "@/lib/geolocation/state";
 import type { CampusBoundary } from "@/lib/map/campus";
-import { placeBlock, placeBlockMessage, type PlaceBlockInput } from "./block";
+import {
+  placeBlock,
+  placeBlockInputMessage,
+  placeBlockMessage,
+  type PlaceBlockInput,
+} from "./block";
 
 // 座標はダミー値だけを使う。キャンパスは (0,0)〜(1,1) の正方形とする。
 const campus: CampusBoundary = {
@@ -133,10 +138,17 @@ describe("placeBlock", () => {
 });
 
 describe("placeBlockMessage", () => {
-  it("誤差の数を見出しに入れ、書けることを添える", () => {
-    const m = placeBlockMessage({ kind: "low_accuracy", accuracyM: 70 });
-    expect(m.title).toBe("位置がはっきりしません（誤差 70m）");
-    expect(m.body).toMatch(/^書くことはできます。/);
+  it("誤差の数を見出しに入れ、どうすれば落とせるかを添える", () => {
+    expect(placeBlockMessage({ kind: "low_accuracy", accuracyM: 70 })).toEqual({
+      title: "位置がはっきりしません（誤差 70m）",
+      hint: "窓際か屋外に出ると、落とせるようになります",
+    });
+  });
+
+  it("入力の段階では、書けることを先に伝える", () => {
+    expect(
+      placeBlockInputMessage({ kind: "low_accuracy", accuracyM: 70 }).body,
+    ).toBe("書くことはできます。窓際か屋外に出ると、落とせるようになります");
   });
 
   it("キャンパスの外は、states.md の文言を見出しにする", () => {
