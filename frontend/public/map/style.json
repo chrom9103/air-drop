@@ -1182,6 +1182,7 @@
       "minzoom": 11,
       "filter": [
         "all",
+        ["has", "ref_length"],
         ["<=", ["get", "ref_length"], 6],
         [
           "match",
@@ -1218,6 +1219,7 @@
       "minzoom": 11,
       "filter": [
         "all",
+        ["has", "ref_length"],
         ["<=", ["get", "ref_length"], 6],
         [
           "match",
@@ -1253,6 +1255,7 @@
       "minzoom": 12,
       "filter": [
         "all",
+        ["has", "ref_length"],
         ["<=", ["get", "ref_length"], 6],
         [
           "match",
@@ -1513,6 +1516,7 @@
       "filter": [
         "all",
         ["==", ["get", "class"], "country"],
+        ["has", "rank"],
         [">=", ["get", "rank"], 3]
       ],
       "layout": {

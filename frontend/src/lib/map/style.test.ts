@@ -63,3 +63,66 @@ describe("buildMapStyle", () => {
     expect(base.name).toBeUndefined();
   });
 });
+
+describe("buildMapStyle の filter の上書き", () => {
+  // Positron の highway-shield-non-us の filter。
+  const GEOMETRY = [
+    "match",
+    ["geometry-type"],
+    ["LineString", "MultiLineString"],
+    true,
+    false,
+  ];
+  const SHIELD_FILTER = ["all", ["<=", ["get", "ref_length"], 6], GEOMETRY];
+
+  function styleWithFilter(filter: unknown): MapStyle {
+    return { layers: [{ id: "shield", type: "symbol", filter }] };
+  }
+
+  it("数の比較の前に、値があるかの確認（has）を入れる", () => {
+    const style = buildMapStyle(styleWithFilter(SHIELD_FILTER));
+    expect(style.layers[0].filter).toEqual([
+      "all",
+      ["has", "ref_length"],
+      ["<=", ["get", "ref_length"], 6],
+      GEOMETRY,
+    ]);
+  });
+
+  it("前に同じ確認があれば、重ねて入れない", () => {
+    const filter = [
+      "all",
+      ["has", "ref_length"],
+      ["<=", ["get", "ref_length"], 6],
+      [">", ["get", "ref_length"], 0],
+    ];
+    const style = buildMapStyle(styleWithFilter(filter));
+    expect(style.layers[0].filter).toEqual(filter);
+  });
+
+  it("前に数であることの確認（typeof）があれば、入れない", () => {
+    const filter = [
+      "all",
+      ["==", ["typeof", ["get", "admin_level"]], "number"],
+      [">=", ["get", "admin_level"], 3],
+    ];
+    const style = buildMapStyle(styleWithFilter(filter));
+    expect(style.layers[0].filter).toEqual(filter);
+  });
+
+  it.each([
+    ["all でない filter", ["<=", ["get", "ref_length"], 6]],
+    ["数の比較がない", ["all", GEOMETRY]],
+    ["get でない値との比較", ["all", ["<=", ["zoom"], 6]]],
+    ["数でない値との比較", ["all", ["<=", ["get", "rank"], ["get", "max"]]]],
+  ])("変えない（%s）", (_, filter) => {
+    const style = buildMapStyle(styleWithFilter(filter));
+    expect(style.layers[0].filter).toEqual(filter);
+  });
+
+  it("元の filter を書き換えない", () => {
+    const filter = structuredClone(SHIELD_FILTER);
+    buildMapStyle(styleWithFilter(filter));
+    expect(filter).toEqual(SHIELD_FILTER);
+  });
+});
