@@ -39,12 +39,13 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | Variable | Storage の署名付き URL（アップロード用・読み取り用）の有効期限（秒）。省略時 `600`（仮） | 省略 | 省略（値を決めたら登録） | BE-10 |
 | `LOCATION_MAX_ACCURACY_M` | Variable | 位置の確認で受け付ける誤差の上限（m）。省略時 `50`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
 | `LOCATION_MAX_SPEED_MPS` | Variable | 位置の確認で受け付ける移動速度の上限（m/s）。省略時 `10`（仮） | 省略 | 省略（DEC-06 で決めたら登録） | BE-08 |
+| `LOCATION_BLUR_RADIUS_M` | Variable | 地図に出す位置をずらす最大の距離（m）。省略時 `5`（仮） | 省略 | 省略（値を見直したら登録） | BE-09 |
 
 署名付き URL の有効期限も値が未決のため（[api/README.md](./api/README.md#6-未決事項)）、当面はコードの省略時の値（仮）を使います。
 
 利用者ごとのリクエスト数の上限も値が未決のため（[api/README.md](./api/README.md#6-未決事項)）、当面はコードの省略時の値（仮）を使います。
 
-位置の確認のしきい値は値が未決のため、当面はコードの省略時の値（仮）を使います。DEC-06 で値が決まったら、コードの省略時の値を変えるか、Variables に登録します。地図の位置をずらす幅の上限（仮の値 5m）も設定値にし、名前は BE-09 で決めます。
+位置の確認のしきい値は値が未決のため、当面はコードの省略時の値（仮）を使います。DEC-06 で値が決まったら、コードの省略時の値を変えるか、Variables に登録します。地図の位置をずらす幅の上限（`LOCATION_BLUR_RADIUS_M`、仮の値 5m）も、当面はコードの省略時の値を使います。値を見直したら、コードの省略時の値を変えるか、Variables に登録します。
 
 ### 2.2. Frontend（Next.js、Cloudflare）
 
@@ -83,7 +84,7 @@ AirDrop の環境変数の名前、使う場所、環境ごとの設定先をま
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | API のデプロイ（OPS-01） | Workload Identity 連携のプロバイダーのリソース名（`projects/<プロジェクト番号>/locations/global/workloadIdentityPools/github/providers/air-drop`） |
 | `GCP_SERVICE_ACCOUNT` | API のデプロイ（OPS-01） | デプロイに使うサービスアカウントのメールアドレス（`github-deployer@<プロジェクトID>.iam.gserviceaccount.com`）。作り方は [backend.md](./backend.md#gcp-の準備) |
 | `CLOUDFLARE_ACCOUNT_ID` | フロントのデプロイ（OPS-02） | Cloudflare のアカウント ID |
-| `LOG_LEVEL`・`SUPABASE_URL`・`CORS_ALLOWED_ORIGINS`・`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`・`RATE_LIMIT_PER_MINUTE` | API のデプロイ（OPS-01） | 2.1 を参照。位置の確認のしきい値とリクエスト数の上限は、省略時の値から変えるときだけ登録する |
+| `LOG_LEVEL`・`SUPABASE_URL`・`CORS_ALLOWED_ORIGINS`・`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`・`LOCATION_BLUR_RADIUS_M`・`RATE_LIMIT_PER_MINUTE` | API のデプロイ（OPS-01） | 2.1 を参照。位置の確認のしきい値、ぼかす幅、リクエスト数の上限は、省略時の値から変えるときだけ登録する|
 | `NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | フロントのデプロイ（OPS-02）、Supabase の停止防止 ping（OPS-04） | 2.2 を参照 |
 | `NEXT_PUBLIC_API_URL` | フロントのデプロイ（OPS-02）、定期実行の `/internal/storage-cleanup`（OPS-04） | 2.2 を参照 |
 | `NEXT_PUBLIC_SITE_URL` | フロントのデプロイ（OPS-02） | 2.2 を参照 |

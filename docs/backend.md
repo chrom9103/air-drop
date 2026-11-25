@@ -76,7 +76,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 3. **位置の確認**:
    - 誤差の上限、キャンパスの範囲、移動速度、`user_last_positions` の更新、25m＋誤差の判定（[db.md](./db.md#41-位置の確認共通go側)）。
    - しきい値は設定値にし、当面は仮の値（誤差50m）で作る。
-   - `display_location`（ぼかした位置）を計算する。投稿ごとにランダムな方向と距離（0〜5m、仮の値で設定値にする）にずらす（[db.md](./db.md#46-ぼかした位置の計算go側)）。
+   - `display_location`（ぼかした位置）を計算する。投稿ごとにランダムな方向と距離（0〜5m、仮の値で設定値 `LOCATION_BLUR_RADIUS_M` にする）にずらす（[db.md](./db.md#46-ぼかした位置の計算go側)）。部品は `location.Blurrer`（BE-09）。投稿のハンドラーで `Blur` を1回呼び、結果を `drops.display_location` に保存する（API-03 で接続する予定）。
 4. **Storage**:
    - アップロード用・読み取り用の署名付きURLの発行と、ファイルの削除。画像をGo経由で返さない。
    - 部品（`internal/storage`、BE-10）：Supabase Storage の REST API を、サービス権限のキー（`apikey` ヘッダー）で呼ぶ。外部のパッケージは使わない。
@@ -127,9 +127,10 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | 内部APIの共有の秘密鍵（`INTERNAL_API_SECRET`） | `/internal/...` の認証 |
 | CORSで許可するオリジン（`CORS_ALLOWED_ORIGINS`） | フロントの標準URL（`*.workers.dev`）とローカルのURL |
 | 位置の確認のしきい値（`LOCATION_MAX_ACCURACY_M`・`LOCATION_MAX_SPEED_MPS`） | 誤差の上限（仮：50m）、移動速度の上限（仮：秒速10m） |
+| 位置のぼかしの幅（`LOCATION_BLUR_RADIUS_M`） | 地図に出す位置をずらす最大の距離（仮：5m） |
 | 利用者ごとのリクエスト数の上限（`RATE_LIMIT_PER_MINUTE`） | 1分あたりの回数（仮：60回） |
 
-起動時に読み込むのは次の11です（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05、サービス権限のキーと署名付きURLの期限は BE-10、内部APIの秘密鍵は BE-16 で追加）。
+起動時に読み込むのは次の12です（`DATABASE_URL` は BE-01、`SUPABASE_URL` は BE-04、位置の確認のしきい値は BE-08、CORS とリクエスト数の上限は BE-05、サービス権限のキーと署名付きURLの期限は BE-10、内部APIの秘密鍵は BE-16、ぼかす幅は BE-09 で追加）。
 
 | 環境変数 | 説明 | 省略時 |
 | :--- | :--- | :--- |
@@ -140,6 +141,7 @@ AuthWebAppと共有する認証などの共通モジュールは、まず `backe
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabaseのサービス権限のキー。新しい形式のsecret keyでなければ（`sb_secret_` で始まらなければ）エラーで起動しない | 必須 |
 | `INTERNAL_API_SECRET` | 内部API（`/internal/...`）の共有の秘密鍵。空ならエラーで起動しない | 必須 |
 | `STORAGE_SIGNED_URL_TTL_SECONDS` | Storageの署名付きURLの有効期限（秒）。正の整数でなければエラーで起動しない | `600`（仮。[api/README.md](./api/README.md#6-未決事項) の未決） |
+| `LOCATION_BLUR_RADIUS_M` | 地図に出す位置（`display_location`）を、元の位置からずらす最大の距離（m）。正の数でなければエラーで起動しない | `5`（仮。QA-01の実測から見直す） |
 | `LOCATION_MAX_ACCURACY_M` | 位置の確認で受け付ける誤差の上限（m）。正の数でなければエラーで起動しない | `50`（仮。DEC-06で決める） |
 | `LOCATION_MAX_SPEED_MPS` | 位置の確認で受け付ける移動速度の上限（m/s）。正の数でなければエラーで起動しない | `10`（仮。DEC-06で決める） |
 | `CORS_ALLOWED_ORIGINS` | CORSで許可するオリジン（カンマ区切り）。`http`・`https` のスキームとホスト（とポート）だけでできていなければ、エラーで起動しない（ワイルドカード、パス、末尾の `/` は不可） | 空（どのオリジンも許可しない） |

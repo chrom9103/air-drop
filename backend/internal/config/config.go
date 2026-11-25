@@ -33,6 +33,8 @@ type Config struct {
 	LocationMaxAccuracyM float64
 	// LocationMaxSpeedMPS は、位置の確認で受け付ける移動速度の上限（m/s）。
 	LocationMaxSpeedMPS float64
+	// LocationBlurRadiusM は、地図に出す位置（display_location）を、元の位置からずらす最大の距離（m）。
+	LocationBlurRadiusM float64
 	// CORSAllowedOrigins は、CORS で許可するフロントのオリジン（`https://example.workers.dev` の形）。
 	// 空なら、どのオリジンも許可しない。
 	CORSAllowedOrigins []string
@@ -46,6 +48,8 @@ const (
 	// 位置の確認のしきい値は仮の値。QA-01 の実測から DEC-06 で決め、環境変数で差し替える。
 	defaultLocationMaxAccuracyM = 50
 	defaultLocationMaxSpeedMPS  = 10
+	// ぼかす幅は仮の値（docs/db.md §4.6）。QA-01 の実測から見直し、環境変数で差し替える。
+	defaultLocationBlurRadiusM = 5
 	// 利用者ごとのリクエスト数の上限は仮の値（docs/api/README.md §6 の未決）。環境変数で差し替える。
 	defaultRateLimitPerMinute = 60
 	// 署名付き URL の有効期限は仮の値（docs/api/README.md §6 の未決。案：10分）。環境変数で差し替える。
@@ -64,6 +68,7 @@ func Load(getenv func(string) string) (Config, error) {
 		LocationMaxSpeedMPS:  defaultLocationMaxSpeedMPS,
 		RateLimitPerMinute:   defaultRateLimitPerMinute,
 		StorageSignedURLTTL:  defaultStorageSignedURLTTL,
+		LocationBlurRadiusM:  defaultLocationBlurRadiusM,
 	}
 
 	if v := getenv("PORT"); v != "" {
@@ -126,6 +131,14 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, err
 		}
 		cfg.LocationMaxSpeedMPS = f
+	}
+
+	if v := getenv("LOCATION_BLUR_RADIUS_M"); v != "" {
+		f, err := parsePositive("LOCATION_BLUR_RADIUS_M", v)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.LocationBlurRadiusM = f
 	}
 
 	origins, err := parseOrigins(getenv("CORS_ALLOWED_ORIGINS"))
