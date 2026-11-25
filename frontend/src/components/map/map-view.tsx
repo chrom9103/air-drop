@@ -2,7 +2,8 @@
 
 import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CampusBoundary } from "@/lib/map/campus";
 import {
   FALLBACK_CENTER,
   FALLBACK_ZOOM,
@@ -10,6 +11,8 @@ import {
 } from "@/lib/map/config";
 import { fetchCampusBoundary } from "@/lib/map/campus-api";
 import { showCampus } from "./campus-layer";
+import { CurrentLocation } from "./current-location";
+import { addLocationLayers } from "./location-layer";
 import { MapAttribution } from "./map-attribution";
 
 // MapLibre v6 は、自分のファイルの URL（import.meta.url）の隣にある maplibre-gl-worker.mjs を Worker として読む。
@@ -28,6 +31,9 @@ setWorkerUrl(
 // 出典表記は MapLibre の表記を使わず、MapAttribution で下端の中央に出す。
 export default function MapView() {
   const containerRef = useRef<HTMLDivElement>(null);
+  // スタイルを読み終えた地図と、読めたキャンパスの境界。現在地の表示（CurrentLocation）に渡す。
+  const [loadedMap, setLoadedMap] = useState<MapLibreMap | null>(null);
+  const [campus, setCampus] = useState<CampusBoundary | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -51,13 +57,20 @@ export default function MapView() {
     const controller = new AbortController();
     const boundary = fetchCampusBoundary(controller.signal);
     map.once("load", () => {
+      if (controller.signal.aborted) return;
+      addLocationLayers(map);
+      setLoadedMap(map);
       void boundary.then((value) => {
-        if (value && !controller.signal.aborted) showCampus(map, value);
+        if (!value || controller.signal.aborted) return;
+        showCampus(map, value);
+        setCampus(value);
       });
     });
 
     return () => {
       controller.abort();
+      setLoadedMap(null);
+      setCampus(null);
       map.remove();
     };
   }, []);
@@ -65,6 +78,7 @@ export default function MapView() {
   return (
     <div className="fixed inset-0">
       <div ref={containerRef} className="size-full" />
+      <CurrentLocation map={loadedMap} boundary={campus} />
       <MapAttribution />
     </div>
   );

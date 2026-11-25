@@ -8,17 +8,42 @@ import {
 } from "./state";
 
 // 座標はダミー値だけを使う。
-const position = { lat: 0, lng: 0, accuracyM: 10, timestamp: 1000 };
+const position = {
+  lat: 0,
+  lng: 0,
+  accuracyM: 10,
+  timestamp: 1000,
+  heading: null,
+};
 const ready: GeolocationState = { status: "ready", position };
 
 describe("toReadyState", () => {
   it("座標・誤差・時刻を詰め替える", () => {
     expect(
       toReadyState({
-        coords: { latitude: 0, longitude: 0, accuracy: 10 },
+        coords: { latitude: 0, longitude: 0, accuracy: 10, heading: null },
         timestamp: 1000,
       }),
     ).toEqual({ status: "ready", position });
+  });
+
+  it.each([
+    [90, 90],
+    [0, 0],
+    [360, 360],
+    [null, null],
+    [Number.NaN, null],
+    [-1, null],
+    [361, null],
+  ])("heading %s を %s にする", (heading, expected) => {
+    const state = toReadyState({
+      coords: { latitude: 0, longitude: 0, accuracy: 10, heading },
+      timestamp: 1000,
+    });
+    expect(state).toEqual({
+      status: "ready",
+      position: { ...position, heading: expected },
+    });
   });
 });
 

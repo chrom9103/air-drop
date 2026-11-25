@@ -28,7 +28,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - `/v1/me` の通信（`frontend/src/lib/me/api.ts`）は、生成関数の結果も例外も `{ ok, me }` か `{ ok: false, code }` にそろえ、投げない。A4 で同意の後にニックネームが失敗しても、同意が通ったことを失わないため（送り直すときに同意を送り直さない）。
    - `AbortSignal.any` を使うため、対象ブラウザは主要なモダンブラウザ（2024 年以降の版）とする（推定。PR で確認する）。
 3. **位置情報**:
-   - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
+   - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。進行方向（`heading`）も返し、`null`・`NaN`・0〜360 の範囲外は `null` にそろえる（FE-06）。
 4. **地図（B1）**:
    - MapLibre GL JS ＋ OpenFreeMap。`next/dynamic` の `ssr: false` で読み込む（`src/components/map/map-screen.tsx`）。
    - スタイルは `public/map/style.json`。`npm run generate:map-style`（`scripts/generate-map-style.mts`）が OpenFreeMap の Positron を取ってきて、`src/lib/map/style.ts` の上書き（地名の日本語化）を当てて書き出す。書き出した JSON もコミットし、見た目を固定する。Positron の修正を取り込むときは、生成し直して差分を確かめる。
@@ -39,6 +39,9 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 境界を読めたら、境界全体が入るように表示し（余白 24px）、動かせる範囲を境界のまわり +1km に限り（仮の値）、キャンパスの外側に白い幕（`#FFFFFF`・70%）を重ねる。読めなければ、仮の中心のまま幕を出さない。
    - MapLibre v6 は自分のファイルの隣にある `maplibre-gl-worker.mjs` を Worker として読むが、Next.js でバンドルすると隣にないので、`setWorkerUrl` で `new URL(..., import.meta.url)` の URL（Next.js が `/_next/static/media/` に配信する）を渡す（`src/components/map/map-view.tsx`）。
    - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
+   - 現在地（`src/components/map/current-location.tsx`）：地図を開いたら位置情報の監視を始める（許可は A3 で取ってある）。印は MapLibre の `Marker` で描くので、地図のレイヤー（光の粒など）より上に出る。誤差の円と 25m の円は、64 角形の多角形にしてレイヤーで描く（`src/lib/map/location.ts`）。
+   - 位置を出すのは、`ready` のときと、`timeout`・`unavailable` で直前の位置があるとき（直前の位置を出し続ける）。`locating`・`denied`・直前の位置がないときは出さない。誤差が上限を超えていてもそのまま出す。知らせる文言は FE-18 で出す。
+   - 最初に現在地と境界の両方が分かったときに一度だけ、キャンパスの中にいれば現在地に移る（ズーム 18。仮の値）。外にいれば、キャンパス全体を見せたままにする。「現在地へ」ボタンでも移れる。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:
    - 画像は約1080px・150KB前後に、音声は15秒・32kbpsに、アップロード前にブラウザで圧縮する。形式と上限は [uploads.md](./api/v1/uploads.md)（DEC-08）。

@@ -10,6 +10,9 @@ export type GeoPosition = {
   accuracyM: number;
   // 位置を取得した時刻（ミリ秒）。
   timestamp: number;
+  // 進行方向（度。北が 0 で時計回り）。止まっているときや分からないときは null（NaN も null にする）。
+  // 地図の現在地の矢印の向きに使う（visual-design.md 3.2）。
+  heading: number | null;
 };
 
 export type GeolocationErrorReason = "denied" | "unavailable" | "timeout";
@@ -47,7 +50,10 @@ const POSITION_UNAVAILABLE = 2;
 const TIMEOUT = 3;
 
 type PositionLike = Pick<GeolocationPosition, "timestamp"> & {
-  coords: Pick<GeolocationCoordinates, "latitude" | "longitude" | "accuracy">;
+  coords: Pick<
+    GeolocationCoordinates,
+    "latitude" | "longitude" | "accuracy" | "heading"
+  >;
 };
 
 export function toReadyState(pos: PositionLike): GeolocationState {
@@ -58,8 +64,17 @@ export function toReadyState(pos: PositionLike): GeolocationState {
       lng: pos.coords.longitude,
       accuracyM: pos.coords.accuracy,
       timestamp: pos.timestamp,
+      heading: toHeading(pos.coords.heading),
     },
   };
+}
+
+// coords.heading は、止まっているときに NaN、分からないときに null になる（推定。MDN による）。
+// どちらも null にそろえ、0〜360 の範囲外の値も null にする。
+function toHeading(heading: number | null): number | null {
+  if (heading === null || !Number.isFinite(heading)) return null;
+  if (heading < 0 || heading > 360) return null;
+  return heading;
 }
 
 export function toErrorState(

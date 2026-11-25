@@ -18,3 +18,9 @@ export const MAX_BOUNDS_MARGIN_M = 1000;
 // キャンパスの外側に重ねる幕（visual-design.md 1 章：白 #FFFFFF・不透明度 70%）。
 export const OUTSIDE_MASK_COLOR = "#ffffff";
 export const OUTSIDE_MASK_OPACITY = 0.7;
+
+// 拾える範囲の目安として現在地のまわりに描く円の半径（m）。requirements.md の「現在地から半径25m以内」。
+export const RANGE_RADIUS_M = 25;
+
+// 現在地に移るときの拡大率（仮の値）。25m の円が画面に十分大きく入る程度。
+export const LOCATE_ZOOM = 18;

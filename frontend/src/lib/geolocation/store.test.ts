@@ -4,10 +4,16 @@ import { createGeolocationStore, type GeolocationLike } from "./store";
 
 // 座標はダミー値だけを使う。
 const pos = {
-  coords: { latitude: 0, longitude: 0, accuracy: 10 },
+  coords: { latitude: 0, longitude: 0, accuracy: 10, heading: null },
   timestamp: 1000,
 } as GeolocationPosition;
-const position = { lat: 0, lng: 0, accuracyM: 10, timestamp: 1000 };
+const position = {
+  lat: 0,
+  lng: 0,
+  accuracyM: 10,
+  timestamp: 1000,
+  heading: null,
+};
 
 function fakeGeolocation() {
   let success: PositionCallback | undefined;
