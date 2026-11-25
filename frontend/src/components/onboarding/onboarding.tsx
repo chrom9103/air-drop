@@ -9,16 +9,16 @@ import {
 import { createLeaveToLogin } from "@/lib/onboarding/leave";
 import { signOutLocally } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/client";
+import { MapScreen } from "@/components/map/map-screen";
 import { GuidelinesStep } from "./guidelines-step";
 import { LocationStep } from "./location-step";
 import { LoginStep } from "./login-step";
-import { OnboardingBody, OnboardingFrame } from "./onboarding-frame";
 import { WelcomeSlides } from "./welcome-slides";
 
 type Screen = OnboardingScreen | "checking" | "login" | "map";
 
 // 初回の画面（A1〜A4）を順番に出す。
-// B1（地図）はまだ作らないので、A4 の次は仮の表示にする。
+// A4 の次は B1（地図）を出す。
 // 判定に失敗したら未ログインとして A1 から始める。
 export function Onboarding() {
   const [screen, setScreen] = useState<Screen>("checking");
@@ -74,10 +74,5 @@ export function Onboarding() {
     return <GuidelinesStep onDone={goToMap} onLoginRequired={goToLogin} />;
   }
 
-  // B1 の地図は未実装。
-  return (
-    <OnboardingFrame>
-      <OnboardingBody title="準備中です" />
-    </OnboardingFrame>
-  );
+  return <MapScreen />;
 }
