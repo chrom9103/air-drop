@@ -98,9 +98,10 @@ func signedURLPtr(urls map[string]storage.SignedURL, path pgtype.Text) *string {
 // 一覧（GET /v1/me/catches（API-07）、GET /v1/me/drops（API-06））の項目。docs/api/v1/me.md。
 // 投稿者の ID と正確な位置は持たない。位置はぼかした位置（display_position）と、距離の判定（in_range）だけを返す。
 
-// dropListItem は、一覧の1件。型名は OpenAPI のスキーマ名（DropListItem）になる。
-// GET /v1/me/drops は、これに status を足した形にする（API-06）。
-type dropListItem struct {
+// DropListItem は、一覧の1件。型名は OpenAPI のスキーマ名（DropListItem）になる。
+// GET /v1/me/drops は、これを埋め込み、status を足した形にする（mine.go の myDropItem）。
+// Huma は公開されていない型の埋め込みをスキーマに展開しないので、この型だけは公開した名前にする。
+type DropListItem struct {
 	ID              string          `json:"id" format:"uuid" doc:"Drop の ID"`
 	ExpiresAt       time.Time       `json:"expires_at" doc:"寿命が尽きる時刻"`
 	DisplayName     string          `json:"display_name" doc:"投稿時の表示名"`
