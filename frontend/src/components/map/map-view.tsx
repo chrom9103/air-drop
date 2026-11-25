@@ -12,9 +12,11 @@ import {
 import { fetchCampusBoundary } from "@/lib/map/campus-api";
 import { showCampus } from "./campus-layer";
 import { CurrentLocation } from "./current-location";
+import { DropMarkers } from "./drop-markers";
 import { addLocationLayers } from "./location-layer";
 import { MapAttribution } from "./map-attribution";
 import { MapProvider } from "./map-context";
+import { addMarkerLayers } from "./markers-layer";
 
 // MapLibre v6 は、自分のファイルの URL（import.meta.url）の隣にある maplibre-gl-worker.mjs を Worker として読む。
 // Next.js がバンドルすると隣にそのファイルがなく、404 の HTML を読んで地図が出ないので、URL を渡す。
@@ -62,6 +64,7 @@ export default function MapView({ children }: { children?: ReactNode }) {
     map.once("load", () => {
       if (controller.signal.aborted) return;
       addLocationLayers(map);
+      addMarkerLayers(map);
       setLoadedMap(map);
       void boundary.then((value) => {
         if (!value || controller.signal.aborted) return;
@@ -82,6 +85,7 @@ export default function MapView({ children }: { children?: ReactNode }) {
     <MapProvider value={{ map: loadedMap, campus, setControlsHidden }}>
       <div className="fixed inset-0">
         <div ref={containerRef} className="size-full" />
+        <DropMarkers map={loadedMap} />
         <CurrentLocation
           map={loadedMap}
           boundary={campus}
