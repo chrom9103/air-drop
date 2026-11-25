@@ -61,3 +61,14 @@ export function ErrorIcon(props: IconProps) {
     </Svg>
   );
 }
+
+// 現在地へ移るボタン（照準の形）。
+export function LocateIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </Svg>
+  );
+}
