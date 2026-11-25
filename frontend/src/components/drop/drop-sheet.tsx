@@ -10,6 +10,11 @@ import { useGeolocation } from "@/hooks/use-geolocation";
 import { useNow } from "@/hooks/use-now";
 import { useOnline } from "@/hooks/use-online";
 import { catchDropAt, fetchDrop } from "@/lib/drop/api";
+import {
+  type NotCaughtLive,
+  notCaughtTitle,
+  notCaughtView,
+} from "@/lib/drop/not-caught";
 import { planOpen } from "@/lib/drop/open";
 import { remainingLabel } from "@/lib/drop/remaining";
 import { createDropSession, type DropPhase } from "@/lib/drop/session";
@@ -26,7 +31,7 @@ import {
   compass8,
   distanceLabel,
   distanceM,
-  isWithinCatchRange,
+  type LatLng,
 } from "@/lib/map/geo";
 import { displayedPosition } from "@/lib/map/location";
 import type { DropMarker } from "@/lib/map/markers";
@@ -94,6 +99,11 @@ export function DropSheet({
     handlers.onOnboardingRequired = onOnboardingRequired;
   }, [onLoginRequired, onOnboardingRequired]);
 
+  // 外れたら（ログインや A4 に移ったとき）、状態を消す。
+  // 消さないと、A4 から地図に戻ったときに同じ id の古い状態のまま止まり、
+  // ログインに戻ったときには、前の人の中身（本文・署名付き URL）がメモリに残るため。
+  useEffect(() => () => session.reset(), []);
+
   // 開いた粒が変わったら、始め直す。粒の一覧を読み終えるまでは待つ。
   useEffect(() => {
     if (id === null) {
@@ -121,7 +131,7 @@ export function DropSheet({
     <Sheet
       open={id !== null}
       onClose={onClose}
-      title={titleOf(phase, marker, position, block)}
+      title={titleOf(phase, notCaughtView(marker, position, block))}
       description={
         phase.kind === "content"
           ? (remainingLabel(Date.parse(phase.drop.expires_at), now) ??
@@ -158,32 +168,14 @@ export function DropSheet({
   );
 }
 
-function canCatch(
-  marker: DropMarker | null,
-  position: GeoPosition | null,
-  block: ActionBlock | null,
-): position is GeoPosition {
-  return (
-    marker !== null &&
-    position !== null &&
-    block === null &&
-    isWithinCatchRange(distanceM(position, marker), position.accuracyM)
-  );
-}
-
 // 見出し（案）。中身なら表示名（デザインキャンバス「シート（B4 の例）」）。
-function titleOf(
-  phase: DropPhase,
-  marker: DropMarker | null,
-  position: GeoPosition | null,
-  block: ActionBlock | null,
-): string {
+// 拾っていない Drop は、本文と同じく、いまの粒・位置・理由から決める（lib/drop/not-caught.ts）。
+function titleOf(phase: DropPhase, live: NotCaughtLive): string {
   switch (phase.kind) {
     case "content":
       return phase.drop.display_name;
     case "not_caught":
-      if (canCatch(marker, position, block)) return "近くのDrop";
-      return phase.view === "far" ? "まだ遠いDrop" : "いまは拾えません";
+      return notCaughtTitle(live);
     default:
       return "Drop";
   }
@@ -247,6 +239,7 @@ function PhaseBody({
 
 // 拾っていない他人の Drop（B2・拾えない理由・位置がない）。
 // 位置が変わるたびに計算し直し、拾えるようになったら「拾う」を出す（自動では拾わない）。
+// 見出しと同じく notCaughtView から作る。
 function NotCaught({
   message,
   marker,
@@ -258,16 +251,12 @@ function NotCaught({
   position: GeoPosition | null;
   block: ActionBlock | null;
 }) {
-  // 開いている途中で一覧から消えた（期限切れ・非表示）。
-  if (!marker) return <Status>このDropは空気に溶けました</Status>;
-
-  const catchable = canCatch(marker, position, block);
-  const near =
-    position !== null &&
-    isWithinCatchRange(distanceM(position, marker), position.accuracyM);
-  // 拾えない理由。位置がないときは、遠い・近いが分からないので、理由だけを出す。
+  const live = notCaughtView(marker, position, block);
+  if (live.kind === "gone") {
+    return <Status>このDropは空気に溶けました</Status>;
+  }
   const blockMessage =
-    block && (near || !position) ? actionBlockMessage(block, "catch") : null;
+    live.kind === "blocked" ? actionBlockMessage(live.block, "catch") : null;
 
   return (
     <>
@@ -276,17 +265,22 @@ function NotCaught({
           {message}
         </Notice>
       )}
-      {position && !near && <Direction from={position} to={marker} />}
+      {live.kind === "far" && (
+        <Direction from={live.position} to={live.marker} />
+      )}
       {blockMessage && (
         <Notice kind="warning" title={blockMessage.title}>
           {blockMessage.hint}
         </Notice>
       )}
-      {!position && !block && (
+      {live.kind === "no_position" && (
         <Status>現在地が分かると、距離と方角が出ます</Status>
       )}
-      {catchable && (
-        <Button className="w-full" onClick={() => session.catchNow(position)}>
+      {live.kind === "catchable" && (
+        <Button
+          className="w-full"
+          onClick={() => session.catchNow(live.position)}
+        >
           {message ? "もう一度拾う" : "拾う"}
         </Button>
       )}
@@ -295,7 +289,7 @@ function NotCaught({
 }
 
 // B2：おおよその距離と方角。地図は北が上で固定なので、方位に合わせて矢印を回す。中身や残り寿命は出さない。
-function Direction({ from, to }: { from: GeoPosition; to: DropMarker }) {
+function Direction({ from, to }: { from: LatLng; to: LatLng }) {
   const bearing = bearingDeg(from, to);
   return (
     <div className="flex flex-col items-center gap-2 py-2">
