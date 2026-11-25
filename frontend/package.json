@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "generate:api": "orval --config ./orval.config.ts && prettier --write src/lib/api/generated",
+    "generate:map-style": "node scripts/generate-map-style.mts && prettier --write public/map/style.json",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
