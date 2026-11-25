@@ -37,6 +37,14 @@ describe("parseOverlay", () => {
     });
   });
 
+  it("C1 のプレビューと、置く前の確かめを読む", () => {
+    expect(parseOverlay("?sheet=post-preview&confirm=place")).toEqual({
+      sheet: "post-preview",
+      dropId: null,
+      confirm: "place",
+    });
+  });
+
   it("ID の大文字は小文字にそろえる", () => {
     expect(parseOverlay(`?drop=${ID.toUpperCase()}`).dropId).toBe(ID);
   });

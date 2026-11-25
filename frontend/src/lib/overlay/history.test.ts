@@ -264,6 +264,67 @@ describe("createOverlayNavigator", () => {
   });
 });
 
+describe("returnTo", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("すぐ下の履歴がその画面なら、1 つ戻る（履歴を増やさない）", () => {
+    const fake = fakeBrowser();
+    const nav = createOverlayNavigator(fake.browser);
+    nav.open({ layer: "sheet", value: "post" });
+    nav.open({ layer: "sheet", value: "post-preview" });
+
+    nav.returnTo({ layer: "sheet", value: "post" });
+    fake.flush();
+    expect(fake.location.search).toBe("?sheet=post");
+    expect(fake.index()).toBe(1);
+
+    // そのあと閉じると地図に戻る。
+    nav.close("sheet");
+    fake.flush();
+    expect(fake.location.search).toBe("");
+    expect(fake.index()).toBe(0);
+  });
+
+  it("直接開いたときは、戻らずにいまの履歴を置き換える（アプリの外に出ない）", () => {
+    const fake = fakeBrowser("?sheet=post-preview");
+    const nav = createOverlayNavigator(fake.browser);
+
+    nav.returnTo({ layer: "sheet", value: "post" });
+    expect(fake.goCalls()).toBe(0);
+    expect(fake.entries).toHaveLength(1);
+    expect(fake.location.search).toBe("?sheet=post");
+
+    nav.close("sheet");
+    expect(fake.location.search).toBe("");
+  });
+
+  it("すでにその画面なら何もしない", () => {
+    const fake = fakeBrowser();
+    const nav = createOverlayNavigator(fake.browser);
+    nav.open({ layer: "sheet", value: "post" });
+
+    nav.returnTo({ layer: "sheet", value: "post" });
+    expect(fake.goCalls()).toBe(0);
+    expect(fake.entries).toHaveLength(2);
+  });
+
+  it("戻り終わる前は受け付けない", () => {
+    const fake = fakeBrowser();
+    const nav = createOverlayNavigator(fake.browser);
+    nav.open({ layer: "sheet", value: "post" });
+    nav.open({ layer: "sheet", value: "post-preview" });
+
+    nav.returnTo({ layer: "sheet", value: "post" });
+    nav.returnTo({ layer: "sheet", value: "post" });
+    expect(fake.goCalls()).toBe(1);
+  });
+});
+
 describe("dismissInPlace", () => {
   it("戻らずにいまの履歴からモーダルを取り除き、下の履歴の記録は残す", () => {
     const fake = fakeBrowser();
