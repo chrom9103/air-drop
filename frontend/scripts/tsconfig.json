@@ -1,0 +1,12 @@
+{
+  // Node で直接実行するスクリプト（*.mts）の型チェック用（npm run typecheck）。
+  // Node は import の拡張子（.ts）を省けないので、ここでだけ allowImportingTsExtensions を有効にする。
+  // ルートの tsconfig.json で有効にすると、Orval（npm run generate:api）が生成するコードの import にも .ts が付くため、分けている。
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "incremental": false
+  },
+  "include": ["*.mts"],
+  "exclude": []
+}
