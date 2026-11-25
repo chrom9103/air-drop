@@ -204,7 +204,11 @@ func TestPlace(t *testing.T) {
 		t.Errorf("response keys = %v, want id and expires_at only", body)
 	}
 	id, _ := body["id"].(string)
-	expiresAt, err := time.Parse(time.RFC3339, body["expires_at"].(string))
+	rawExpiresAt, _ := body["expires_at"].(string)
+	if !strings.HasSuffix(rawExpiresAt, "Z") {
+		t.Errorf("expires_at = %q, want UTC（Z）", rawExpiresAt)
+	}
+	expiresAt, err := time.Parse(time.RFC3339, rawExpiresAt)
 	if err != nil {
 		t.Fatalf("expires_at = %v, want RFC 3339", body["expires_at"])
 	}

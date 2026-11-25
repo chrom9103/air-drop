@@ -226,7 +226,8 @@ func (h *Handler) place(ctx context.Context, tx pgx.Tx, userID uuid.UUID, pos lo
 	if err != nil {
 		return placeResult{}, err
 	}
-	return placeResult{ID: uuid.UUID(row.ID.Bytes).String(), ExpiresAt: row.ExpiresAt.Time}, nil
+	// 時刻は UTC で返す（docs/api/README.md §3.2）。pgx はローカルの時刻帯で読むので、ここで直す
+	return placeResult{ID: uuid.UUID(row.ID.Bytes).String(), ExpiresAt: row.ExpiresAt.Time.UTC()}, nil
 }
 
 // text は、*string を pgtype.Text にする（nil は NULL）。
