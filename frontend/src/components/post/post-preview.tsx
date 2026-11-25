@@ -10,12 +10,9 @@ import { useOnline } from "@/hooks/use-online";
 import type { GeoPosition } from "@/lib/geolocation/state";
 import { LOCATE_ZOOM } from "@/lib/map/config";
 import { displayedPosition } from "@/lib/map/location";
-import { placeBlock, placeBlockMessage } from "@/lib/post/block";
-import {
-  LONG_PRESS_MS,
-  PLACE_MAX_ACCURACY_M,
-  PREVIEW_ANCHOR_Y,
-} from "@/lib/post/config";
+import { actionBlock, actionBlockMessage } from "@/lib/location/action-block";
+import { MAX_ACCURACY_M } from "@/lib/location/config";
+import { LONG_PRESS_MS, PREVIEW_ANCHOR_Y } from "@/lib/post/config";
 import type { Draft } from "@/lib/post/draft";
 import { checkBody, checkHandleName } from "@/lib/post/validate";
 import { LongPressButton } from "./long-press-button";
@@ -43,7 +40,7 @@ type PostPreviewProps = {
 // C1 のプレビュー（P2。デザインキャンバス「C1 プレビュー：長押しで落とす」）。
 // 入力のシートとは別の全画面で、地図の上にカードを浮かせ、長押しで落とす。
 // 落ちる場所（現在地）は画面の決まった位置（PREVIEW_ANCHOR_Y）に合わせて追いかけ、地図は動かせなくする。
-// 置けない理由（位置・通信）があるときは、帯で理由を出して長押しを押せなくする（lib/post/block.ts）。
+// 置けない理由（位置・通信）があるときは、帯で理由を出して長押しを押せなくする（lib/location/action-block.ts）。
 export function PostPreview(props: PostPreviewProps) {
   return (
     <MotionConfig reducedMotion="user">
@@ -71,11 +68,11 @@ function PreviewPanel({
   const zoomedRef = useRef(false);
 
   const position = displayedPosition(geo);
-  const block = placeBlock({
+  const block = actionBlock({
     geo,
     campus,
     online,
-    maxAccuracyM: PLACE_MAX_ACCURACY_M,
+    maxAccuracyM: MAX_ACCURACY_M,
   });
   const sending = status.kind === "sending";
 
@@ -120,7 +117,7 @@ function PreviewPanel({
     }
   }
 
-  const blockMessage = block ? placeBlockMessage(block) : null;
+  const blockMessage = block ? actionBlockMessage(block, "place") : null;
 
   return (
     <motion.section
