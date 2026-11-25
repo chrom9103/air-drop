@@ -45,6 +45,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
    - 光の粒の一覧は `useDropMarkers`（`src/hooks/use-drop-markers.ts`、書き換えは `src/lib/map/markers.ts`）で持つ。先に `drop_markers` の変更の購読を始め（`postgres_changes_options.wait` で、サーバー側で購読が確立してから `SUBSCRIBED` を受ける）、つながったら全件を読む。読み終えるまでに届いた変更は、全件の上に順に当てる。つなぎ直したとき（もう一度 `SUBSCRIBED`）と、画面が表に戻ったとき（`visibilitychange`）は全件を読み直す。読めないときは粒を出さない（理由の表示は FE-18）。
    - 粒は GeoJSON のソース 1 つと `circle` レイヤー 2 枚（最上段の光、粒）で描く（`src/components/map/markers-layer.ts`）。段階ごとの直径・不透明度は `match` の式で決め、重なり順は `circle-sort-key` で期限が早いほど上にする。粒は現在地の円より上、現在地の矢印（DOM）より下。描く内容（段階・位置・期限）が変わったときだけ、ソースを書き直す（`markersKey`）。
+   - 粒のタップ（`src/components/map/drop-tap.tsx`、判定は `src/lib/map/tap.ts`）は、タップした点を中心に 44px の四角で `queryRenderedFeatures` を引き、画面上でいちばん近い粒の `?drop=<id>` を開く。C1（入力・プレビュー）を開いている間は受けない。`?drop=<id>` の粒には、`#1B2233`・2px の輪（直径は粒の直径＋12px）を付ける。一覧にない粒なら何も描かない。粒は地図のレイヤーなので、キーボードや読み上げ機能では選べない（D2 の一覧から開ける道で補う）。
    - `DELETE` で届くのは主キーだけ（既定の replica identity。推定）なので、`drop_id` だけで消す。
    - 30 秒ごと（仮の値。`MARKER_TICK_MS`）と画面が表に戻ったときに、端末の時計で残り寿命の段階（3 時間・24 時間・72 時間が境目で、下の値を含む）を計算し直し、期限を過ぎた粒を先に消す。手元で消した粒も一覧には残し、期限の前に O2 を受けていた（`UPDATE` が届いた）ら出し直す。サーバーから削除が届いたら一覧からも消す。
 5. **投稿（C1、C2）**:

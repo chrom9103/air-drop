@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PostPreview, type PlaceStatus } from "@/components/post/post-preview";
 import { PostSheet } from "@/components/post/post-sheet";
+import { DropTap } from "./drop-tap";
 import { Button } from "@/components/ui/button";
 import { Fab } from "@/components/ui/fab";
 import { Modal } from "@/components/ui/modal";
@@ -132,6 +133,11 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
 
   return (
     <>
+      <DropTap
+        enabled={!posting}
+        selectedId={overlay.dropId}
+        onOpen={(id) => overlay.openDrop(id)}
+      />
       {/* 投稿ボタン（visual-design.md 2.5）。右下、端から 16px。C1 を開いている間は隠す。 */}
       {!posting && (
         <Fab

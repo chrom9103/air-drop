@@ -1,4 +1,8 @@
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type {
+  FilterSpecification,
+  GeoJSONSource,
+  Map as MapLibreMap,
+} from "maplibre-gl";
 import type { MarkerFeatureCollection } from "@/lib/map/marker-features";
 
 // 光の粒のレイヤー（visual-design.md 3.1）。
@@ -18,6 +22,13 @@ const DROP = "#0891b2";
 const SOURCE_ID = "drop-markers";
 export const MARKER_LAYER = "drop-markers";
 const GLOW_LAYER = "drop-markers-glow";
+const SELECTED_LAYER = "drop-markers-selected";
+const INK = "#1b2233";
+
+// 選んでいる粒の filter。id が null なら、どの粒にも当たらない。
+function selectionFilter(id: string | null): FilterSpecification {
+  return ["==", ["get", "id"], id ?? ""];
+}
 
 function empty(): MarkerFeatureCollection {
   return { type: "FeatureCollection", features: [] };
@@ -64,6 +75,30 @@ export function addMarkerLayers(map: MapLibreMap) {
       "circle-stroke-opacity": 1,
     },
   });
+  addSelectedLayer(map);
+}
+
+// 選んでいる粒（シートで中身を開いている粒）の輪を、粒の上に描く（visual-design.md 3.1）。
+// #1B2233・2px。輪の直径は粒の直径＋12px（半径は粒の半径＋6px）。
+function addSelectedLayer(map: MapLibreMap) {
+  map.addLayer({
+    id: SELECTED_LAYER,
+    type: "circle",
+    source: SOURCE_ID,
+    filter: selectionFilter(null),
+    paint: {
+      "circle-radius": ["match", ["get", "stage"], 0, 11, 1, 14, 2, 17, 20],
+      "circle-opacity": 0,
+      "circle-stroke-color": INK,
+      "circle-stroke-width": 2,
+    },
+  });
+}
+
+// 選んでいる粒を変える。id が null なら輪を消す。一覧にない粒の id なら、何も描かない。
+export function setSelectedMarker(map: MapLibreMap, id: string | null) {
+  if (!map.getLayer(SELECTED_LAYER)) return;
+  map.setFilter(SELECTED_LAYER, selectionFilter(id));
 }
 
 export function setMarkerFeatures(
