@@ -21,8 +21,13 @@ import { createClient } from "@/lib/supabase/client";
 // 4. 30 秒ごと（MARKER_TICK_MS）と、画面が表に戻ったときに、段階を計算し直し、期限を過ぎた粒を消す。
 //    時刻は端末の時計を使う（ずれていれば、先消しの時刻と段階の境目もずれる）。
 // 読めないときや購読できないときは、粒を出さない（理由の表示は FE-18）。
-export function useDropMarkers(): VisibleMarker[] {
+// loaded は、最初の全件の読み込みが終わったか（読めなかったときも true）。B2〜B4 で、一覧にない粒かを判断するのに使う。
+export function useDropMarkers(): {
+  markers: VisibleMarker[];
+  loaded: boolean;
+} {
   const [markers, setMarkers] = useState<MarkerSet>(EMPTY_MARKERS);
+  const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -38,6 +43,7 @@ export function useDropMarkers(): VisibleMarker[] {
       void fetchDropMarkers(current.signal).then((list) => {
         if (current.signal.aborted) return;
         sync.finish(token, list);
+        setLoaded(true);
       });
     }
 
@@ -76,5 +82,6 @@ export function useDropMarkers(): VisibleMarker[] {
     };
   }, []);
 
-  return useMemo(() => visibleMarkers(markers, now), [markers, now]);
+  const visible = useMemo(() => visibleMarkers(markers, now), [markers, now]);
+  return { markers: visible, loaded };
 }

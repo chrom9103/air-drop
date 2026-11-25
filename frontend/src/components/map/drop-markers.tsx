@@ -2,19 +2,20 @@
 
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef } from "react";
-import { useDropMarkers } from "@/hooks/use-drop-markers";
 import { markersKey, toMarkerFeatures } from "@/lib/map/marker-features";
+import type { VisibleMarker } from "@/lib/map/markers";
 import { setMarkerFeatures } from "./markers-layer";
 
 type Props = {
   // スタイルを読み終えて、光の粒のレイヤーを足した地図。それまでは null。
   map: MapLibreMap | null;
+  // 画面に出す粒（useDropMarkers）。
+  markers: VisibleMarker[];
 };
 
-// 地図の上の光の粒（FE-07）。一覧は useDropMarkers で読み、Realtime で最新に保つ。
+// 地図の上の光の粒（FE-07）。一覧は MapView が useDropMarkers で読み、Realtime で最新に保つ。
 // 描く内容（段階・位置・重なり順）が変わったときだけ、ソースを書き直す（30 秒ごとの見直しで何も変わらなければ書き直さない）。
-export function DropMarkers({ map }: Props) {
-  const markers = useDropMarkers();
+export function DropMarkers({ map, markers }: Props) {
   const key = markersKey(markers);
   const latestRef = useRef(markers);
 
