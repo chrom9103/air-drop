@@ -35,6 +35,8 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - タイル・文字の形・アイコンは、スタイルに書かれた OpenFreeMap の URL から読む（固定しない）。
    - 回転と傾きはできないようにし、北を常に上にする。出典表記は下端の中央に自分で出す（[visual-design.md](./design/visual-design.md) 3.3）。
    - 地図の設定値（仮の中心など）は `src/lib/map/config.ts` に置く。
+   - キャンパスの境界は supabase-js で `campus` を読む（`src/lib/map/campus-api.ts`）。`boundary` は `geography` 型で、そのまま読むと 16 進の EWKB の文字列で返るので、`select("boundary:boundary::geometry")` で `geometry` に変えて GeoJSON で受け取る（開発用 Supabase で、`geography` は EWKB、`geometry` は GeoJSON で返ることを確かめた）。
+   - 境界を読めたら、境界全体が入るように表示し（余白 24px）、動かせる範囲を境界のまわり +1km に限り（仮の値）、キャンパスの外側に白い幕（`#FFFFFF`・70%）を重ねる。読めなければ、仮の中心のまま幕を出さない。
    - MapLibre v6 は自分のファイルの隣にある `maplibre-gl-worker.mjs` を Worker として読むが、Next.js でバンドルすると隣にないので、`setWorkerUrl` で `new URL(..., import.meta.url)` の URL（Next.js が `/_next/static/media/` に配信する）を渡す（`src/components/map/map-view.tsx`）。
    - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
