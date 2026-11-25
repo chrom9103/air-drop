@@ -12,8 +12,8 @@ import { usePostDraft } from "@/hooks/use-post-draft";
 import { LOCATE_ZOOM } from "@/lib/map/config";
 import { displayedPosition } from "@/lib/map/location";
 import { NICKNAME_MAX_LENGTH, NICKNAME_MIN_LENGTH } from "@/lib/me/nickname";
-import { placeBlock, placeBlockInputMessage } from "@/lib/post/block";
-import { PLACE_MAX_ACCURACY_M } from "@/lib/post/config";
+import { actionBlock, placeInputMessage } from "@/lib/location/action-block";
+import { MAX_ACCURACY_M } from "@/lib/location/config";
 import { postDraft } from "@/lib/post/draft";
 import {
   BODY_MAX_LENGTH,
@@ -38,7 +38,7 @@ type PostSheetProps = {
 
 // C1 投稿の作成：入力の段階（docs/pages/post.md、デザインキャンバス「C1 入力」）。
 // 入力は下書き（lib/post/draft.ts）に持つので、閉じても残る。
-// 置けない理由（位置・通信）は地図の上の帯に出すが、書くことは止めない（lib/post/block.ts）。
+// 置けない理由（位置・通信）は地図の上の帯に出すが、書くことは止めない（lib/location/action-block.ts）。
 // 開いたら一度だけ、現在地をシートに隠れない部分の中央に移す。そのあとは自由に動かせる。
 // 「プレビューを見る」でプレビュー（P2。post-preview.tsx）へ進む。
 export function PostSheet({
@@ -58,11 +58,11 @@ export function PostSheet({
   const handleId = useId();
 
   const position = displayedPosition(geo);
-  const block = placeBlock({
+  const block = actionBlock({
     geo,
     campus,
     online,
-    maxAccuracyM: PLACE_MAX_ACCURACY_M,
+    maxAccuracyM: MAX_ACCURACY_M,
   });
 
   // 開いたら一度だけ、現在地へ移る。位置がまだなければ、分かったときに移る。
@@ -89,7 +89,7 @@ export function PostSheet({
   const bodyErr = bodyError(body);
   const handleErr = handleNameError(handle);
   const readiness = previewReadiness(draft);
-  const blockMessage = block ? placeBlockInputMessage(block) : null;
+  const blockMessage = block ? placeInputMessage(block) : null;
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

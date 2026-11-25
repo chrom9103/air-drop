@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { GeoPosition, GeolocationState } from "@/lib/geolocation/state";
 import type { CampusBoundary } from "@/lib/map/campus";
 import {
-  placeBlock,
-  placeBlockInputMessage,
-  placeBlockMessage,
-  type PlaceBlockInput,
-} from "./block";
+  actionBlock,
+  actionBlockMessage,
+  type ActionBlockInput,
+  placeInputMessage,
+} from "./action-block";
 
 // 座標はダミー値だけを使う。キャンパスは (0,0)〜(1,1) の正方形とする。
 const campus: CampusBoundary = {
@@ -32,7 +32,7 @@ const inside: GeoPosition = {
   heading: null,
 };
 
-function input(overrides: Partial<PlaceBlockInput> = {}): PlaceBlockInput {
+function input(overrides: Partial<ActionBlockInput> = {}): ActionBlockInput {
   return {
     geo: { status: "ready", position: inside },
     campus,
@@ -42,19 +42,19 @@ function input(overrides: Partial<PlaceBlockInput> = {}): PlaceBlockInput {
   };
 }
 
-describe("placeBlock", () => {
+describe("actionBlock", () => {
   it("キャンパスの中で、誤差が上限以内なら置ける", () => {
-    expect(placeBlock(input())).toBeNull();
+    expect(actionBlock(input())).toBeNull();
   });
 
   it("位置情報が拒否されていれば denied", () => {
     expect(
-      placeBlock(input({ geo: { status: "error", reason: "denied" } })),
+      actionBlock(input({ geo: { status: "error", reason: "denied" } })),
     ).toEqual({ kind: "denied" });
   });
 
   it("位置情報を使えなければ unsupported", () => {
-    expect(placeBlock(input({ geo: { status: "unsupported" } }))).toEqual({
+    expect(actionBlock(input({ geo: { status: "unsupported" } }))).toEqual({
       kind: "unsupported",
     });
   });
@@ -64,12 +64,12 @@ describe("placeBlock", () => {
     { status: "locating" },
     { status: "error", reason: "timeout" },
   ])("位置がなければ no_position（%j）", (geo) => {
-    expect(placeBlock(input({ geo }))).toEqual({ kind: "no_position" });
+    expect(actionBlock(input({ geo }))).toEqual({ kind: "no_position" });
   });
 
   it("測位に失敗しても、直前の位置があればそれで判定する（地図と同じ位置）", () => {
     expect(
-      placeBlock(
+      actionBlock(
         input({
           geo: { status: "error", reason: "timeout", lastPosition: inside },
         }),
@@ -79,13 +79,13 @@ describe("placeBlock", () => {
 
   it("位置がないときは、オフラインより位置の理由を先に出す", () => {
     expect(
-      placeBlock(input({ geo: { status: "locating" }, online: false })),
+      actionBlock(input({ geo: { status: "locating" }, online: false })),
     ).toEqual({ kind: "no_position" });
   });
 
   it("オフラインなら offline。誤差やキャンパスより先に出す", () => {
     expect(
-      placeBlock(
+      actionBlock(
         input({
           online: false,
           geo: {
@@ -99,7 +99,7 @@ describe("placeBlock", () => {
 
   it("誤差が上限を超えれば low_accuracy。誤差は切り上げる", () => {
     expect(
-      placeBlock(
+      actionBlock(
         input({
           geo: { status: "ready", position: { ...inside, accuracyM: 70.2 } },
         }),
@@ -109,7 +109,7 @@ describe("placeBlock", () => {
 
   it("誤差が上限ちょうどなら置ける", () => {
     expect(
-      placeBlock(
+      actionBlock(
         input({
           geo: { status: "ready", position: { ...inside, accuracyM: 50 } },
         }),
@@ -119,7 +119,7 @@ describe("placeBlock", () => {
 
   it("キャンパスの外なら out_of_campus", () => {
     expect(
-      placeBlock(
+      actionBlock(
         input({ geo: { status: "ready", position: { ...inside, lat: 5 } } }),
       ),
     ).toEqual({ kind: "out_of_campus" });
@@ -127,7 +127,7 @@ describe("placeBlock", () => {
 
   it("境界を読めていなければ、キャンパスの判定はしない", () => {
     expect(
-      placeBlock(
+      actionBlock(
         input({
           campus: null,
           geo: { status: "ready", position: { ...inside, lat: 5 } },
@@ -137,22 +137,30 @@ describe("placeBlock", () => {
   });
 });
 
-describe("placeBlockMessage", () => {
+describe("actionBlockMessage", () => {
   it("誤差の数を見出しに入れ、どうすれば落とせるかを添える", () => {
-    expect(placeBlockMessage({ kind: "low_accuracy", accuracyM: 70 })).toEqual({
+    expect(
+      actionBlockMessage({ kind: "low_accuracy", accuracyM: 70 }, "place"),
+    ).toEqual({
       title: "位置がはっきりしません（誤差 70m）",
       hint: "窓際か屋外に出ると、落とせるようになります",
     });
   });
 
-  it("入力の段階では、書けることを先に伝える", () => {
+  it("拾うときは、動詞を「拾える」にする", () => {
+    expect(actionBlockMessage({ kind: "offline" }, "catch").hint).toBe(
+      "つながると、拾えるようになります",
+    );
+  });
+
+  it("置くときの入力の段階では、書けることを先に伝える", () => {
     expect(
-      placeBlockInputMessage({ kind: "low_accuracy", accuracyM: 70 }).body,
+      placeInputMessage({ kind: "low_accuracy", accuracyM: 70 }).body,
     ).toBe("書くことはできます。窓際か屋外に出ると、落とせるようになります");
   });
 
   it("キャンパスの外は、states.md の文言を見出しにする", () => {
-    expect(placeBlockMessage({ kind: "out_of_campus" }).title).toBe(
+    expect(actionBlockMessage({ kind: "out_of_campus" }, "catch").title).toBe(
       "相模原キャンパスの中で使えます",
     );
   });

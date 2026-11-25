@@ -52,7 +52,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 地図の右下の投稿ボタンから、`?sheet=post` のシート（入力の段階）を開く。C1 を開いている間は、投稿ボタンを隠す（`src/components/map/map-overlays.tsx`、`src/components/post/post-sheet.tsx`）。
    - 下書き（本文・ハンドルネーム）は、ページを開いている間だけメモリに持つ（`src/lib/post/draft.ts`）。シートを閉じても A4 に移っても残り、投稿に成功したら消す。リロードすると消える。Drop の中身なので、`localStorage`・`sessionStorage` には書かない。401 でログインへ戻すときにも消す（同じ端末で別の人がログインしたときに見せないため）。
    - 本文は送るままの文字列（前後の空白と改行を含む）をコードポイントで数え、140 字を超えても打てるようにして、欄を赤くし「プレビューを見る」を押せなくする（`maxLength` は UTF-16 で数えるので使わない）。空白だけの本文は「本文なし」とみなす。ハンドルネームはニックネームと同じ検査（`checkNickname`）で、空欄なら `null` で送る。欄の中には `GET /v1/me` のニックネームを出す（`src/lib/post/validate.ts`）。
-   - 置けない理由（位置情報の拒否、位置がない、オフライン、誤差が上限超え、キャンパス外）を、送る前にフロントで判定し、C1 を開いている間だけ地図の上の帯に出す。書くことは止めない（`src/lib/post/block.ts`）。誤差の上限は仮の値で 50m（backend の `LOCATION_MAX_ACCURACY_M` の既定値と同じ。`src/lib/post/config.ts`）。最終的な判定はサーバーが行う。
+   - 置けない理由（位置情報の拒否、位置がない、オフライン、誤差が上限超え、キャンパス外）を、送る前にフロントで判定し、C1 を開いている間だけ地図の上の帯に出す。書くことは止めない（`src/lib/location/action-block.ts`。拾う（B3）と共通）。誤差の上限は仮の値で 50m（backend の `LOCATION_MAX_ACCURACY_M` の既定値と同じ。`src/lib/location/config.ts`）。最終的な判定はサーバーが行う。
    - プレビュー（P2、`?sheet=post-preview`。`src/components/post/post-preview.tsx`）は全画面で、現在地を画面の高さの 65%（仮の値）の位置に合わせて追いかける。地図の上を覆って、ドラッグや拡大縮小を地図に届けず、「現在地へ」ボタンも隠す。
    - 長押しのボタン（`src/components/post/long-press-button.tsx`、判定は `src/lib/post/long-press.ts`）は、`pointerdown` から 800ms（仮の値）押し続けたら送る。`pointerdown` を経ない `click`（キーボード、読み上げ機能）のときは、確かめのモーダル（`?confirm=place`）を開く。タッチでは `pointerup` のあと click より先に `pointerleave` が来るので、離したあとの `pointerleave` は無視する。
    - 送信の状態と失敗の行き先は `src/components/map/map-overlays.tsx` と `src/lib/post/place.ts` で扱う（401 はログイン、403 `nickname_required`・`guidelines_required` は A4、400 は入力に戻す、そのほかは P2 で再送信）。送っている途中で閉じられても中断しない。
