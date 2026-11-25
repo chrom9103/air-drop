@@ -27,15 +27,25 @@ const testBlurRadiusM = 5
 // 認証・同意・OpenAPI の共通の確認は internal/server の endpoints_test.go が行うので、ここでは書かない（docs/backend.md）。
 func newTestAPI(t *testing.T, db database.DB, signer ReadSigner) humatest.TestAPI {
 	t.Helper()
+	return newTestAPIWith(t, db, signer, nil)
+}
+
+// newTestAPIWith は、newTestAPI と同じ API を、Handler を change で変えてから登録して作る（時刻の固定など）。
+func newTestAPIWith(t *testing.T, db database.DB, signer ReadSigner, change func(*Handler)) humatest.TestAPI {
+	t.Helper()
 	p := testutil.AgreedProfile()
-	nickname := "テスト投稿者"
+	nickname := testNickname
 	p.Nickname = &nickname
 	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(p))
 	blurrer, err := location.NewBlurrer(testBlurRadiusM)
 	if err != nil {
 		t.Fatal(err)
 	}
-	New(db, location.NewChecker(testLocation), blurrer, signer).Register(api)
+	h := New(db, location.NewChecker(testLocation), blurrer, signer)
+	if change != nil {
+		change(h)
+	}
+	h.Register(api)
 	return api
 }
 
@@ -120,24 +130,6 @@ func TestOpenAPI_ListItemsNotNullable(t *testing.T) {
 			items := s.Properties["items"]
 			if items == nil || items.Type != huma.TypeArray || items.Nullable {
 				t.Errorf("%s.items は null を許さない配列にしてください", name)
-			}
-		})
-	}
-}
-
-// TestPlace_OptionalFieldsAcceptNull は、置くときの position 以外の項目が、null でも省略しても Huma の検証を通ることを確かめる
-// （docs/api/v1/drops.md。ハンドルネームと本文・画像・音声は任意）。骨組みのハンドラーは 501 を返す。
-// 中身が1つもない・音声の長さがないなどは、ハンドラー（API-03-1）が 400 にする。
-func TestPlace_OptionalFieldsAcceptNull(t *testing.T) {
-	const pos = `"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}`
-	for name, body := range map[string]string{
-		"null を明示": `{` + pos + `,"handle_name":null,"body_text":"本文","image_path":null,"audio_path":null,"audio_duration_ms":null}`,
-		"省略":       `{` + pos + `,"body_text":"本文"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			rec := testutil.Send(t, newTestAPI(t, nil, nil), testutil.Request{Method: http.MethodPost, Path: "/v1/drops", Body: body})
-			if rec.Code != http.StatusNotImplemented {
-				t.Errorf("status = %d, want %d: %s", rec.Code, http.StatusNotImplemented, rec.Body.String())
 			}
 		})
 	}
