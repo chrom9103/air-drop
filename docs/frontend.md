@@ -44,6 +44,11 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 最初に現在地と境界の両方が分かったときに一度だけ、キャンパスの中にいれば現在地に移る（ズーム 18。仮の値）。外にいれば、キャンパス全体を見せたままにする。「現在地へ」ボタンでも移れる。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:
+   - 地図の右下の投稿ボタンから、`?sheet=post` のシート（入力の段階）を開く。C1 を開いている間は、投稿ボタンを隠す（`src/components/map/map-overlays.tsx`、`src/components/post/post-sheet.tsx`）。
+   - 下書き（本文・ハンドルネーム）は、ページを開いている間だけメモリに持つ（`src/lib/post/draft.ts`）。シートを閉じても A4 に移っても残り、投稿に成功したら消す。リロードすると消える。Drop の中身なので、`localStorage`・`sessionStorage` には書かない。401 でログインへ戻すときにも消す（同じ端末で別の人がログインしたときに見せないため）。
+   - 本文は送るままの文字列（前後の空白と改行を含む）をコードポイントで数え、140 字を超えても打てるようにして、欄を赤くし「プレビューを見る」を押せなくする（`maxLength` は UTF-16 で数えるので使わない）。空白だけの本文は「本文なし」とみなす。ハンドルネームはニックネームと同じ検査（`checkNickname`）で、空欄なら `null` で送る。欄の中には `GET /v1/me` のニックネームを出す（`src/lib/post/validate.ts`）。
+   - 置けない理由（位置情報の拒否、位置がない、オフライン、誤差が上限超え、キャンパス外）を、送る前にフロントで判定し、C1 を開いている間だけ地図の上の帯に出す。書くことは止めない（`src/lib/post/block.ts`）。誤差の上限は仮の値で 50m（backend の `LOCATION_MAX_ACCURACY_M` の既定値と同じ。`src/lib/post/config.ts`）。最終的な判定はサーバーが行う。
+   - C1 を開いたら一度だけ、現在地をシートに隠れない部分の中央へ移す（`easeTo` の `offset`。`padding` は地図に残ってほかの移動までずれるので使わない）。地図とキャンパスの境界は `useMapContext`（`src/components/map/map-context.ts`）で使う。
    - 画像は約1080px・150KB前後に、音声は15秒・32kbpsに、アップロード前にブラウザで圧縮する。形式と上限は [uploads.md](./api/v1/uploads.md)（DEC-08）。
    - 画像は `canvas.toBlob` で `image/webp` を指定し、出てきた `Blob.type` が `image/webp` でなければ `image/jpeg` で書き出し直す（Safari は WebP を書き出せず PNG になる）。
    - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
