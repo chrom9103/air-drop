@@ -127,7 +127,7 @@ func (h *Handler) agreeGuidelines(ctx context.Context, _ *struct{}) (*meOutput, 
 }
 
 func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, error) {
-	nickname, ok := normalizeNickname(in.Body.Nickname)
+	nickname, ok := NormalizeNickname(in.Body.Nickname)
 	if !ok {
 		// 入力値は返さない（docs/logging-and-errors.md）
 		return nil, problem.New(problem.InvalidRequest, "nickname length is out of range")
@@ -143,19 +143,20 @@ func (h *Handler) updateMe(ctx context.Context, in *meUpdateInput) (*meOutput, e
 	return h.output(p), nil
 }
 
-// normalizeNickname は、前後の空白を除き、文字数（コードポイント）が範囲内かを確かめる。
-// 除く空白は、フロントの検査（JavaScript の String.prototype.trim）と揃える（isTrimSpace）。
+// NormalizeNickname は、前後の空白を除き、文字数（コードポイント）が範囲内かを確かめる。
+// 除く空白は、フロントの検査（JavaScript の String.prototype.trim）と揃える（IsTrimSpace）。
 // U+0000 を含むものも範囲外にする。PostgreSQL の text は U+0000 を保存できず、DB のエラー（500）になるため。
-func normalizeNickname(raw string) (string, bool) {
-	s := strings.TrimFunc(raw, isTrimSpace)
+// Drop のハンドルネーム（internal/drop、API-03）も同じ制限なので、これを使う。
+func NormalizeNickname(raw string) (string, bool) {
+	s := strings.TrimFunc(raw, IsTrimSpace)
 	n := utf8.RuneCountInString(s)
 	return s, !strings.ContainsRune(s, 0) && n >= 1 && n <= NicknameMaxRunes
 }
 
-// isTrimSpace は、JavaScript の String.prototype.trim が除く文字（ECMAScript の WhiteSpace と LineTerminator）かを返す。
+// IsTrimSpace は、JavaScript の String.prototype.trim が除く文字（ECMAScript の WhiteSpace と LineTerminator）かを返す。
 // unicode.IsSpace との違いは2つだけ：U+0085（NEL）は除かず、U+FEFF（BOM）は除く。
 // フロントとサーバーで除く文字が違うと、フロントで通った名前がサーバーで 400 になる（またはその逆）ため。
-func isTrimSpace(r rune) bool {
+func IsTrimSpace(r rune) bool {
 	switch r {
 	case 0x0085: // NEL
 		return false
