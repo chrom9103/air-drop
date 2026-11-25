@@ -38,9 +38,9 @@ func (in *catchesInput) Resolve(ctx huma.Context) []error {
 //
 // Huma は既定でスライスを null も許す型（["array", "null"]）にするので、nullable:"false" で配列だけにする
 // （フロントの型が DropListItem[] になる）。タグは OpenAPI の型を変えるだけで、nil のスライスは JSON で null になる。
-// 空のときも null にしないよう、ハンドラーは nil ではなく空のスライス（[]dropListItem{}）を入れる。
+// 空のときも null にしないよう、ハンドラーは nil ではなく空のスライス（[]DropListItem{}）を入れる。
 type catchList struct {
-	Items []dropListItem `json:"items" nullable:"false" doc:"拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる"`
+	Items []DropListItem `json:"items" nullable:"false" doc:"拾った Drop。寿命が残っているものだけを、残り寿命が短い順に並べる"`
 }
 
 type catchesOutput struct {
