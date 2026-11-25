@@ -43,6 +43,9 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 位置を出すのは、`ready` のときと、`timeout`・`unavailable` で直前の位置があるとき（直前の位置を出し続ける）。`locating`・`denied`・直前の位置がないときは出さない。誤差が上限を超えていてもそのまま出す。知らせる文言は FE-18 で出す。
    - 最初に現在地と境界の両方が分かったときに一度だけ、キャンパスの中にいれば現在地に移る（ズーム 18。仮の値）。外にいれば、キャンパス全体を見せたままにする。「現在地へ」ボタンでも移れる。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
+   - 光の粒の一覧は `useDropMarkers`（`src/hooks/use-drop-markers.ts`、書き換えは `src/lib/map/markers.ts`）で持つ。先に `drop_markers` の変更の購読を始め（`postgres_changes_options.wait` で、サーバー側で購読が確立してから `SUBSCRIBED` を受ける）、つながったら全件を読む。読み終えるまでに届いた変更は、全件の上に順に当てる。つなぎ直したとき（もう一度 `SUBSCRIBED`）と、画面が表に戻ったとき（`visibilitychange`）は全件を読み直す。読めないときは粒を出さない（理由の表示は FE-18）。
+   - `DELETE` で届くのは主キーだけ（既定の replica identity。推定）なので、`drop_id` だけで消す。
+   - 30 秒ごと（仮の値。`MARKER_TICK_MS`）と画面が表に戻ったときに、端末の時計で残り寿命の段階（3 時間・24 時間・72 時間が境目で、下の値を含む）を計算し直し、期限を過ぎた粒を先に消す。手元で消した粒も一覧には残し、期限の前に O2 を受けていた（`UPDATE` が届いた）ら出し直す。サーバーから削除が届いたら一覧からも消す。
 5. **投稿（C1、C2）**:
    - 地図の右下の投稿ボタンから、`?sheet=post` のシート（入力の段階）を開く。C1 を開いている間は、投稿ボタンを隠す（`src/components/map/map-overlays.tsx`、`src/components/post/post-sheet.tsx`）。
    - 下書き（本文・ハンドルネーム）は、ページを開いている間だけメモリに持つ（`src/lib/post/draft.ts`）。シートを閉じても A4 に移っても残り、投稿に成功したら消す。リロードすると消える。Drop の中身なので、`localStorage`・`sessionStorage` には書かない。401 でログインへ戻すときにも消す（同じ端末で別の人がログインしたときに見せないため）。
