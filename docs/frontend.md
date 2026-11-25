@@ -31,7 +31,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - `watchPosition` で現在地・誤差・許可の状態を扱うフック（FE-03）。
 4. **地図（B1）**:
    - MapLibre GL JS ＋ OpenFreeMap。`next/dynamic` の `ssr: false` で読み込む（`src/components/map/map-screen.tsx`）。
-   - スタイルは `public/map/style.json`。`npm run generate:map-style`（`scripts/generate-map-style.mts`）が OpenFreeMap の Positron を取ってきて、`src/lib/map/style.ts` の上書き（地名の日本語化）を当てて書き出す。書き出した JSON もコミットし、見た目を固定する。Positron の修正を取り込むときは、生成し直して差分を確かめる。
+   - スタイルは `public/map/style.json`。`npm run generate:map-style`（`scripts/generate-map-style.mts`）が OpenFreeMap の Positron を取ってきて、`src/lib/map/style.ts` の上書き（地名の日本語化と、数の比較の前に値があるかを確かめる `filter` の補い）を当てて書き出す。後者は見た目を変えず、値のない地物で MapLibre が出す警告（例：道路番号の看板の `["<=", ["get", "ref_length"], 6]` で「number を期待したが null だった」）をなくすためのもの。書き出した JSON もコミットし、見た目を固定する。Positron の修正を取り込むときは、生成し直して差分を確かめる。
    - タイル・文字の形・アイコンは、スタイルに書かれた OpenFreeMap の URL から読む（固定しない）。
    - 回転と傾きはできないようにし、北を常に上にする。出典表記は下端の中央に自分で出す（[visual-design.md](./design/visual-design.md) 3.3）。
    - 地図の設定値（仮の中心など）は `src/lib/map/config.ts` に置く。
