@@ -35,6 +35,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - タイル・文字の形・アイコンは、スタイルに書かれた OpenFreeMap の URL から読む（固定しない）。
    - 回転と傾きはできないようにし、北を常に上にする。出典表記は下端の中央に自分で出す（[visual-design.md](./design/visual-design.md) 3.3）。
    - 地図の設定値（仮の中心など）は `src/lib/map/config.ts` に置く。
+   - MapLibre v6 は自分のファイルの隣にある `maplibre-gl-worker.mjs` を Worker として読むが、Next.js でバンドルすると隣にないので、`setWorkerUrl` で `new URL(..., import.meta.url)` の URL（Next.js が `/_next/static/media/` に配信する）を渡す（`src/components/map/map-view.tsx`）。
    - キャンパス外を白で薄くする表示、現在地・誤差の円・25mの円。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
 5. **投稿（C1、C2）**:

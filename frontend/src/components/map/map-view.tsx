@@ -1,6 +1,6 @@
 "use client";
 
-import { Map as MapLibreMap } from "maplibre-gl";
+import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import {
@@ -9,6 +9,17 @@ import {
   MAP_STYLE_URL,
 } from "@/lib/map/config";
 import { MapAttribution } from "./map-attribution";
+
+// MapLibre v6 は、自分のファイルの URL（import.meta.url）の隣にある maplibre-gl-worker.mjs を Worker として読む。
+// Next.js がバンドルすると隣にそのファイルがなく、404 の HTML を読んで地図が出ないので、URL を渡す。
+// new URL(..., import.meta.url) で参照したファイルは、Next.js が /_next/static/media/ に配信物としてコピーする。
+// worker のファイルは、ほかのファイルを読み込まない 1 つのファイルなので、そのまま配信してよい。
+setWorkerUrl(
+  new URL(
+    "../../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs",
+    import.meta.url,
+  ).href,
+);
 
 // MapLibre の地図（B1）。window に触るので、map-screen.tsx から ssr: false で読み込む。
 // 回転と傾きはできないようにして、北を常に上にする（現在地の矢印の向きを分かりやすくするため）。
