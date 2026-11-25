@@ -3,9 +3,18 @@
 // スタイル（scripts/generate-map-style.mts で作る。public/map/style.json）。
 export const MAP_STYLE_URL = "/map/style.json";
 
-// キャンパスの境界を読む前に使う、仮の中心（青山学院大学 相模原キャンパスのあたり）。
-// 境界を読めるようになったら（FE-06 の 2 つ目の PR）、境界に合わせて表示する。
+// キャンパスの境界を読めないとき（読む前を含む）に使う、仮の中心（青山学院大学 相模原キャンパスのあたり）。
 export const FALLBACK_CENTER: [lng: number, lat: number] = [139.4025, 35.5667];
 
 // 仮の中心を使うときの拡大率（仮の値）。キャンパス全体が入る程度。
 export const FALLBACK_ZOOM = 16;
+
+// キャンパスの境界に合わせて表示するときの、画面の端との余白（px）。
+export const CAMPUS_FIT_PADDING_PX = 24;
+
+// 地図を動かせる範囲。キャンパスの境界を囲む四角形を、まわりにこの距離（m）だけ広げる（仮の値）。
+export const MAX_BOUNDS_MARGIN_M = 1000;
+
+// キャンパスの外側に重ねる幕（visual-design.md 1 章：白 #FFFFFF・不透明度 70%）。
+export const OUTSIDE_MASK_COLOR = "#ffffff";
+export const OUTSIDE_MASK_OPACITY = 0.7;

@@ -8,6 +8,8 @@ import {
   FALLBACK_ZOOM,
   MAP_STYLE_URL,
 } from "@/lib/map/config";
+import { fetchCampusBoundary } from "@/lib/map/campus-api";
+import { showCampus } from "./campus-layer";
 import { MapAttribution } from "./map-attribution";
 
 // MapLibre v6 は、自分のファイルの URL（import.meta.url）の隣にある maplibre-gl-worker.mjs を Worker として読む。
@@ -45,7 +47,19 @@ export default function MapView() {
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
 
-    return () => map.remove();
+    // キャンパスの境界は、地図のスタイルと並行して読む。読めなければ、仮の中心のまま幕を出さない。
+    const controller = new AbortController();
+    const boundary = fetchCampusBoundary(controller.signal);
+    map.once("load", () => {
+      void boundary.then((value) => {
+        if (value && !controller.signal.aborted) showCampus(map, value);
+      });
+    });
+
+    return () => {
+      controller.abort();
+      map.remove();
+    };
   }, []);
 
   return (
