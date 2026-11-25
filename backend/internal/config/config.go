@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/chrom9103/air-drop/backend/internal/location"
 )
 
 // Config はサーバーの設定。
@@ -137,6 +139,10 @@ func Load(getenv func(string) string) (Config, error) {
 		f, err := parsePositive("LOCATION_BLUR_RADIUS_M", v)
 		if err != nil {
 			return Config{}, err
+		}
+		// 単位の間違い（5000 など）で表示位置が大きくずれないよう、上限を超えたら起動を止める
+		if f > location.MaxBlurRadiusM {
+			return Config{}, fmt.Errorf("config: LOCATION_BLUR_RADIUS_M must be at most %d", location.MaxBlurRadiusM)
 		}
 		cfg.LocationBlurRadiusM = f
 	}

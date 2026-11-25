@@ -61,6 +61,11 @@ func buildHandler(d appDeps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	// ぼかす幅は、仕様書の仮の値（provisional_test.go）にする。
+	blurrer, err := location.NewBlurrer(provisionalBlurMaxM)
+	if err != nil {
+		return nil, err
+	}
 	deps := server.Deps{
 		// DB と profiles の行は、本番と同じく DB を使う（テストのトランザクションの中なので、最後にロールバックされる）。
 		DB:       d.DB,
@@ -76,6 +81,7 @@ func buildHandler(d appDeps) (http.Handler, error) {
 			MaxAccuracyM: provisionalAccuracyLimitM,
 			MaxSpeedMPS:  provisionalMaxSpeedMPS,
 		}),
+		Blurrer: blurrer,
 		// Auth の管理 API（利用者の削除）も偽の Supabase に向ける。偽物はテストのトランザクションで auth.users の行を消す。
 		AuthAdmin: authadmin.New(authadmin.Config{
 			SupabaseURL:    d.SupabaseURL,

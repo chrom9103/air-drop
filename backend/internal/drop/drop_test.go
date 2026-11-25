@@ -3,6 +3,7 @@ package drop
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,17 +18,28 @@ import (
 // testLocation は、位置の確認のしきい値。仕様書の案の値（誤差 50m、秒速 10m。DEC-06 で決める）と同じにする。
 var testLocation = location.Config{MaxAccuracyM: 50, MaxSpeedMPS: 10}
 
-// newTestAPI は、本番と同じ設定とミドルウェア（testutil.NewHandlerAPI）で、同意済みの利用者として
+// testBlurRadiusM は、ぼかす幅。仮の値（5m、docs/db.md §4.6）と同じにする。
+const testBlurRadiusM = 5
+
+// newTestAPI は、本番と同じ設定とミドルウェア（testutil.NewHandlerAPI）で、同意済みでニックネームのある利用者
+// （Drop を置く条件 auth.Poster も満たす）として
 // /v1/drops を登録した API を作る。db には、統合テストなら testutil.NewTx(t) のトランザクションを渡す。
 // 認証・同意・OpenAPI の共通の確認は internal/server の endpoints_test.go が行うので、ここでは書かない（docs/backend.md）。
 func newTestAPI(t *testing.T, db database.DB, signer ReadSigner) humatest.TestAPI {
 	t.Helper()
-	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(testutil.AgreedProfile()))
-	New(db, location.NewChecker(testLocation), signer).Register(api)
+	p := testutil.AgreedProfile()
+	nickname := "テスト投稿者"
+	p.Nickname = &nickname
+	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(p))
+	blurrer, err := location.NewBlurrer(testBlurRadiusM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	New(db, location.NewChecker(testLocation), blurrer, signer).Register(api)
 	return api
 }
 
-// TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（拾う：404・422、読む：404、O2：404・409・422）が OpenAPI に載ることを確かめる。
+// TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（置く：422、拾う：404・422、読む：404、O2：404・409・422）が OpenAPI に載ることを確かめる。
 func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	paths := newTestAPI(t, nil, nil).OpenAPI().Paths
 	tests := []struct {
@@ -35,6 +47,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 		op   *huma.Operation
 		want []int
 	}{
+		{"POST /v1/drops", paths["/v1/drops"].Post, []int{http.StatusUnprocessableEntity}},
 		{"POST /v1/drops/{id}/catch", paths["/v1/drops/{id}/catch"].Post, []int{http.StatusNotFound, http.StatusUnprocessableEntity}},
 		{"GET /v1/drops/{id}", paths["/v1/drops/{id}"].Get, []int{http.StatusNotFound}},
 		{"POST /v1/drops/{id}/o2", paths["/v1/drops/{id}/o2"].Post, []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity}},
@@ -50,7 +63,8 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	}
 }
 
-// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、拾う・O2 を送るときの position は必須、一覧の位置の範囲と3つ揃えること）を、
+// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、置く・拾う・O2 を送るときの position は必須、
+// 置くときの本文の 140 字と音声の長さ（1ms〜15 秒）、一覧の位置の範囲と3つ揃えること）を、
 // ハンドラーに届く前に Huma の検証が 400 invalid_request で断ることを確かめる（docs/api/README.md §5）。
 func TestInputValidation(t *testing.T) {
 	const id = "0b7e3f5a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -58,6 +72,17 @@ func TestInputValidation(t *testing.T) {
 		name string
 		req  testutil.Request
 	}{
+		{"置く：position がない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops", Body: `{"body_text":"本文"}`}},
+		{"置く：緯度が範囲外", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
+			Body: `{"position":{"lat":91,"lng":139.4025,"accuracy_m":10},"body_text":"本文"}`}},
+		{"置く：本文が 141 字", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"body_text":"` + strings.Repeat("あ", 141) + `"}`}},
+		{"置く：音声が 15 秒を超える", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"audio_path":"a/b.ogg","audio_duration_ms":15001}`}},
+		{"置く：音声の長さが 0", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"audio_path":"a/b.ogg","audio_duration_ms":0}`}},
+		{"置く：音声の長さが負", testutil.Request{Method: http.MethodPost, Path: "/v1/drops",
+			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10},"audio_path":"a/b.ogg","audio_duration_ms":-5}`}},
 		{"読む：ID が UUID でない", testutil.Request{Method: http.MethodGet, Path: "/v1/drops/not-a-uuid"}},
 		{"拾う：ID が UUID でない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/not-a-uuid/catch",
 			Body: `{"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}}`}},
@@ -97,5 +122,31 @@ func TestOpenAPI_ListItemsNotNullable(t *testing.T) {
 				t.Errorf("%s.items は null を許さない配列にしてください", name)
 			}
 		})
+	}
+}
+
+// TestPlace_OptionalFieldsAcceptNull は、置くときの position 以外の項目が、null でも省略しても Huma の検証を通ることを確かめる
+// （docs/api/v1/drops.md。ハンドルネームと本文・画像・音声は任意）。骨組みのハンドラーは 501 を返す。
+// 中身が1つもない・音声の長さがないなどは、ハンドラー（API-03-1）が 400 にする。
+func TestPlace_OptionalFieldsAcceptNull(t *testing.T) {
+	const pos = `"position":{"lat":35.5667,"lng":139.4025,"accuracy_m":10}`
+	for name, body := range map[string]string{
+		"null を明示": `{` + pos + `,"handle_name":null,"body_text":"本文","image_path":null,"audio_path":null,"audio_duration_ms":null}`,
+		"省略":       `{` + pos + `,"body_text":"本文"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := testutil.Send(t, newTestAPI(t, nil, nil), testutil.Request{Method: http.MethodPost, Path: "/v1/drops", Body: body})
+			if rec.Code != http.StatusNotImplemented {
+				t.Errorf("status = %d, want %d: %s", rec.Code, http.StatusNotImplemented, rec.Body.String())
+			}
+		})
+	}
+}
+
+// TestOpenAPI_PlaceCreated は、置いたときの成功のステータスが 201 として OpenAPI に載ることを確かめる。
+func TestOpenAPI_PlaceCreated(t *testing.T) {
+	op := newTestAPI(t, nil, nil).OpenAPI().Paths["/v1/drops"].Post
+	if _, ok := op.Responses[strconv.Itoa(http.StatusCreated)]; !ok {
+		t.Errorf("responses has no %d", http.StatusCreated)
 	}
 }

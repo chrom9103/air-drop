@@ -160,6 +160,16 @@ func newTestAPI(t *testing.T, v Verifier, profiles ProfileEnsurer) humatest.Test
 		Method:      http.MethodGet,
 		Path:        "/agreed-admin",
 	}, Agreed|Admin), handler)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-poster",
+		Method:      http.MethodGet,
+		Path:        "/poster",
+	}, Poster), handler)
+	huma.Register(api, Require(huma.Operation{
+		OperationID: "get-agreed-poster",
+		Method:      http.MethodGet,
+		Path:        "/agreed-poster",
+	}, Agreed|Poster), handler)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-bare",
 		Method:      http.MethodGet,
@@ -428,6 +438,67 @@ func TestMiddleware_AdminOnlyWhereRequired(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestMiddleware_Poster は、投稿の条件（Poster）を付けた操作で、同意済みでニックネームのある利用者だけを通すことを確かめる（API-03）。
+// 同意を先に確かめるので、未同意ならニックネームの有無にかかわらず 403 guidelines_required、
+// 同意済みでニックネームがなければ 403 nickname_required。Agreed と組み合わせても同じになる。
+func TestMiddleware_Poster(t *testing.T) {
+	tests := []struct {
+		name       string
+		agreed     bool
+		nickname   bool
+		wantStatus int
+		wantCode   string
+	}{
+		{"同意済みでニックネームがあれば通す", true, true, http.StatusOK, ""},
+		{"同意済みでニックネームがなければ 403 nickname_required", true, false, http.StatusForbidden, "nickname_required"},
+		{"未同意でニックネームがあれば 403 guidelines_required", false, true, http.StatusForbidden, "guidelines_required"},
+		{"未同意でニックネームがなければ 403 guidelines_required", false, false, http.StatusForbidden, "guidelines_required"},
+	}
+	for _, path := range []string{"/poster", "/agreed-poster"} {
+		for _, tt := range tests {
+			t.Run(path+"/"+tt.name, func(t *testing.T) {
+				key := newSigningKey(t)
+				profiles := ProfileEnsurerFunc(func(ctx context.Context, id uuid.UUID) (profile.Profile, error) {
+					p, err := profilesWithRole("user", tt.agreed)(ctx, id)
+					if tt.nickname {
+						nickname := "テスト"
+						p.Nickname = &nickname
+					}
+					return p, err
+				})
+				api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profiles)
+
+				resp := api.Get(path, "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+				if resp.Code != tt.wantStatus {
+					t.Fatalf("status = %d, want %d: %s", resp.Code, tt.wantStatus, resp.Body.String())
+				}
+				if tt.wantCode != "" {
+					if code, _ := decodeError(t, resp.Body.Bytes()); code != tt.wantCode {
+						t.Errorf("code = %q, want %q", code, tt.wantCode)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestMiddleware_PosterOnlyWhereRequired は、ニックネームがなくても、投稿の条件のない操作はふつうに通ることを確かめる。
+func TestMiddleware_PosterOnlyWhereRequired(t *testing.T) {
+	for _, path := range []string{"/me", "/agreed", "/bare"} {
+		t.Run(path, func(t *testing.T) {
+			key := newSigningKey(t)
+			api := newTestAPI(t, NewVerifierWithKeys(publicKeySet(t, key), testIssuer), profilesWithRole("user", true))
+
+			resp := api.Get(path, "Authorization: Bearer "+sign(t, key, validClaims(uuid.New())))
+
+			if resp.Code != http.StatusOK {
+				t.Errorf("status = %d, want %d: %s", resp.Code, http.StatusOK, resp.Body.String())
+			}
+		})
 	}
 }
 

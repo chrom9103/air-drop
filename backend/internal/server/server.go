@@ -51,6 +51,8 @@ type Deps struct {
 	Storage Storage
 	// Location は、置く・拾う・O2を送るときの位置の確認（BE-08）。
 	Location *location.Checker
+	// Blurrer は、Drop を置くときに地図に出す位置をぼかす（BE-09）。
+	Blurrer *location.Blurrer
 	// AuthAdmin は、Supabase Auth の管理 API（利用者の削除）。アカウント削除が使う。本番は *authadmin.Client。
 	AuthAdmin AuthAdmin
 }
@@ -75,6 +77,9 @@ func (d Deps) Validate() error {
 	}
 	if d.Location == nil {
 		missing = append(missing, "Location")
+	}
+	if d.Blurrer == nil {
+		missing = append(missing, "Blurrer")
 	}
 	if d.AuthAdmin == nil {
 		missing = append(missing, "AuthAdmin")
@@ -138,7 +143,7 @@ func RegisterAll(api huma.API, deps Deps) {
 	health.Register(api)
 	me.New(deps.Profiles).Register(api)
 	upload.New(deps.Storage).Register(api)
-	drop.New(deps.DB, deps.Location, deps.Storage).Register(api)
+	drop.New(deps.DB, deps.Location, deps.Blurrer, deps.Storage).Register(api)
 	account.New(deps.AuthAdmin).Register(api)
 	cleanup.New(deps.DB, deps.Storage).Register(api)
 }
