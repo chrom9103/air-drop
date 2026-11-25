@@ -1,0 +1,57 @@
+"use client";
+
+import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useEffect, useRef } from "react";
+import {
+  FALLBACK_CENTER,
+  FALLBACK_ZOOM,
+  MAP_STYLE_URL,
+} from "@/lib/map/config";
+import { MapAttribution } from "./map-attribution";
+
+// MapLibre v6 は、自分のファイルの URL（import.meta.url）の隣にある maplibre-gl-worker.mjs を Worker として読む。
+// Next.js がバンドルすると隣にそのファイルがなく、404 の HTML を読んで地図が出ないので、URL を渡す。
+// new URL(..., import.meta.url) で参照したファイルは、Next.js が /_next/static/media/ に配信物としてコピーする。
+// worker のファイルは、ほかのファイルを読み込まない 1 つのファイルなので、そのまま配信してよい。
+setWorkerUrl(
+  new URL(
+    "../../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs",
+    import.meta.url,
+  ).href,
+);
+
+// MapLibre の地図（B1）。window に触るので、map-screen.tsx から ssr: false で読み込む。
+// 回転と傾きはできないようにして、北を常に上にする（現在地の矢印の向きを分かりやすくするため）。
+// 出典表記は MapLibre の表記を使わず、MapAttribution で下端の中央に出す。
+export default function MapView() {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const map = new MapLibreMap({
+      container,
+      style: MAP_STYLE_URL,
+      center: FALLBACK_CENTER,
+      zoom: FALLBACK_ZOOM,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      maxPitch: 0,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+
+    return () => map.remove();
+  }, []);
+
+  return (
+    <div className="fixed inset-0">
+      <div ref={containerRef} className="size-full" />
+      <MapAttribution />
+    </div>
+  );
+}
