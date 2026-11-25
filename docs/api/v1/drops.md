@@ -148,9 +148,9 @@ Dropを通報します（B4）。
 
 * **認可レベル**: `Agreed`
 * **リクエストボディ**: なし
-* **レスポンス**: 未定
+* **レスポンス**: 未定（仮で `204 No Content`。本文なし。API-06-0）
 
-* 他人のDropは403 `forbidden`。
+* 他人のDropは403 `forbidden`。存在しないDropは404 `not_found`（[README.md](../README.md#5-エラーコードと画面表示)）。
 * 削除すると、`drop_markers`・`catches`・`o2_events`・`reports` の行は連鎖で消え、画像と音声のパスが `storage_cleanup` に残る。
 
 ---
