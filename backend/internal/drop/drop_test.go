@@ -49,7 +49,8 @@ func newTestAPIWith(t *testing.T, db database.DB, signer ReadSigner, change func
 	return api
 }
 
-// TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（置く：422、拾う：404・422、読む：404、O2：404・409・422）が OpenAPI に載ることを確かめる。
+// TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（置く：422、拾う：404・422、読む：404、O2：404・409・422、
+// 削除：403・404）が OpenAPI に載ることを確かめる。
 func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	paths := newTestAPI(t, nil, nil).OpenAPI().Paths
 	tests := []struct {
@@ -61,6 +62,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 		{"POST /v1/drops/{id}/catch", paths["/v1/drops/{id}/catch"].Post, []int{http.StatusNotFound, http.StatusUnprocessableEntity}},
 		{"GET /v1/drops/{id}", paths["/v1/drops/{id}"].Get, []int{http.StatusNotFound}},
 		{"POST /v1/drops/{id}/o2", paths["/v1/drops/{id}/o2"].Post, []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity}},
+		{"DELETE /v1/drops/{id}", paths["/v1/drops/{id}"].Delete, []int{http.StatusForbidden, http.StatusNotFound}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -108,6 +110,10 @@ func TestInputValidation(t *testing.T) {
 		{"拾った一覧：誤差が負", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=35.5667&lng=139.4025&accuracy_m=-1"}},
 		{"拾った一覧：緯度が数でない", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=north&lng=139.4025&accuracy_m=10"}},
 		{"拾った一覧：位置の一部だけ", testutil.Request{Method: http.MethodGet, Path: "/v1/me/catches?lat=35.5667&lng=139.4025"}},
+		{"自分の一覧：緯度が範囲外", testutil.Request{Method: http.MethodGet, Path: "/v1/me/drops?lat=91&lng=139.4025&accuracy_m=10"}},
+		{"自分の一覧：誤差が負", testutil.Request{Method: http.MethodGet, Path: "/v1/me/drops?lat=35.5667&lng=139.4025&accuracy_m=-1"}},
+		{"自分の一覧：位置の一部だけ", testutil.Request{Method: http.MethodGet, Path: "/v1/me/drops?accuracy_m=10"}},
+		{"削除：ID が UUID でない", testutil.Request{Method: http.MethodDelete, Path: "/v1/drops/not-a-uuid"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -121,7 +127,7 @@ func TestInputValidation(t *testing.T) {
 // Huma は既定でスライスを null も許す型にするので、nullable:"false" を外すとフロントの型が DropListItem[] | null に戻る。
 func TestOpenAPI_ListItemsNotNullable(t *testing.T) {
 	schemas := newTestAPI(t, nil, nil).OpenAPI().Components.Schemas.Map()
-	for _, name := range []string{"CatchList"} {
+	for _, name := range []string{"CatchList", "MyDropList"} {
 		t.Run(name, func(t *testing.T) {
 			s, ok := schemas[name]
 			if !ok {
@@ -140,5 +146,35 @@ func TestOpenAPI_PlaceCreated(t *testing.T) {
 	op := newTestAPI(t, nil, nil).OpenAPI().Paths["/v1/drops"].Post
 	if _, ok := op.Responses[strconv.Itoa(http.StatusCreated)]; !ok {
 		t.Errorf("responses has no %d", http.StatusCreated)
+	}
+}
+
+// TestOpenAPI_DeleteNoContent は、削除の成功のステータスが 204（仮。docs/api/v1/drops.md）として OpenAPI に載ることを確かめる。
+func TestOpenAPI_DeleteNoContent(t *testing.T) {
+	op := newTestAPI(t, nil, nil).OpenAPI().Paths["/v1/drops/{id}"].Delete
+	if _, ok := op.Responses[strconv.Itoa(http.StatusNoContent)]; !ok {
+		t.Errorf("responses has no %d", http.StatusNoContent)
+	}
+}
+
+// TestOpenAPI_MyDropItem は、自分の Drop の一覧の項目が、拾った一覧の項目（DropListItem）に status を足した形で載ることを確かめる。
+// 埋め込んだ DropListItem を Huma が展開しないと（公開されていない型にするなど）、status だけの型になる。
+func TestOpenAPI_MyDropItem(t *testing.T) {
+	schemas := newTestAPI(t, nil, nil).OpenAPI().Components.Schemas.Map()
+	item, list := schemas["MyDropItem"], schemas["DropListItem"]
+	if item == nil || list == nil {
+		t.Fatal("OpenAPI has no MyDropItem or DropListItem")
+	}
+	for name := range list.Properties {
+		if _, ok := item.Properties[name]; !ok {
+			t.Errorf("MyDropItem has no %s", name)
+		}
+	}
+	status := item.Properties["status"]
+	if status == nil || len(status.Enum) != 2 || status.Enum[0] != "active" || status.Enum[1] != "hidden" {
+		t.Errorf("MyDropItem.status は active・hidden の enum にしてください")
+	}
+	if len(item.Properties) != len(list.Properties)+1 {
+		t.Errorf("MyDropItem の項目は DropListItem と status だけにしてください（%d 個）", len(item.Properties))
 	}
 }

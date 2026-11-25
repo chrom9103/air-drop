@@ -140,6 +140,76 @@ export const placeDrop = async (
   });
 };
 
+export type deleteDropResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteDropResponse400 = {
+  data: ApiError;
+  status: 400;
+};
+
+export type deleteDropResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type deleteDropResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type deleteDropResponse404 = {
+  data: ApiError;
+  status: 404;
+};
+
+export type deleteDropResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type deleteDropResponse500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type deleteDropResponseSuccess = deleteDropResponse204 & {
+  headers: Headers;
+};
+export type deleteDropResponseError = (
+  | deleteDropResponse400
+  | deleteDropResponse401
+  | deleteDropResponse403
+  | deleteDropResponse404
+  | deleteDropResponse429
+  | deleteDropResponse500
+) & {
+  headers: Headers;
+};
+
+export type deleteDropResponse =
+  deleteDropResponseSuccess | deleteDropResponseError;
+
+export const getDeleteDropUrl = (id: string) => {
+  return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/drops/${id}`;
+};
+
+/**
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。他人の Drop は 403 forbidden、存在しない Drop は 404 not_found。削除すると、地図の光の粒・拾った記録・O2・通報の記録も消え、画像・音声のファイルは削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * @summary 自分の Drop を削除する
+ */
+export const deleteDrop = async (
+  id: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<deleteDropResponse> => {
+  return customFetch<deleteDropResponse>(getDeleteDropUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
 export type getDropResponse200 = {
   data: DropView;
   status: 200;

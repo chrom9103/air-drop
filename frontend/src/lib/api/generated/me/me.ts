@@ -8,8 +8,10 @@ import type {
   ApiError,
   CatchList,
   ListMyCatchesParams,
+  ListMyDropsParams,
   MeState,
   MeUpdate,
+  MyDropList,
 } from "../models";
 
 import { customFetch } from "../../client";
@@ -306,6 +308,82 @@ export const listMyCatches = async (
   options?: Parameters<typeof customFetch>[1],
 ): Promise<listMyCatchesResponse> => {
   return customFetch<listMyCatchesResponse>(getListMyCatchesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export type listMyDropsResponse200 = {
+  data: MyDropList;
+  status: 200;
+};
+
+export type listMyDropsResponse400 = {
+  data: ApiError;
+  status: 400;
+};
+
+export type listMyDropsResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type listMyDropsResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type listMyDropsResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type listMyDropsResponse500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type listMyDropsResponseSuccess = listMyDropsResponse200 & {
+  headers: Headers;
+};
+export type listMyDropsResponseError = (
+  | listMyDropsResponse400
+  | listMyDropsResponse401
+  | listMyDropsResponse403
+  | listMyDropsResponse429
+  | listMyDropsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listMyDropsResponse =
+  listMyDropsResponseSuccess | listMyDropsResponseError;
+
+export const getListMyDropsUrl = (params?: ListMyDropsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/me/drops?${stringifiedParams}`
+    : `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/me/drops`;
+};
+
+/**
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものも含み、status で区別する。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。
+ * @summary 自分の Drop の一覧を返す
+ */
+export const listMyDrops = async (
+  params?: ListMyDropsParams,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<listMyDropsResponse> => {
+  return customFetch<listMyDropsResponse>(getListMyDropsUrl(params), {
     ...options,
     method: "GET",
   });
