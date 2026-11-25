@@ -3,6 +3,7 @@
 import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useDropMarkers } from "@/hooks/use-drop-markers";
 import type { CampusBoundary } from "@/lib/map/campus";
 import {
   FALLBACK_CENTER,
@@ -39,6 +40,7 @@ export default function MapView({ children }: { children?: ReactNode }) {
   const [loadedMap, setLoadedMap] = useState<MapLibreMap | null>(null);
   const [campus, setCampus] = useState<CampusBoundary | null>(null);
   const [controlsHidden, setControlsHidden] = useState(false);
+  const { markers, loaded } = useDropMarkers();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -82,10 +84,17 @@ export default function MapView({ children }: { children?: ReactNode }) {
   }, []);
 
   return (
-    <MapProvider value={{ map: loadedMap, campus, setControlsHidden }}>
+    <MapProvider
+      value={{
+        map: loadedMap,
+        campus,
+        markers: loaded ? markers : null,
+        setControlsHidden,
+      }}
+    >
       <div className="fixed inset-0">
         <div ref={containerRef} className="size-full" />
-        <DropMarkers map={loadedMap} />
+        <DropMarkers map={loadedMap} markers={markers} />
         <CurrentLocation
           map={loadedMap}
           boundary={campus}
