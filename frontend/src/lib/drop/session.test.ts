@@ -146,6 +146,31 @@ describe("createDropSession", () => {
     expect(t.deps.onOnboardingRequired).toHaveBeenCalledOnce();
   });
 
+  it("401・403 のときは、状態を消してから呼ぶ（A4 から戻ったときに始め直せるように）", async () => {
+    const t = setup();
+    let snapshotWhenCalled: unknown = "not called";
+    vi.mocked(t.deps.onOnboardingRequired).mockImplementation(() => {
+      snapshotWhenCalled = t.session.getSnapshot();
+    });
+    t.session.start(A, { kind: "catch" }, position);
+    t.catches[0].resolve({ ok: false, code: "guidelines_required" });
+    await flush();
+    expect(snapshotWhenCalled).toBeNull();
+    expect(t.session.getSnapshot()).toBeNull();
+  });
+
+  it("ログインに戻るときは、前の中身を残さない", async () => {
+    const t = setup();
+    t.session.start(A, { kind: "fetch", notCaught: "far" }, position);
+    t.fetches[0].resolve({ ok: true, drop });
+    await flush();
+    t.session.refresh();
+    t.fetches[1].resolve({ ok: false, code: "unauthorized" });
+    await flush();
+    expect(t.deps.onLoginRequired).toHaveBeenCalledOnce();
+    expect(t.session.getSnapshot()).toBeNull();
+  });
+
   it("別の粒に切り替えたら、前の通信を中断し、結果を捨てる", async () => {
     const t = setup();
     t.session.start(A, { kind: "catch" }, position);

@@ -79,6 +79,26 @@ export function createDropSession(deps: DropSessionDeps): DropSession {
     set({ id, phase });
   }
 
+  // 通信を中断して、状態を消す。
+  function clear() {
+    controller?.abort();
+    controller = null;
+    if (state !== null) set(null);
+  }
+
+  // ログインや A4 に移るときは、状態を消してから呼ぶ。
+  // 消さないと、A4 から地図に戻ったときに同じ id の古い状態（確かめ中など）のまま止まり、
+  // ログインに戻ったときには、前の人の中身（本文・署名付き URL）がメモリに残るため。
+  function leaveToLogin() {
+    clear();
+    deps.onLoginRequired();
+  }
+
+  function leaveToOnboarding() {
+    clear();
+    deps.onOnboardingRequired();
+  }
+
   // 前の通信を中断し、新しい signal を返す。
   function renew(): AbortSignal {
     controller?.abort();
@@ -105,10 +125,10 @@ export function createDropSession(deps: DropSessionDeps): DropSession {
       const failure = dropFailure(outcome.code);
       switch (failure.kind) {
         case "login":
-          deps.onLoginRequired();
+          leaveToLogin();
           return;
         case "onboarding":
-          deps.onOnboardingRequired();
+          leaveToOnboarding();
           return;
         case "gone":
           setPhase(id, { kind: "gone" });
@@ -155,10 +175,10 @@ export function createDropSession(deps: DropSessionDeps): DropSession {
       const failure = dropFailure(outcome.code);
       switch (failure.kind) {
         case "login":
-          deps.onLoginRequired();
+          leaveToLogin();
           return;
         case "onboarding":
-          deps.onOnboardingRequired();
+          leaveToOnboarding();
           return;
         case "gone":
           setPhase(id, quiet ? { kind: "gone" } : notCaughtPhase());
@@ -213,10 +233,6 @@ export function createDropSession(deps: DropSessionDeps): DropSession {
       if (!state || state.phase.kind !== "content") return;
       set({ id: state.id, phase: { kind: "gone" } });
     },
-    reset() {
-      controller?.abort();
-      controller = null;
-      if (state !== null) set(null);
-    },
+    reset: clear,
   };
 }
