@@ -9,9 +9,15 @@ export type MapContextValue = {
   map: MapLibreMap | null;
   // キャンパスの境界。読めていなければ null。
   campus: CampusBoundary | null;
+  // 地図の上のボタン（「現在地へ」）を隠す。C1 のプレビュー（P2）の間に使う。
+  setControlsHidden: (hidden: boolean) => void;
 };
 
-const MapContext = createContext<MapContextValue>({ map: null, campus: null });
+const MapContext = createContext<MapContextValue>({
+  map: null,
+  campus: null,
+  setControlsHidden: () => {},
+});
 
 export const MapProvider = MapContext.Provider;
 

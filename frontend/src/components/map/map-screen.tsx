@@ -10,14 +10,22 @@ const MapView = dynamic(() => import("./map-view"), { ssr: false });
 type MapScreenProps = {
   // 401 unauthorized が返ったら呼ぶ（A2 のログインへ戻す）。
   onLoginRequired: () => void;
+  // 403 nickname_required・guidelines_required が返ったら呼ぶ（A4 を出す）。
+  onOnboardingRequired: () => void;
 };
 
 // 地図の画面（B1）。光の粒（FE-07）、O2 タンク（FE-08）などは、ここに重ねていく。
-export function MapScreen({ onLoginRequired }: MapScreenProps) {
+export function MapScreen({
+  onLoginRequired,
+  onOnboardingRequired,
+}: MapScreenProps) {
   return (
     <MapView>
       <Suspense fallback={null}>
-        <MapOverlays onLoginRequired={onLoginRequired} />
+        <MapOverlays
+          onLoginRequired={onLoginRequired}
+          onOnboardingRequired={onOnboardingRequired}
+        />
       </Suspense>
     </MapView>
   );

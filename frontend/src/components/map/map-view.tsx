@@ -36,6 +36,7 @@ export default function MapView({ children }: { children?: ReactNode }) {
   // スタイルを読み終えた地図と、読めたキャンパスの境界。現在地の表示（CurrentLocation）に渡す。
   const [loadedMap, setLoadedMap] = useState<MapLibreMap | null>(null);
   const [campus, setCampus] = useState<CampusBoundary | null>(null);
+  const [controlsHidden, setControlsHidden] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -78,10 +79,14 @@ export default function MapView({ children }: { children?: ReactNode }) {
   }, []);
 
   return (
-    <MapProvider value={{ map: loadedMap, campus }}>
+    <MapProvider value={{ map: loadedMap, campus, setControlsHidden }}>
       <div className="fixed inset-0">
         <div ref={containerRef} className="size-full" />
-        <CurrentLocation map={loadedMap} boundary={campus} />
+        <CurrentLocation
+          map={loadedMap}
+          boundary={campus}
+          showButton={!controlsHidden}
+        />
         <MapAttribution />
       </div>
       {children}

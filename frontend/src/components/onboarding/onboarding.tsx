@@ -80,5 +80,12 @@ export function Onboarding() {
     return <GuidelinesStep onDone={goToMap} onLoginRequired={goToLogin} />;
   }
 
-  return <MapScreen onLoginRequired={goToLogin} />;
+  // 投稿で 403 nickname_required・guidelines_required が返ったら A4 を出す（docs/pages/post.md）。
+  // A4 が終わると地図に戻る。クエリはそのまま残るので、C1 のプレビューが開き直る。
+  return (
+    <MapScreen
+      onLoginRequired={goToLogin}
+      onOnboardingRequired={goToGuidelines}
+    />
+  );
 }

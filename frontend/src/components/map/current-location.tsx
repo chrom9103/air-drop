@@ -22,12 +22,14 @@ type Props = {
   map: MapLibreMap | null;
   // キャンパスの境界。読めていなければ null。
   boundary: CampusBoundary | null;
+  // 「現在地へ」ボタンを出すか。C1 のプレビュー（P2）の間は隠す（地図を動かせないようにしているため）。
+  showButton: boolean;
 };
 
 // 地図の上の現在地（FE-06）：印（矢印か円）、誤差の円、25m の円、「現在地へ」ボタン。
 // 位置情報の許可は A3 で取ってあるので、地図を開いたら監視を始める。
 // 位置は個人情報なので、console や localStorage に出さない。最後の向きも、この画面を開いている間だけ覚える。
-export function CurrentLocation({ map, boundary }: Props) {
+export function CurrentLocation({ map, boundary, showButton }: Props) {
   const position = displayedPosition(useGeolocation(true));
   const markerRef = useRef<{
     marker: Marker;
@@ -81,7 +83,7 @@ export function CurrentLocation({ map, boundary }: Props) {
     }
   }, [map, position, boundary]);
 
-  if (!map || !position) return null;
+  if (!map || !position || !showButton) return null;
 
   // 押すと現在地に移る。動かせる範囲（maxBounds）の外へは移れない。
   // 位置が出ていないときはボタンを出さない（理由の表示は FE-18 で決める）。
