@@ -200,6 +200,8 @@ func TestPlace(t *testing.T) {
 
 	testutil.ExpectStatus(t, rec, http.StatusCreated)
 	body := testutil.DecodeJSON(t, rec)
+	// $schema は Huma が足すリンクなので見ない（me_test.go と同じ）。投稿者の ID と正確な位置を返さないことを、キーの数で確かめる
+	delete(body, "$schema")
 	if len(body) != 2 {
 		t.Errorf("response keys = %v, want id and expires_at only", body)
 	}
