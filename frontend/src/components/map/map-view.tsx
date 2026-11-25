@@ -2,7 +2,7 @@
 
 import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CampusBoundary } from "@/lib/map/campus";
 import {
   FALLBACK_CENTER,
@@ -14,6 +14,7 @@ import { showCampus } from "./campus-layer";
 import { CurrentLocation } from "./current-location";
 import { addLocationLayers } from "./location-layer";
 import { MapAttribution } from "./map-attribution";
+import { MapProvider } from "./map-context";
 
 // MapLibre v6 は、自分のファイルの URL（import.meta.url）の隣にある maplibre-gl-worker.mjs を Worker として読む。
 // Next.js がバンドルすると隣にそのファイルがなく、404 の HTML を読んで地図が出ないので、URL を渡す。
@@ -29,7 +30,8 @@ setWorkerUrl(
 // MapLibre の地図（B1）。window に触るので、map-screen.tsx から ssr: false で読み込む。
 // 回転と傾きはできないようにして、北を常に上にする（現在地の矢印の向きを分かりやすくするため）。
 // 出典表記は MapLibre の表記を使わず、MapAttribution で下端の中央に出す。
-export default function MapView() {
+// children は地図の上に重ねる部品（投稿ボタン、C1 など）。useMapContext で地図とキャンパスの境界を使える。
+export default function MapView({ children }: { children?: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
   // スタイルを読み終えた地図と、読めたキャンパスの境界。現在地の表示（CurrentLocation）に渡す。
   const [loadedMap, setLoadedMap] = useState<MapLibreMap | null>(null);
@@ -76,10 +78,13 @@ export default function MapView() {
   }, []);
 
   return (
-    <div className="fixed inset-0">
-      <div ref={containerRef} className="size-full" />
-      <CurrentLocation map={loadedMap} boundary={campus} />
-      <MapAttribution />
-    </div>
+    <MapProvider value={{ map: loadedMap, campus }}>
+      <div className="fixed inset-0">
+        <div ref={containerRef} className="size-full" />
+        <CurrentLocation map={loadedMap} boundary={campus} />
+        <MapAttribution />
+      </div>
+      {children}
+    </MapProvider>
   );
 }
