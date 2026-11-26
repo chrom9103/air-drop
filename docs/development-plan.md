@@ -104,12 +104,14 @@ flowchart LR
   DB10["DB-10 Storageバケット"]:::done
   DB11["DB-11 RLSテスト"]:::done
   DB12["DB-12 シード"]
+  DB13["DB-13 非表示から戻した光の粒"]
   S07(["S-07 ローカル開発環境"]):::done --> DB01 & DB10
   DB01 --> DB02 & DB03
   DB02 --> DB04 & DB08
   DB04 --> DB05 & DB06 & DB07 & DB09
   DB05 & DB06 & DB07 & DB08 --> DB11
   DB03 & DB05 & DB06 --> DB12
+  DB05 --> DB13
 ```
 
 ### 3.3. バックエンド
@@ -144,7 +146,7 @@ flowchart LR
   API06["API-06 自分のDrop"]
   API07["API-07 拾ったDrop"]
   API08["API-08 通報<br/>＋DB-07, DEC-07"]
-  API09["API-09 管理API"]
+  API09["API-09 管理API<br/>＋DB-13"]
   API10["API-10 アカウント削除"]
   API11["API-11 ファイル掃除<br/>＋DB-09"]
   S06(["S-06 バックエンド雛形"]):::done --> BE01 & BE03 & BE05 & BE06
@@ -261,6 +263,7 @@ flowchart LR
 | DB-10 | Storageのバケットを作る | 非公開バケット、パスの命名規則 | 1 | S-07 | M1 |
 | DB-11 | RLSの自動テストを作る | ログイン前・ログイン後の利用者から、dropsなどが読めないことをCIで確かめる | 1〜2 | DB-05, DB-06, DB-07, DB-08 | M1 |
 | DB-12 | 開発用のシードを作る | テスト用の利用者と、キャンパス内のDrop数件 | 1 | DB-03, DB-05, DB-06 | M1 |
+| DB-13 | 非表示から戻したDropの光の粒を作り直す | 同期トリガーで、`hidden` から `active` に戻ったら `drop_markers` に入れる（管理者が通報を問題なしにしたとき。API-09-2） | 1 | DB-05 | M4 |
 
 ### 4.4. バックエンドタスク
 
@@ -313,7 +316,7 @@ APIタスクは、次の子Issueに分けて進めます。「PR」の列は子I
 | API-06 | 自分のDrop | `GET /v1/me/drops`、`DELETE /v1/drops/{id}` | 3 | API-03 | M3 |
 | API-07 | 拾ったDrop | `GET /v1/me/catches`（`in_range` の判定を含む） | 2 | API-04 | M3 |
 | API-08 | 通報 | `POST /v1/drops/{id}/reports` | 2 | API-04, DB-07, DEC-07 | M4 |
-| API-09 | 管理用API | 通報一覧、対応、Dropの削除（管理者の確認は BE-14） | 4 | API-08, BE-14 | M4 |
+| API-09 | 管理用API | 通報一覧、対応、Dropの削除（管理者の確認は BE-14） | 4 | API-08, BE-14, DB-13 | M4 |
 | API-10 | アカウント削除 | `DELETE /v1/me`。Supabaseの管理APIで利用者を削除し、ファイルも消す | 2 | API-01, BE-10, BE-11, BE-12, BE-13, BE-15 | M4 |
 | API-11 | ファイル掃除の内部API | `/internal/storage-cleanup`（共有秘密鍵の認証は BE-16） | 2 | BE-10, BE-11, BE-12, BE-13, BE-16, DB-09 | M4 |
 
@@ -387,7 +390,7 @@ M2「置いて拾える」は、次の一本道が一番長くなります。こ
 | 担当 | M0〜M1 | M2以降 |
 | :--- | :--- | :--- |
 | A：基盤・運用 | S-01、S-02〜S-04、S-08〜S-10、OPS-01〜03、OPS-05 | QA-01、OPS-04、REL-01 |
-| B：DB | DEC-03、S-07、DB-01〜DB-12 | API-06、API-07、API-08 |
+| B：DB | DEC-03、S-07、DB-01〜DB-13 | API-06、API-07、API-08 |
 | C：バックエンド | S-06、BE-01〜BE-16 | API-01〜API-05、API-09〜API-11 |
 | D：フロント | S-05、FE-01〜FE-04 | FE-05以降（人が増えたら最初に分けるのはフロント） |
 | 運営 | DEC-01、DEC-02、DEC-04〜DEC-08、CON-01、CON-02 | QA-02 |

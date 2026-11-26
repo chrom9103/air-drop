@@ -13,7 +13,7 @@
 * **クエリパラメータ**:
   | パラメータ | 型 | 必須 | 説明 |
   | :--- | :--- | :---: | :--- |
-  | `status` | string | × | `open`、`dismissed`、`actioned`。省略したときの扱いは未定（すべての状態を返すと推定。API-09-1 で決める） |
+  | `status` | string | × | `open`、`dismissed`、`actioned`。省略したら、すべての状態を返す |
 
 ### レスポンス (200 OK)
 ```json
@@ -31,7 +31,9 @@
 }
 ```
 
+* 通報された時刻（`created_at`）の新しい順に並べる。件数の上限は設けない（期限切れの Drop と一緒に通報も消えるため、多くならない見込み）。
 * `drop` は通報された Drop。投稿者の ID と正確な位置は含めない。`status` は `active`・`hidden`。
+* `drop.report_count` は、その Drop への未対応（`open`）の通報の数（自動で非表示にするしきい値と同じ数え方）。
 * `reason` の値は DEC-07 で確定した6種類（`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`）。
 
 ---
@@ -48,21 +50,23 @@
 ```
 
 * `action` の値: `"hide"`, `"dismiss"`
-* `hide` でDropを非表示にし、同じDropへの未対応の通報をまとめて `actioned` にする。
+* `hide` でDropを非表示にし、同じDropへの未対応の通報をまとめて `actioned` にする。Drop がすでに非表示（通報で自動で非表示になったもの）でも受け付け、`hidden_at` は最初の時刻のまま残す。
+* `dismiss` でその通報を `dismissed`（問題なし）にする。Drop が表示中なら、表示したまま。
+* Drop が非表示のときに `dismiss` したら、同じ Drop への未対応の通報もまとめて `dismissed` にし、Drop を表示に戻す（`status` を `active`、`hidden_at` を null）。寿命は延ばさず、寿命が尽きていれば戻さない（定期の削除で消える）。光の粒は同期トリガーが作り直す（DB-13）。
 * `reviewed_by` と `reviewed_at` に、対応した運営メンバーと時刻を記録する。
-* **レスポンス**: 未定（仮で 204 No Content。本文なし。API-09-0）
-* **エラー**: `action` がない・選択肢にない、通報の ID が整数でない → 400 `invalid_request`。存在しない通報 → 404 `not_found`（推定）
+* **レスポンス**: 204 No Content（本文なし）
+* **エラー**: `action` がない・選択肢にない、通報の ID が整数でない → 400 `invalid_request`。存在しない通報 → 404 `not_found`。対応済み（`dismissed`・`actioned`）の通報 → 409 `already_resolved`（何も変えない）
 
 ---
 
 ## DELETE `/v1/admin/drops/{id}`
 
-通報がなくてもDropを削除します。
+通報がなくてもDropを削除します。非表示のもの、寿命が尽きて定期の削除を待っているものも削除します。
 
 * **認可レベル**: `Admin`
 * **リクエストボディ**: なし
-* **レスポンス**: 未定（仮で 204 No Content。本文なし。API-09-0）
-* **エラー**: Drop の ID が UUID でない → 400 `invalid_request`。存在しない Drop → 404 `not_found`（推定）
+* **レスポンス**: 204 No Content（本文なし）
+* **エラー**: Drop の ID が UUID でない → 400 `invalid_request`。存在しない Drop（行がない）→ 404 `not_found`
 
 ---
 
