@@ -374,8 +374,9 @@ for each row execute function sync_drop_marker();
 
 ```sql
 -- Storageのファイルを削除待ちに入れる
+-- security definer：Auth からの連鎖削除（アカウント削除）でも書けるよう、関数の所有者の権限で動かす（DB-14）
 create function enqueue_storage_cleanup() returns trigger
-language plpgsql as $$
+language plpgsql security definer set search_path = '' as $$
 begin
   insert into storage_cleanup (path)
   select p from unnest(array[old.image_path, old.audio_path]) as p
@@ -391,6 +392,8 @@ for each row execute function enqueue_storage_cleanup();
 select cron.schedule('expire-drops', '*/5 * * * *',
   $$delete from drops where expires_at <= now()$$);
 ```
+
+アカウント削除（`DELETE /v1/me`）では、Supabase Auth が自分のロール（`supabase_auth_admin`）で `auth.users` を消し、その連鎖で `drops` が消えます。トリガー関数は呼んだロールの権限で動くので、`storage_cleanup` や `drop_markers` に書く関数（`enqueue_storage_cleanup`・`sync_drop_marker`）は `security definer` にし、`search_path` を空にして名前をスキーマ付きで書きます（DB-14。`drops` にトリガーを足すときも同じ。付け忘れは `backend/internal/database/trigger_test.go` が見つけます）。期限切れの削除（pg_cron）と Go からの削除は持ち主のロールで動きます。
 
 `storage_cleanup` の処理はGoの管理用エンドポイント（`POST /internal/storage-cleanup`）で行います。Cloud Runは最小インスタンス数0で常駐しないため、GitHub Actionsの定期実行から呼び出します（Supabaseの停止防止pingと同じ仕組み）。
 
