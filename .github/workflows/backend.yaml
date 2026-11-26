@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   # ==========================================
-  # Backend (Go): go vet・テスト・ビルド
+  # Backend (Go): go vet・golangci-lint・テスト・ビルド
   # ==========================================
   backend:
     name: Backend (Go)
@@ -45,6 +45,13 @@ jobs:
 
       - name: Go Vet
         run: go vet ./...
+
+      # 設定は backend/.golangci.yaml。版は手元で使う版と揃える
+      - name: Go Lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: backend
 
       # 統合テストは開発用 Supabase に接続する（テストごとにロールバックするので、データは残らない）。
       # Secret の DATABASE_URL が空だと、統合テストは失敗する（internal/testutil）。

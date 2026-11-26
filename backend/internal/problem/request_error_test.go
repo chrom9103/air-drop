@@ -25,7 +25,7 @@ type testInput struct {
 func newRequestErrorAPI(t *testing.T, op huma.Operation) humatest.TestAPI {
 	t.Helper()
 	config := huma.DefaultConfig("test", "1.0.0")
-	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, DocumentRequestErrors)
+	config.OnAddOperation = append(config.OnAddOperation, DocumentRequestErrors)
 	_, api := humatest.New(t, config)
 	huma.Register(api, op, func(context.Context, *testInput) (*struct{}, error) {
 		return &struct{}{}, nil

@@ -3,8 +3,8 @@
 ## Build & Test
 コミット前に、変更したディレクトリの検証をすべて実行し、パスすることを確認する。各ディレクトリの雛形（S-05、S-06、S-07）ができたら、実際のコマンドに合わせて本節を更新する。
 
-- Frontend（`cd frontend`）: 型チェック `npm run typecheck`、Lint `npm run lint`、整形チェック `npm run format:check`、ビルド `npm run build`（CI は `.github/workflows/frontend.yaml` で同じコマンドを実行する。main に入ると `.github/workflows/frontend-deploy.yaml` が Cloudflare Workers にデプロイする）
-- Backend（`cd backend`）: `go vet ./...`、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する。main に入ると `.github/workflows/backend-deploy.yaml` が Cloud Run にデプロイする）
+- Frontend（`cd frontend`）: 型チェック `npm run typecheck`、Lint `npm run lint`、整形チェック `npm run format:check`、テスト `npm test`、ビルド `npm run build`（CI は `.github/workflows/frontend.yaml` で同じコマンドを実行する。main に入ると `.github/workflows/frontend-deploy.yaml` が Cloudflare Workers にデプロイする）
+- Backend（`cd backend`）: `go vet ./...`、Lint `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run`（設定は `backend/.golangci.yaml`）、`go test ./...`、`go build ./...`（CI は `.github/workflows/backend.yaml` で同じコマンドを実行する。main に入ると `.github/workflows/backend-deploy.yaml` が Cloud Run にデプロイする）
 - APIの受け入れテスト（`cd backend`）: API-01〜11 の PR では、`DATABASE_URL` を環境変数に入れて、その子Issueに書かれた受け入れテスト（例: `go test -tags acceptance ./acceptance/ -run '^TestAPI04_(Get|GetAfterGone|GetMedia)$'`）を実行し、すべて通ることを確かめて結果を PR に書く。親の API タスクを閉じる前に `-run '^TestAPIxx_'`（xx はタスクID の番号）がすべて通ることを確かめる。CI では動かない（[`backend/acceptance/README.md`](backend/acceptance/README.md)）
 - sqlc: SQL（`backend/queries/`）やスキーマを変えたら生成し直し、生成コードの差分もコミットする。
 - OpenAPI: APIを変えたらリポジトリ直下で `go -C backend run ./cmd/openapi`、`frontend/` で `npm run generate:api` を実行し、`backend/openapi.json` と `frontend/src/lib/api/generated/` の差分を同じコミットに含める（CI は `.github/workflows/openapi.yaml` で生成差分を検査する）。

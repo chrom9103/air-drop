@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   # ==========================================
-  # Frontend (Next.js): 型チェック・Lint・整形チェック・ビルド
+  # Frontend (Next.js): 型チェック・Lint・整形チェック・テスト・ビルド
   # ==========================================
   frontend:
     name: Frontend (Next.js)
@@ -55,6 +55,9 @@ jobs:
 
       - name: Format Check
         run: npm run format:check
+
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build
