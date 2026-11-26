@@ -18,6 +18,7 @@ const (
 	NotFound           Code = "not_found"
 	TankNotFull        Code = "tank_not_full"
 	AlreadyReported    Code = "already_reported"
+	AlreadyResolved    Code = "already_resolved"
 	LowAccuracy        Code = "low_accuracy"
 	OutOfCampus        Code = "out_of_campus"
 	OutOfRange         Code = "out_of_range"
@@ -37,6 +38,7 @@ var statuses = map[Code]int{
 	NotFound:           http.StatusNotFound,
 	TankNotFull:        http.StatusConflict,
 	AlreadyReported:    http.StatusConflict,
+	AlreadyResolved:    http.StatusConflict,
 	LowAccuracy:        http.StatusUnprocessableEntity,
 	OutOfCampus:        http.StatusUnprocessableEntity,
 	OutOfRange:         http.StatusUnprocessableEntity,

@@ -48,5 +48,6 @@ var (
 	presumedReportUnreachableCode = problem.NotFound
 
 	// presumedAdminMissingCode は、管理用 API で存在しない通報・Drop を指定したときの code。
+	// docs/api/v1/admin.md で 404 not_found に確定した（API-09-0）。推定ではないが、テストの期待値を変えないよう、名前と置き場所はそのままにしている。
 	presumedAdminMissingCode = problem.NotFound
 )

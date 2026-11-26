@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/chrom9103/air-drop/backend/internal/account"
+	"github.com/chrom9103/air-drop/backend/internal/admin"
 	"github.com/chrom9103/air-drop/backend/internal/apiconfig"
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/cleanup"
@@ -145,5 +146,6 @@ func RegisterAll(api huma.API, deps Deps) {
 	upload.New(deps.Storage).Register(api)
 	drop.New(deps.DB, deps.Location, deps.Blurrer, deps.Storage).Register(api)
 	account.New(deps.AuthAdmin).Register(api)
+	admin.New(deps.DB, deps.Storage).Register(api)
 	cleanup.New(deps.DB, deps.Storage).Register(api)
 }

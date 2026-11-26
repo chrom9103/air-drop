@@ -1,6 +1,135 @@
 {
   "components": {
     "schemas": {
+      "AdminDrop": {
+        "additionalProperties": false,
+        "properties": {
+          "audio_url": {
+            "description": "音声の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body_text": {
+            "description": "本文。ないときは null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "description": "投稿時の表示名",
+            "type": "string"
+          },
+          "id": {
+            "description": "Drop の ID",
+            "format": "uuid",
+            "type": "string"
+          },
+          "image_url": {
+            "description": "画像の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "report_count": {
+            "description": "この Drop への未対応（open）の通報の数",
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Drop の状態（active：表示中、hidden：非表示）",
+            "enum": [
+              "active",
+              "hidden"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "body_text",
+          "image_url",
+          "audio_url",
+          "status",
+          "report_count"
+        ],
+        "type": "object"
+      },
+      "AdminReportItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "通報された時刻",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "description": "通報の補足。ないときは null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drop": {
+            "$ref": "#/components/schemas/AdminDrop",
+            "description": "通報された Drop"
+          },
+          "id": {
+            "description": "通報の ID",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "通報の理由（DEC-07）",
+            "enum": [
+              "targets_person",
+              "personal_info",
+              "inappropriate_content",
+              "copyright_violation",
+              "spam",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "detail",
+          "created_at",
+          "drop"
+        ],
+        "type": "object"
+      },
+      "AdminReportList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AdminReportList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "通報。通報された時刻の新しい順",
+            "items": {
+              "$ref": "#/components/schemas/AdminReportItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "ApiError": {
         "additionalProperties": false,
         "properties": {
@@ -623,6 +752,32 @@
         ],
         "type": "object"
       },
+      "ResolveReportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ResolveReportRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "action": {
+            "description": "対応（hide：Drop を非表示にする、dismiss：問題なし）",
+            "enum": [
+              "hide",
+              "dismiss"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
       "UploadRequest": {
         "additionalProperties": false,
         "properties": {
@@ -738,6 +893,306 @@
         "summary": "死活監視",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/admin/drops/{id}": {
+      "delete": {
+        "description": "管理者だけが使える（管理者でなければ 403 forbidden）。通報がなくても Drop を削除する。寿命が尽きて定期の削除を待っているもの・非表示のものも削除する。存在しない Drop は 404 not_found。成功は 204 No Content（本文なし）。",
+        "operationId": "delete-drop-as-admin",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drop を削除する（管理者）",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/reports": {
+      "get": {
+        "description": "管理者だけが使える（管理者でなければ 403 forbidden）。通報と、通報された Drop（投稿者の ID と正確な位置は含まない）を、通報された時刻の新しい順に返す。status で通報の状態を絞れる（省略したらすべて）。件数の上限はない。report_count は、その Drop への未対応の通報の数。",
+        "operationId": "list-reports",
+        "parameters": [
+          {
+            "description": "通報の状態で絞る（open：未対応、dismissed：問題なし、actioned：非表示にした）。省略したら、すべての状態を返す",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "通報の状態で絞る（open：未対応、dismissed：問題なし、actioned：非表示にした）。省略したら、すべての状態を返す",
+              "enum": [
+                "open",
+                "dismissed",
+                "actioned"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReportList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "通報の一覧",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/reports/{id}/resolve": {
+      "post": {
+        "description": "管理者だけが使える（管理者でなければ 403 forbidden）。hide なら Drop を非表示にし（すでに非表示でも受け付ける）、同じ Drop への未対応の通報をまとめて actioned にする。dismiss なら、その通報を問題なしにする。Drop が非表示（通報で自動で非表示になったもの）なら、同じ Drop への未対応の通報もまとめて問題なしにし、寿命が残っていれば Drop を表示に戻す。対応した管理者と時刻を記録する。存在しない通報は 404 not_found、対応済みの通報は 409 already_resolved。成功は 204 No Content（本文なし）。",
+        "operationId": "resolve-report",
+        "parameters": [
+          {
+            "description": "通報の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "通報の ID",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "通報に対応する",
+        "tags": [
+          "admin"
         ]
       }
     },
