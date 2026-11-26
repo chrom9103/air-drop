@@ -1849,7 +1849,7 @@
     },
     "/v1/me": {
       "delete": {
-        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required。未同意で使えるようにするかは未決）。Supabase の管理 API で利用者を削除し、連鎖削除でその人のデータをすべて消す。画像・音声のファイルは、削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
+        "description": "ログインしていれば使える（ガイドラインに未同意でもよい）。Supabase の管理 API で利用者を削除し、連鎖削除でその人のデータをすべて消す。画像・音声のファイルは、削除待ちに入れて後で消す。すでに利用者が消えていれば 404 not_found（別の端末から同時に退会したときなど）。成功は 204 No Content（本文なし）。",
         "operationId": "delete-me",
         "responses": {
           "204": {
@@ -1865,7 +1865,7 @@
             },
             "description": "Unauthorized"
           },
-          "403": {
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1873,7 +1873,7 @@
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "Not Found"
           },
           "429": {
             "content": {
