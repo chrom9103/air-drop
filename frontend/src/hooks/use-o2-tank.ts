@@ -8,6 +8,34 @@ function getServerSnapshot(): O2Tank | null {
   return null;
 }
 
+// GET /v1/me でタンクの状態を読み直し、o2Tank に入れる。
+// 読んでいる途中で set されたら（O2 を送ったなど）、古い応答では上書きしない。
+// 読めなければ前の状態のまま。401 のときは onLoginRequired を呼ぶ。
+// isActive が false を返したら、結果を捨てる（画面を離れたとき）。
+export function reloadO2Tank(
+  onLoginRequired: () => void,
+  isActive: () => boolean = () => true,
+): void {
+  const mark = o2Tank.mark();
+  void fetchMe().then((r) => {
+    if (!isActive()) return;
+    if (r.ok) {
+      o2Tank.setIfUnchanged(r.me.o2, mark);
+      return;
+    }
+    if (r.code === "unauthorized") onLoginRequired();
+  });
+}
+
+// タンクの状態を読むだけ（読み直さない）。O2 ボタン（FE-10）で使う。
+export function useO2TankState(): O2Tank | null {
+  return useSyncExternalStore(
+    o2Tank.subscribe,
+    o2Tank.getSnapshot,
+    getServerSnapshot,
+  );
+}
+
 // O2 タンクの状態（src/lib/me/tank.ts）を読む。
 // 地図を開いたときと、画面が表に戻ったときに GET /v1/me で読み直す（docs/api/v1/me.md で、地図の画面でも呼ぶことになっている）。
 // 読めなければ前の状態のまま（はじめは null で、タンクを出さない。理由の表示は、状態の表示のタスク FE-18）。
@@ -15,21 +43,13 @@ function getServerSnapshot(): O2Tank | null {
 export function useO2Tank(onLoginRequired: () => void): O2Tank | null {
   useEffect(() => {
     let active = true;
-    function load() {
-      const mark = o2Tank.mark();
-      void fetchMe().then((r) => {
-        if (!active) return;
-        if (r.ok) {
-          o2Tank.setIfUnchanged(r.me.o2, mark);
-          return;
-        }
-        if (r.code === "unauthorized") onLoginRequired();
-      });
-    }
+    const isActive = () => active;
     function onVisibilityChange() {
-      if (document.visibilityState === "visible") load();
+      if (document.visibilityState === "visible") {
+        reloadO2Tank(onLoginRequired, isActive);
+      }
     }
-    load();
+    reloadO2Tank(onLoginRequired, isActive);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       active = false;
@@ -37,9 +57,5 @@ export function useO2Tank(onLoginRequired: () => void): O2Tank | null {
     };
   }, [onLoginRequired]);
 
-  return useSyncExternalStore(
-    o2Tank.subscribe,
-    o2Tank.getSnapshot,
-    getServerSnapshot,
-  );
+  return useO2TankState();
 }
