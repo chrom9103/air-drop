@@ -5,11 +5,13 @@ import { PostPreview, type PlaceStatus } from "@/components/post/post-preview";
 import { PostSheet } from "@/components/post/post-sheet";
 import { DropSheet } from "@/components/drop/drop-sheet";
 import { DropTap } from "./drop-tap";
+import { O2TankGauge } from "./o2-tank";
 import { Button } from "@/components/ui/button";
 import { Fab } from "@/components/ui/fab";
 import { Modal } from "@/components/ui/modal";
 import { useGeolocation } from "@/hooks/use-geolocation";
 import { useNickname } from "@/hooks/use-nickname";
+import { useO2Tank } from "@/hooks/use-o2-tank";
 import { useOverlay } from "@/hooks/use-overlay";
 import { usePostDraft } from "@/hooks/use-post-draft";
 import type { GeoPosition } from "@/lib/geolocation/state";
@@ -48,6 +50,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   const posting = inputOpen || previewOpen;
   const nickname = useNickname(posting, onLoginRequired);
   const geo = useGeolocation(posting);
+  const tank = useO2Tank(onLoginRequired);
 
   const [status, setStatus] = useState<PlaceStatus>({ kind: "idle" });
   // 400 invalid_request の文言と、そのときの下書き。下書きが変わったら出さない（直した後も誤りに見えないように）。
@@ -145,6 +148,14 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
         onLoginRequired={onLoginRequired}
         onOnboardingRequired={onOnboardingRequired}
       />
+      {/* O2 タンク（visual-design.md §4）。左下、端から 16px。投稿ボタンと同じく、C1 を開いている間は隠す。
+          読み込めるまで（読めないときも）は出さない。 */}
+      {!posting && tank && (
+        <O2TankGauge
+          tank={tank}
+          className="fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-4"
+        />
+      )}
       {/* 投稿ボタン（visual-design.md 2.5）。右下、端から 16px。C1 を開いている間は隠す。 */}
       {!posting && (
         <Fab
