@@ -44,7 +44,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 最初に現在地と境界の両方が分かったときに一度だけ、キャンパスの中にいれば現在地に移る（ズーム 18。仮の値）。外にいれば、キャンパス全体を見せたままにする。「現在地へ」ボタンでも移れる。
    - `drop_markers` の取得とRealtime購読、4段階の見た目、最低44pxのタップ範囲、期限切れの先消し。
    - 光の粒の一覧は `useDropMarkers`（`src/hooks/use-drop-markers.ts`、書き換えは `src/lib/map/markers.ts`）で持つ。先に `drop_markers` の変更の購読を始め（`postgres_changes_options.wait` で、サーバー側で購読が確立してから `SUBSCRIBED` を受ける）、つながったら全件を読む。読み終えるまでに届いた変更は、全件の上に順に当てる。つなぎ直したとき（もう一度 `SUBSCRIBED`）と、画面が表に戻ったとき（`visibilitychange`）と、端末がネットワークにつながったとき（`online`）は全件を読み直す。最初の読み込みで読めないときは粒を出さず、読み直しで読めないときはそれまでの粒を残す。最後の読み込みに失敗したかは `useMapContext` の `markersFailed` で、`reloadMarkers` で読み直す。
-   - 状態の表示（E、FE-18。`src/components/map/map-status-view.tsx`、何を出すかは `src/lib/location/map-status.ts`）：地図の上端から 16px（仮。上部の導線を作るときに 72px にする。`MAP_STATUS_TOP_PX`）に、帯（警告・エラー）か白い札を 1 つだけ出す。優先する順は、拒否 → 使えないブラウザ → 現在地を取得できない → オフライン → 誤差が上限超え → キャンパスの外（以上、警告の帯）→ 光の粒を読み込めない（エラーの帯。オンラインのとき）→ 現在地を探している → 現在地を更新できない（以上、白い札）。帯は閉じられず、直ったら消す。出すのは地図と C1 の入力のときだけで、P2 と Drop のシート（B2〜B4）では隠す。文言は `src/lib/location/action-block.ts` の `mapBandMessage`（C1 の入力のときは `placeInputMessage`）。
+   - 状態の表示（E、FE-18。`src/components/map/map-status-view.tsx`、何を出すかは `src/lib/location/map-status.ts`）：上部の導線の下（地図の上端から 72px。`MAP_STATUS_TOP_PX`。ノッチのある端末では、導線と同じだけ下げる）に、帯（警告・エラー）か白い札を 1 つだけ出す。優先する順は、拒否 → 使えないブラウザ → 現在地を取得できない → オフライン → 誤差が上限超え → キャンパスの外（以上、警告の帯）→ 光の粒を読み込めない（エラーの帯。オンラインのとき）→ 現在地を探している → 現在地を更新できない（以上、白い札）。帯は閉じられず、直ったら消す。出すのは地図と C1 の入力のときだけで、P2・Drop のシート（B2〜B4）・一覧（D1）では隠す。文言は `src/lib/location/action-block.ts` の `mapBandMessage`（C1 の入力のときは `placeInputMessage`）。
    - 粒は GeoJSON のソース 1 つと `circle` レイヤー 2 枚（最上段の光、粒）で描く（`src/components/map/markers-layer.ts`）。段階ごとの直径・不透明度は `match` の式で決め、重なり順は `circle-sort-key` で期限が早いほど上にする。粒は現在地の円より上、現在地の矢印（DOM）より下。描く内容（段階・位置・期限）が変わったときだけ、ソースを書き直す（`markersKey`）。
    - 粒のタップ（`src/components/map/drop-tap.tsx`、判定は `src/lib/map/tap.ts`）は、タップした点を中心に 44px の四角で `queryRenderedFeatures` を引き、画面上でいちばん近い粒の `?drop=<id>` を開く。C1（入力・プレビュー）を開いている間は受けない。`?drop=<id>` の粒には、`#1B2233`・2px の輪（直径は粒の直径＋12px）を付ける。一覧にない粒なら何も描かない。粒は地図のレイヤーなので、キーボードや読み上げ機能では選べない（D2 の一覧から開ける道で補う）。
    - `?drop=<id>` のシート（B2〜B4。`src/components/drop/drop-sheet.tsx`）の状態は、React の外のストア（`src/lib/drop/session.ts`）に持ち、`useSyncExternalStore` で読む。開いたときに何をするか（拾う・`GET` で確かめる・粒の一覧を待つ）は `planOpen`（`src/lib/drop/open.ts`）で決める。距離と方角は `src/lib/map/geo.ts`、残り寿命の表示は `src/lib/drop/remaining.ts`。粒の一覧は `useMapContext` の `markers`（最初の読み込みが終わるまでは `null`）で共有する。
@@ -72,7 +72,18 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 写真があれば、本文がなくても置ける（本文は `null` で送る）。長押しが満ちたら、`POST /v1/uploads` → 署名付きURLへ `PUT` → `POST /v1/drops` の順に送る（`src/lib/post/upload.ts`、`placeDraft`（`src/lib/post/place.ts`））。アップロードし終えた写真は、送り直すときにもう一度アップロードしない。アップロードの失敗は、置くときの失敗と同じ行き先にする。
    - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
    - 署名付きURLへ直接アップロードする。
-6. **管理画面（`/admin`）**:
+   - 上部の導線（`src/components/map/map-menu.tsx`）は、上端から 16px（`MAP_MENU_TOP_PX`）・高さ 44px で、左にロゴ、右に「自分のDrop」を白い札にまとめる。「拾ったDrop」（D2）は FE-16、設定（D3）は FE-17 で足す（並びは仮）。P2 と一覧を開いている間は隠す。
+6. **一覧（D1）**:
+   - 自分の Drop（D1、`?sheet=mine`。`src/components/lists/mine-sheet.tsx`）は、地図の上 56px だけを残す高さ固定のシート（`Sheet` の `tall`）で開く。D1 と D2 は 1 つのシートのタブで切り替える（`src/components/lists/list-sheet.tsx` の `LIST_TABS`。タブを押したら `returnToSheet` で履歴を積まずに切り替える）。タブが 1 つのうちはタブを出さず、見出しにする。D2 のタブは FE-16 で足す。共通の部品（残り寿命の印・「25m以内」の札・行のエラー・読み込み中の箱・空のとき）は `src/components/lists/list-parts.tsx`。
+   - 一覧の状態は React の外のストア（`src/lib/drop/mine-store.ts`）に持ち、ページ全体で 1 つだけ作る。部品が外れたら（ログインや A4 に移ったら）消す。通信・表示の決め方は `src/lib/drop/mine.ts`、値は `src/lib/drop/list-config.ts`（仮の値）。
+   - 開いたとき・端末がつながったとき・画面が表に戻ったときに `GET /v1/me/drops` を読む。地図に出している位置を渡して、25m（＋誤差）以内か（`in_range`）を判定してもらう。前に読もうとした位置から 10m（仮の値。`IN_RANGE_RELOAD_M`）動いたら、または位置なしで読んだあとに位置が分かったら、読み直す。オフラインのうちは読まない。
+   - 非表示の Drop は API が返さないので、フロントで除かない（#225）。表示名は出さない（すべて自分のため）。O2 の数は出さない。
+   - 行は、左に地図の粒と同じ 4 段階の印、中身の見出し（本文がなければ「写真のDrop」「音声のDrop」「写真と音声のDrop」を補助の文字色で）、残り寿命（3 日以上は「日」、1 日以上は「日と時間」、1 時間以上は「時間」、それ未満は「分」。3 時間未満は警告の文字色）。本文があるときは、写真・音声の有無を印で添える。押すと B4（`?drop=<id>`）を開く。残り寿命は 1 分ごとに計算し直し、尽きた行は薄くしてからたたむ（0.4 秒）。
+   - `in_range` が `true` で、オンラインの行だけに「25m以内」と O2 ボタン（FE-10 の部品の小さな形。`compact`）を出す。送れたら行の寿命を書き換えて並べ直す。404 なら行を消して「このDropは空気に溶けました」を知らせる（3 秒。仮の値）。
+   - 削除は行の右のボタンから、確かめのモーダル（`?confirm=delete`）を開いて行う。「やめる」にフォーカスを置く。確かめる行はメモリにだけ持つ（リロードではモーダルを開き直さない）。削除している途中は行を薄くして操作を止め、`DELETE /v1/drops/{id}` が 204 なら行をたたむ（0.2 秒）。403 `forbidden`・404 は行を消して「このDropは空気に溶けました」、401・403 `guidelines_required` などはログイン・A4 へ、そのほかは行の下に「削除できませんでした。少し待ってから試してください」を出す。「拾った人の一覧からも消えます」は、lists.md の未決事項が決まるまで書かない。
+   - 一覧の上の帯は 1 つだけ出す。優先する順は、オフライン（前に読めた一覧を残し、「○分前に読み込んだ一覧です」）→ 読み込めない（エラーの帯と「もう一度読み込む」。一度も読めていなければ帯の下にボタン）→ 現在地が分からない（拒否・使えないブラウザ・取得できない。探している途中は出さない）。読み込み中は「読み込んでいます…」と、0.3 秒（仮の値）たってから行の形の灰色の箱を 3 つ出す。空のときは「置いているDropはありません」と「Dropを置く」（C1 を開く）。
+   - 並び替え（寿命が短い順・近い順）はまだ作っていない。いまは API と同じ、残り寿命が短い順に並べる。
+7. **管理画面（`/admin`）**:
    - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。
 
 ---
