@@ -54,7 +54,12 @@ export default function MapView({ children }: { children?: ReactNode }) {
   const [loadedMap, setLoadedMap] = useState<MapLibreMap | null>(null);
   const [campus, setCampus] = useState<CampusBoundary | null>(null);
   const [controlsHidden, setControlsHidden] = useState(false);
-  const { markers, loaded } = useDropMarkers();
+  const {
+    markers,
+    loaded,
+    failed: markersFailed,
+    reload: reloadMarkers,
+  } = useDropMarkers();
   // 落とす演出の間に、レイヤーに出さない粒（lib/map/marker-hold.ts）。
   const [hold, setHold] = useState<MarkerHold>(NO_HOLD);
   const markersRef = useRef(markers);
@@ -116,6 +121,8 @@ export default function MapView({ children }: { children?: ReactNode }) {
         map: loadedMap,
         campus,
         markers: loaded ? markers : null,
+        markersFailed,
+        reloadMarkers,
         setControlsHidden,
         setMarkerHold,
       }}

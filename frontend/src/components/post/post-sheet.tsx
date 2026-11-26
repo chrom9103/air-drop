@@ -7,13 +7,10 @@ import { ErrorIcon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { useGeolocation } from "@/hooks/use-geolocation";
-import { useOnline } from "@/hooks/use-online";
 import { usePostDraft } from "@/hooks/use-post-draft";
 import { LOCATE_ZOOM } from "@/lib/map/config";
 import { displayedPosition } from "@/lib/map/location";
 import { NICKNAME_MAX_LENGTH, NICKNAME_MIN_LENGTH } from "@/lib/me/nickname";
-import { actionBlock, placeInputMessage } from "@/lib/location/action-block";
-import { MAX_ACCURACY_M } from "@/lib/location/config";
 import { postDraft } from "@/lib/post/draft";
 import {
   BODY_MAX_LENGTH,
@@ -39,7 +36,7 @@ type PostSheetProps = {
 
 // C1 投稿の作成：入力の段階（docs/pages/post.md、デザインキャンバス「C1 入力」）。
 // 入力は下書き（lib/post/draft.ts）に持つので、閉じても残る。
-// 置けない理由（位置・通信）は地図の上の帯に出すが、書くことは止めない（lib/location/action-block.ts）。
+// 置けない理由（位置・通信）は地図の上の帯に出すが、書くことは止めない（components/map/map-status-view.tsx）。
 // 開いたら一度だけ、現在地をシートに隠れない部分の中央に移す。そのあとは自由に動かせる。
 // 「プレビューを見る」でプレビュー（P2。post-preview.tsx）へ進む。
 // 入力欄で Safari に拡大されたままにならないよう、閉じたら倍率を戻す（lib/viewport/reset-zoom.ts）。
@@ -53,8 +50,7 @@ export function PostSheet({
 }: PostSheetProps) {
   const draft = usePostDraft();
   const geo = useGeolocation(true);
-  const online = useOnline();
-  const { map, campus } = useMapContext();
+  const { map } = useMapContext();
   const contentRef = useRef<HTMLDivElement>(null);
   const movedRef = useRef(false);
   const wasOpenRef = useRef(open);
@@ -62,12 +58,6 @@ export function PostSheet({
   const handleId = useId();
 
   const position = displayedPosition(geo);
-  const block = actionBlock({
-    geo,
-    campus,
-    online,
-    maxAccuracyM: MAX_ACCURACY_M,
-  });
 
   // 開いたら一度だけ、現在地へ移る。位置がまだなければ、分かったときに移る。
   // padding を渡すと地図に残り、ほかの移動までずれるので、offset でシートの高さの半分だけ上にずらす。
@@ -100,7 +90,6 @@ export function PostSheet({
   const bodyErr = bodyError(body);
   const handleErr = handleNameError(handle);
   const readiness = previewReadiness(draft);
-  const blockMessage = block ? placeInputMessage(block) : null;
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -116,15 +105,6 @@ export function PostSheet({
 
   return (
     <>
-      {open && blockMessage && (
-        <Notice
-          kind="warning"
-          title={blockMessage.title}
-          className="fixed inset-x-4 top-4 z-10 mx-auto max-w-lg shadow-float"
-        >
-          {blockMessage.body}
-        </Notice>
-      )}
       <Sheet open={open} onClose={close} title="Dropを置く">
         <div ref={contentRef}>
           <form onSubmit={submit} noValidate className="flex flex-col gap-3.5">
