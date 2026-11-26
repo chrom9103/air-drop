@@ -18,12 +18,7 @@ import { displayedPosition } from "@/lib/map/location";
 import { parseOverlay } from "@/lib/overlay/query";
 import { PLACED_NOTICE_MS } from "@/lib/post/config";
 import { type Draft, postDraft } from "@/lib/post/draft";
-import {
-  buildPlaceRequest,
-  type PlaceResult,
-  placeFailure,
-  sendPlace,
-} from "@/lib/post/place";
+import { placeDraft, type PlaceResult, placeFailure } from "@/lib/post/place";
 import { previewReadiness } from "@/lib/post/validate";
 
 type Props = {
@@ -118,15 +113,14 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   async function place(position: GeoPosition) {
     if (sendingRef.current) return;
     const sentDraft = postDraft.getSnapshot();
-    const request = buildPlaceRequest(sentDraft, position);
-    if (!request) {
+    if (!previewReadiness(sentDraft).ready) {
       overlay.returnToSheet("post");
       return;
     }
     sendingRef.current = true;
     setStatus({ kind: "sending" });
     setMarkerHold({ kind: "new" });
-    const outcome = await sendPlace(request);
+    const outcome = await placeDraft(sentDraft, position);
     sendingRef.current = false;
     // いま開いている画面は、送っている間に変わっていることがあるので、その時点のクエリで見る。
     const current = parseOverlay(window.location.search);
