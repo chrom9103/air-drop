@@ -22,7 +22,9 @@ import {
   previewReadiness,
 } from "@/lib/post/validate";
 import { resetPageZoom } from "@/lib/viewport/reset-zoom";
-import { PhotoField, usePhotoPicker } from "./photo-field";
+import { isRecorderBusy, useAudioRecorder } from "./audio-field";
+import { MediaField } from "./media-field";
+import { usePhotoPicker } from "./photo-field";
 
 type PostSheetProps = {
   open: boolean;
@@ -35,7 +37,7 @@ type PostSheetProps = {
   submitError: string | null;
 };
 
-// C1 投稿の作成：入力の段階（docs/pages/post.md、デザインキャンバス「C1 入力」）。本文・写真・ハンドルネーム。
+// C1 投稿の作成：入力の段階（docs/pages/post.md、デザインキャンバス「C1 入力」）。本文・写真・音声・ハンドルネーム。
 // 入力は下書き（lib/post/draft.ts）に持つので、閉じても残る。
 // 置けない理由（位置・通信）は地図の上の帯に出すが、書くことは止めない（components/map/map-status-view.tsx）。
 // 開いたら一度だけ、現在地をシートに隠れない部分の中央に移す。そのあとは自由に動かせる。
@@ -51,6 +53,7 @@ export function PostSheet({
 }: PostSheetProps) {
   const draft = usePostDraft();
   const photo = usePhotoPicker();
+  const recorder = useAudioRecorder(open);
   const geo = useGeolocation(true);
   const { map } = useMapContext();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -91,11 +94,16 @@ export function PostSheet({
   const handle = checkHandleName(draft.handleName);
   const bodyErr = bodyError(body);
   const handleErr = handleNameError(handle);
-  // 写真を縮めている間は、写真のないプレビューにならないよう進めない。
+  // 写真を縮めている間・録音している間は、写真や音声のないプレビューにならないよう進めない。
   const readiness =
     photo.status === "compressing"
       ? { ready: false as const, reason: "写真を準備しています" }
-      : previewReadiness(draft);
+      : isRecorderBusy(recorder.status)
+        ? {
+            ready: false as const,
+            reason: "録音を止めると、プレビューを見られます",
+          }
+        : previewReadiness(draft);
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -159,7 +167,12 @@ export function PostSheet({
               )}
             </div>
 
-            <PhotoField image={draft.image} picker={photo} />
+            <MediaField
+              image={draft.image}
+              audio={draft.audio}
+              picker={photo}
+              recorder={recorder}
+            />
 
             <div className="flex flex-col gap-1">
               <label htmlFor={handleId} className="text-xs text-ink-sub">

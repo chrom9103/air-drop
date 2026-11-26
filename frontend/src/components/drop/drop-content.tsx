@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AudioPlayer } from "@/components/ui/audio-player";
 import type { DropView } from "@/lib/drop/api";
 
 type Props = {
@@ -64,13 +65,12 @@ export function DropContent({ drop, onMediaError }: Props) {
         (failedAudio === drop.audio_url ? (
           <MediaError>音声を読み込めませんでした</MediaError>
         ) : (
-          // 見た目を作り込むのは FE-13。
-          <audio
-            controls
-            preload="none"
+          // 署名付き URL なので、押されるまで読み込まない。
+          <AudioPlayer
             src={drop.audio_url}
+            durationMs={drop.audio_duration_ms}
             onError={handleAudioError}
-            className="w-full"
+            preload="none"
           />
         ))}
     </div>

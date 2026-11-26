@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api/client";
 import { placeDrop } from "@/lib/api/generated/drops/drops";
+import type { DraftAudio } from "./audio";
 import type { DraftImage } from "./image";
 import {
   buildPlaceRequest,
@@ -8,7 +9,7 @@ import {
   placeFailure,
   sendPlace,
 } from "./place";
-import { uploadImage } from "./upload";
+import { uploadAudio, uploadImage } from "./upload";
 
 vi.mock("@/lib/api/generated/drops/drops", () => ({
   placeDrop: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("@/lib/api/generated/drops/drops", () => ({
 
 vi.mock("./upload", () => ({
   uploadImage: vi.fn(),
+  uploadAudio: vi.fn(),
 }));
 
 // 座標・本文・ハンドルネームはダミー値だけを使う。
@@ -62,6 +64,18 @@ describe("buildPlaceRequest", () => {
     );
     expect(request?.body_text).toBeNull();
     expect(request?.image_path).toBe("u/p.webp");
+  });
+
+  it("音声があれば、本文がなくても送れる（パスと長さを付ける）", () => {
+    const request = buildPlaceRequest(
+      { bodyText: "", handleName: "" },
+      position,
+      null,
+      { path: "u/a.webm", durationMs: 12000 },
+    );
+    expect(request?.body_text).toBeNull();
+    expect(request?.audio_path).toBe("u/a.webm");
+    expect(request?.audio_duration_ms).toBe(12000);
   });
 
   it("写真があっても、本文が上限を超えていれば null", () => {
@@ -130,7 +144,15 @@ describe("placeDraft", () => {
   beforeEach(() => {
     vi.mocked(placeDrop).mockReset();
     vi.mocked(uploadImage).mockReset();
+    vi.mocked(uploadAudio).mockReset();
   });
+
+  const audio: DraftAudio = {
+    blob: new Blob([], { type: "audio/webm" }),
+    contentType: "audio/webm",
+    durationMs: 9000,
+    url: "blob:y",
+  };
 
   const image: DraftImage = {
     blob: new Blob([], { type: "image/webp" }),
@@ -146,7 +168,10 @@ describe("placeDraft", () => {
       headers: new Headers(),
     });
     await expect(
-      placeDraft({ bodyText: "あ", handleName: "", image: null }, position),
+      placeDraft(
+        { bodyText: "あ", handleName: "", image: null, audio: null },
+        position,
+      ),
     ).resolves.toEqual({ ok: true, result });
     expect(uploadImage).not.toHaveBeenCalled();
     expect(vi.mocked(placeDrop).mock.calls[0][0].image_path).toBeNull();
@@ -160,7 +185,10 @@ describe("placeDraft", () => {
       headers: new Headers(),
     });
     await expect(
-      placeDraft({ bodyText: "", handleName: "", image }, position),
+      placeDraft(
+        { bodyText: "", handleName: "", image, audio: null },
+        position,
+      ),
     ).resolves.toEqual({ ok: true, result });
     expect(uploadImage).toHaveBeenCalledWith(image);
     const request = vi.mocked(placeDrop).mock.calls[0][0];
@@ -174,14 +202,57 @@ describe("placeDraft", () => {
       code: "network_error",
     });
     await expect(
-      placeDraft({ bodyText: "あ", handleName: "", image }, position),
+      placeDraft(
+        { bodyText: "あ", handleName: "", image, audio: null },
+        position,
+      ),
     ).resolves.toEqual({ ok: false, code: "network_error" });
+    expect(placeDrop).not.toHaveBeenCalled();
+  });
+
+  it("写真と音声があれば、写真・音声の順にアップロードし、両方のパスと長さを付けて置く", async () => {
+    const order: string[] = [];
+    vi.mocked(uploadImage).mockImplementation(async () => {
+      order.push("image");
+      return { ok: true, path: "u/p.webp" };
+    });
+    vi.mocked(uploadAudio).mockImplementation(async () => {
+      order.push("audio");
+      return { ok: true, path: "u/a.webm" };
+    });
+    vi.mocked(placeDrop).mockResolvedValue({
+      status: 201,
+      data: result,
+      headers: new Headers(),
+    });
+    await expect(
+      placeDraft({ bodyText: "", handleName: "", image, audio }, position),
+    ).resolves.toEqual({ ok: true, result });
+    expect(order).toEqual(["image", "audio"]);
+    expect(uploadAudio).toHaveBeenCalledWith(audio);
+    const request = vi.mocked(placeDrop).mock.calls[0][0];
+    expect(request.image_path).toBe("u/p.webp");
+    expect(request.audio_path).toBe("u/a.webm");
+    expect(request.audio_duration_ms).toBe(9000);
+  });
+
+  it("音声のアップロードに失敗したら、置かずにその code を返す", async () => {
+    vi.mocked(uploadAudio).mockResolvedValue({ ok: false, code: undefined });
+    await expect(
+      placeDraft(
+        { bodyText: "あ", handleName: "", image: null, audio },
+        position,
+      ),
+    ).resolves.toEqual({ ok: false, code: undefined });
     expect(placeDrop).not.toHaveBeenCalled();
   });
 
   it("送れない下書きなら、invalid_request で返す", async () => {
     await expect(
-      placeDraft({ bodyText: "", handleName: "", image: null }, position),
+      placeDraft(
+        { bodyText: "", handleName: "", image: null, audio: null },
+        position,
+      ),
     ).resolves.toEqual({ ok: false, code: "invalid_request" });
     expect(placeDrop).not.toHaveBeenCalled();
   });

@@ -96,24 +96,52 @@ describe("エラーの文言", () => {
 describe("previewReadiness", () => {
   it("本文があり、ハンドルネームが空欄なら押せる", () => {
     expect(
-      previewReadiness({ bodyText: "あ", handleName: "", image: null }),
+      previewReadiness({
+        bodyText: "あ",
+        handleName: "",
+        image: null,
+        audio: null,
+      }),
     ).toEqual({
       ready: true,
     });
   });
 
-  it("本文も写真もなければ、理由を返す", () => {
+  it("本文も写真も音声もなければ、理由を返す", () => {
     expect(
-      previewReadiness({ bodyText: " ", handleName: "", image: null }),
+      previewReadiness({
+        bodyText: " ",
+        handleName: "",
+        image: null,
+        audio: null,
+      }),
     ).toEqual({
       ready: false,
-      reason: "テキストか写真を入れてください",
+      reason: "テキスト・写真・音声のどれか1つを入れてください",
+    });
+  });
+
+  it("本文がなくても、音声があれば押せる", () => {
+    expect(
+      previewReadiness({
+        bodyText: "",
+        handleName: "",
+        image: null,
+        audio: {},
+      }),
+    ).toEqual({
+      ready: true,
     });
   });
 
   it("本文がなくても、写真があれば押せる", () => {
     expect(
-      previewReadiness({ bodyText: " ", handleName: "", image: {} }),
+      previewReadiness({
+        bodyText: " ",
+        handleName: "",
+        image: {},
+        audio: null,
+      }),
     ).toEqual({
       ready: true,
     });
@@ -125,6 +153,7 @@ describe("previewReadiness", () => {
         bodyText: "あ".repeat(141),
         handleName: "",
         image: {},
+        audio: null,
       }),
     ).toEqual({
       ready: false,
@@ -138,6 +167,7 @@ describe("previewReadiness", () => {
         bodyText: "あ",
         handleName: "あ".repeat(17),
         image: null,
+        audio: null,
       }),
     ).toEqual({
       ready: false,
@@ -151,6 +181,7 @@ describe("previewReadiness", () => {
         bodyText: "あ".repeat(141),
         handleName: "あ".repeat(17),
         image: null,
+        audio: null,
       }),
     ).toEqual({
       ready: false,
