@@ -58,6 +58,8 @@ export type DropSession = {
   refresh: () => void;
   // 開いている途中で寿命が尽きた。
   expire: () => void;
+  // O2 を送って寿命が延びた。id の中身を開いているときだけ書き換える。
+  extend: (id: string, expiresAt: string) => void;
   // 閉じた。通信を中断して、状態を消す。
   reset: () => void;
 };
@@ -232,6 +234,16 @@ export function createDropSession(deps: DropSessionDeps): DropSession {
     expire() {
       if (!state || state.phase.kind !== "content") return;
       set({ id: state.id, phase: { kind: "gone" } });
+    },
+    extend(id, expiresAt) {
+      if (!state || state.id !== id || state.phase.kind !== "content") return;
+      set({
+        id,
+        phase: {
+          ...state.phase,
+          drop: { ...state.phase.drop, expires_at: expiresAt },
+        },
+      });
     },
     reset: clear,
   };
