@@ -62,6 +62,15 @@ export function ErrorIcon(props: IconProps) {
   );
 }
 
+// オフライン（電波に斜線。デザインキャンバス「E オフライン」）。
+export function OfflineIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01M3 3l18 18" />
+    </Svg>
+  );
+}
+
 // 現在地へ移るボタン（照準の形）。
 export function LocateIcon(props: IconProps) {
   return (

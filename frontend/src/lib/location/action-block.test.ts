@@ -5,6 +5,7 @@ import {
   actionBlock,
   actionBlockMessage,
   type ActionBlockInput,
+  mapBandMessage,
   placeInputMessage,
 } from "./action-block";
 
@@ -59,12 +60,24 @@ describe("actionBlock", () => {
     });
   });
 
+  it.each<GeolocationState>([{ status: "idle" }, { status: "locating" }])(
+    "探している途中なら no_position（searching、%j）",
+    (geo) => {
+      expect(actionBlock(input({ geo }))).toEqual({
+        kind: "no_position",
+        searching: true,
+      });
+    },
+  );
+
   it.each<GeolocationState>([
-    { status: "idle" },
-    { status: "locating" },
     { status: "error", reason: "timeout" },
-  ])("位置がなければ no_position（%j）", (geo) => {
-    expect(actionBlock(input({ geo }))).toEqual({ kind: "no_position" });
+    { status: "error", reason: "unavailable" },
+  ])("取れず直前の位置もなければ no_position（%j）", (geo) => {
+    expect(actionBlock(input({ geo }))).toEqual({
+      kind: "no_position",
+      searching: false,
+    });
   });
 
   it("測位に失敗しても、直前の位置があればそれで判定する（地図と同じ位置）", () => {
@@ -80,7 +93,7 @@ describe("actionBlock", () => {
   it("位置がないときは、オフラインより位置の理由を先に出す", () => {
     expect(
       actionBlock(input({ geo: { status: "locating" }, online: false })),
-    ).toEqual({ kind: "no_position" });
+    ).toEqual({ kind: "no_position", searching: true });
   });
 
   it("オフラインなら offline。誤差やキャンパスより先に出す", () => {
@@ -159,9 +172,56 @@ describe("actionBlockMessage", () => {
     ).toBe("書くことはできます。窓際か屋外に出ると、落とせるようになります");
   });
 
+  it("O2 を送るときは、動詞を「O2を送れる」にする", () => {
+    expect(actionBlockMessage({ kind: "out_of_campus" }, "o2").hint).toBe(
+      "キャンパスの中に入ると、O2を送れるようになります",
+    );
+  });
+
+  it("位置が取れないときは、探している途中かで見出しを変える", () => {
+    expect(
+      actionBlockMessage({ kind: "no_position", searching: true }, "catch")
+        .title,
+    ).toBe("現在地を探しています");
+    expect(
+      actionBlockMessage({ kind: "no_position", searching: false }, "catch"),
+    ).toEqual({
+      title: "現在地を取得できません",
+      hint: "電波のよい場所でしばらく待つと、拾えるようになります",
+    });
+  });
+
   it("キャンパスの外は、states.md の文言を見出しにする", () => {
     expect(actionBlockMessage({ kind: "out_of_campus" }, "catch").title).toBe(
       "相模原キャンパスの中で使えます",
     );
+  });
+});
+
+describe("mapBandMessage", () => {
+  it("止まっている 3 つの操作をまとめて伝える", () => {
+    expect(mapBandMessage({ kind: "low_accuracy", accuracyM: 70 })).toEqual({
+      title: "位置がはっきりしません（誤差 70m）",
+      body: "窓際か屋外に出ると、置く・拾う・O2を送るができます",
+    });
+  });
+
+  it("キャンパスの外では、地図と拾ったDropは見られることを伝える", () => {
+    expect(mapBandMessage({ kind: "out_of_campus" }).body).toBe(
+      "地図と拾ったDropは見られます。キャンパスに入ると、置く・拾う・O2を送るができます",
+    );
+  });
+
+  it("拒否のときは、ブラウザの設定から許可するよう案内する", () => {
+    expect(mapBandMessage({ kind: "denied" }).body).toContain(
+      "ブラウザの設定から位置情報を許可すると",
+    );
+  });
+
+  it("オフラインのときは、粒が古いことと自動で更新することを伝える", () => {
+    expect(mapBandMessage({ kind: "offline" })).toEqual({
+      title: "オフラインです",
+      body: "光の粒は、つながっていたときのものです。つながると、自動で更新します",
+    });
   });
 });
