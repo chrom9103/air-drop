@@ -89,6 +89,7 @@
 `GET /v1/me/catches` と同じ形で、各項目に `status`（`active` または `hidden`）が加わります。
 
 * 非表示（`hidden`）のDropも返すが、中身は見せない。`preview` は `text` を `null`、`has_image`・`has_audio` を `false` にする（`GET /v1/drops/{id}` が本人にも404を返すのと揃える）。
+* D1 では非表示のDropを出さない（[pages/lists.md](../../pages/lists.md#d1-自分のdrop)）。当面はフロントで `hidden` を除く。API で返さないようにするかは #225 で決める。
 
 ---
 
