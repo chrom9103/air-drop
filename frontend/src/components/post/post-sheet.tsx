@@ -24,6 +24,7 @@ import {
   handleNameError,
   previewReadiness,
 } from "@/lib/post/validate";
+import { resetPageZoom } from "@/lib/viewport/reset-zoom";
 
 type PostSheetProps = {
   open: boolean;
@@ -41,6 +42,7 @@ type PostSheetProps = {
 // 置けない理由（位置・通信）は地図の上の帯に出すが、書くことは止めない（lib/location/action-block.ts）。
 // 開いたら一度だけ、現在地をシートに隠れない部分の中央に移す。そのあとは自由に動かせる。
 // 「プレビューを見る」でプレビュー（P2。post-preview.tsx）へ進む。
+// 入力欄で Safari に拡大されたままにならないよう、進むときと閉じるときに倍率を戻す（lib/viewport/reset-zoom.ts）。
 export function PostSheet({
   open,
   onClose,
@@ -93,7 +95,14 @@ export function PostSheet({
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (readiness.ready) onPreview();
+    if (!readiness.ready) return;
+    resetPageZoom();
+    onPreview();
+  }
+
+  function close() {
+    resetPageZoom();
+    onClose();
   }
 
   return (
@@ -107,7 +116,7 @@ export function PostSheet({
           {blockMessage.body}
         </Notice>
       )}
-      <Sheet open={open} onClose={onClose} title="Dropを置く">
+      <Sheet open={open} onClose={close} title="Dropを置く">
         <div ref={contentRef}>
           <form onSubmit={submit} noValidate className="flex flex-col gap-3.5">
             <div className="flex flex-col gap-1.5">
