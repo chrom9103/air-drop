@@ -60,6 +60,8 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - プレビュー（P2、`?sheet=post-preview`。`src/components/post/post-preview.tsx`）は全画面で、現在地を画面の高さの 65%（仮の値）の位置に合わせて追いかける。地図の上を覆って、ドラッグや拡大縮小を地図に届けず、「現在地へ」ボタンも隠す。
    - 長押しのボタン（`src/components/post/long-press-button.tsx`、判定は `src/lib/post/long-press.ts`）は、`pointerdown` から 800ms（仮の値）押し続けたら送る。`pointerdown` を経ない `click`（キーボード、読み上げ機能）のときは、確かめのモーダル（`?confirm=place`）を開く。タッチでは `pointerup` のあと click より先に `pointerleave` が来るので、離したあとの `pointerleave` は無視する。
    - 送信の状態と失敗の行き先は `src/components/map/map-overlays.tsx` と `src/lib/post/place.ts` で扱う（401 はログイン、403 `nickname_required`・`guidelines_required` は A4、400 は入力に戻す、そのほかは P2 で再送信）。送っている途中で閉じられても中断しない。
+   - 落とす演出（C2、FE-14）は P2 で流す。段階の移り変わりは `src/lib/post/drop-motion.ts`（React に依存しない）、時間を数えるのは `src/hooks/use-drop-motion.ts`、カードとしずくの見え方は `src/lib/post/drop-targets.ts`、時間の値は `src/lib/post/config.ts`（仮の値。動きの長さも段階のタイマーも、ここから決める）。置けたら P2 を閉じずに演出を終え、`onLanded` で閉じて下書きを消す。演出の途中で P2 を離れたら、演出は出さずに同じ処理をする。
+   - 送っている間は、Realtime で届いた新しい粒をレイヤーに出さない（`src/lib/map/marker-hold.ts`。`useMapContext` の `setMarkerHold`）。応答の `id` の粒は、演出の DOM の粒で出し、閉じるときにレイヤーへ戻す。`markers` は止めた粒も含む。
    - C1 を開いたら一度だけ、現在地をシートに隠れない部分の中央へ移す（`easeTo` の `offset`。`padding` は地図に残ってほかの移動までずれるので使わない）。地図とキャンパスの境界は `useMapContext`（`src/components/map/map-context.ts`）で使う。
    - 画像は約1080px・150KB前後に、音声は15秒・32kbpsに、アップロード前にブラウザで圧縮する。形式と上限は [uploads.md](./api/v1/uploads.md)（DEC-08）。
    - 画像は `canvas.toBlob` で `image/webp` を指定し、出てきた `Blob.type` が `image/webp` でなければ `image/jpeg` で書き出し直す（Safari は WebP を書き出せず PNG になる）。

@@ -28,7 +28,7 @@ type LongPressButtonProps = {
 // 押している間リングが満ち、満ちたら onComplete。途中で離したら取り消す（何も送らない）。
 // キーボードや読み上げ機能から押されたとき（pointerdown を経ない click）は onAlternative（lib/post/long-press.ts）。
 // 動きを減らす設定のときは、リングを滑らかに満たさず、満ちたときにだけ満たす。長さは変えない。
-// しずくに縮んで落ちる演出は FE-14 で足す。
+// しずくに縮んで落ちる演出（C2）は、呼び出し側の post-preview.tsx で流す。
 export function LongPressButton({
   durationMs,
   disabled,

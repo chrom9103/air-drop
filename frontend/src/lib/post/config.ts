@@ -9,3 +9,34 @@ export const PREVIEW_ANCHOR_Y = 0.65;
 
 // 投稿に成功したときの知らせを出しておく時間（ミリ秒。仮の値）。
 export const PLACED_NOTICE_MS = 4000;
+
+// 落とす演出（C2、FE-14）の時間など。値はすべて仮の値で、デザインキャンバス「C2 演出の段階とタイミング」の案。
+// 実機で見て調整する前提。
+
+// カードがしずくに縮む（ミリ秒）。
+export const DROP_MORPH_MS = 300;
+// しずくが待つ高さまで落ちる（ミリ秒）。
+export const DROP_FALL_MS = 450;
+// 待つ高さから矢印まで落ちて着地する（ミリ秒）。
+export const DROP_LAND_MS = 220;
+// 着地したしずくが横につぶれて消える（ミリ秒）。
+export const DROP_SPLASH_MS = 150;
+// 波紋が広がって消える（ミリ秒）。
+export const DROP_RIPPLE_MS = 700;
+// 失敗したときに、しずくからカードに戻る（ミリ秒）。
+export const DROP_BACK_MS = 400;
+// 動きを減らす設定のときに、カードを消す・戻す（ミリ秒）。
+export const DROP_REDUCED_FADE_MS = 300;
+// しずくが応答を待つ高さ（矢印の何 px 上か）。
+export const DROP_HOVER_OFFSET_PX = 80;
+// 応答を待つ間の揺れの幅（上下それぞれ px）と周期（ミリ秒）。
+export const DROP_BOB_PX = 4;
+export const DROP_BOB_PERIOD_MS = 1200;
+// 応答を待ち始めてから「置いています…」を出すまで（ミリ秒）。
+export const DROP_WAIT_NOTICE_MS = 1500;
+// 置けたあと、Realtime で自分の粒が届くのを待つ長さ（ミリ秒）。来なければ波紋だけで終える。
+export const MARKER_ARRIVAL_TIMEOUT_MS = 3000;
+// 新しい粒が薄く現れる（ミリ秒）。
+export const GRAIN_APPEAR_MS = 400;
+// 着地で端末を震わせる長さ（ミリ秒）。navigator.vibrate がある端末（Android など）だけ。
+export const LANDING_VIBRATE_MS = 15;

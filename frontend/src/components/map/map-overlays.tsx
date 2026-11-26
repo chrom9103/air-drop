@@ -6,6 +6,7 @@ import { PostSheet } from "@/components/post/post-sheet";
 import { DropSheet } from "@/components/drop/drop-sheet";
 import { DropTap } from "./drop-tap";
 import { O2TankGauge } from "./o2-tank";
+import { useMapContext } from "./map-context";
 import { Button } from "@/components/ui/button";
 import { Fab } from "@/components/ui/fab";
 import { Modal } from "@/components/ui/modal";
@@ -39,9 +40,11 @@ type Props = {
 // useOverlay が useSearchParams を使うので、呼び出し側で <Suspense> に包む。
 //
 // C1 の流れ（docs/pages/post.md）：投稿ボタン → 入力（?sheet=post）→ プレビュー（?sheet=post-preview）
-// → 長押し（またはキーボード・読み上げ機能では ?confirm=place の確かめ）→ POST /v1/drops → 地図に戻る。
+// → 長押し（またはキーボード・読み上げ機能では ?confirm=place の確かめ）→ POST /v1/drops
+// → 落とす演出（C2）→ 地図に戻る。
 // 送信の状態はここで持つ。送っている途中でシートが閉じられても、通信は最後まで待つ
-// （中断しても、サーバーで置かれているかもしれないため）。
+// （中断しても、サーバーで置かれているかもしれないため）。そのときは演出を出さない。
+// 送っている間は、Realtime で届いた新しい粒を地図に出さない（着地より先に粒が出ないように。lib/map/marker-hold.ts）。
 export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   const overlay = useOverlay();
   const draft = usePostDraft();
@@ -51,6 +54,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   const nickname = useNickname(posting, onLoginRequired);
   const geo = useGeolocation(posting);
   const tank = useO2Tank(onLoginRequired);
+  const { setMarkerHold } = useMapContext();
 
   const [status, setStatus] = useState<PlaceStatus>({ kind: "idle" });
   // 400 invalid_request の文言と、そのときの下書き。下書きが変わったら出さない（直した後も誤りに見えないように）。
@@ -60,10 +64,17 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   } | null>(null);
   const [placedNotice, setPlacedNotice] = useState(false);
   const sendingRef = useRef(false);
+  // 置けて、P2 で演出を流している間の結果。演出を終えたら（または P2 を離れたら）知らせに使う。
+  const placedRef = useRef<PlaceResult | null>(null);
 
   // 下書きのないプレビュー（リロードや URL を直接開いたとき）は、入力の段階に戻す。
   useEffect(() => {
-    if (previewOpen && !sendingRef.current && !previewReadiness(draft).ready) {
+    if (
+      previewOpen &&
+      !sendingRef.current &&
+      !placedRef.current &&
+      !previewReadiness(draft).ready
+    ) {
       overlay.returnToSheet("post");
     }
   }, [previewOpen, draft, overlay]);
@@ -78,11 +89,34 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
     return () => window.clearTimeout(timer);
   }, [placedNotice]);
 
-  // 置いた後の処理。FE-14 の演出（しずくが落ちて着地する）は、ここに差し込む。
-  const onPlaced = useCallback((result: PlaceResult) => {
-    void result;
-    setPlacedNotice(true);
-  }, []);
+  // 置いた後の処理（落とす演出を終えたあと、または P2 の外で置けたとき）。粒を戻し、知らせを出す。
+  const onPlaced = useCallback(
+    (result: PlaceResult) => {
+      void result;
+      setMarkerHold({ kind: "none" });
+      setPlacedNotice(true);
+    },
+    [setMarkerHold],
+  );
+
+  // 落とす演出を終えた、または演出の途中で P2 を離れた。閉じてから下書きを消し、知らせを出す。
+  const finishPlaced = useCallback(() => {
+    const result = placedRef.current;
+    if (!result) return;
+    placedRef.current = null;
+    setStatus({ kind: "idle" });
+    const current = parseOverlay(window.location.search);
+    if (current.sheet === "post" || current.sheet === "post-preview") {
+      overlay.closeAll();
+    }
+    postDraft.clear();
+    onPlaced(result);
+  }, [overlay, onPlaced]);
+
+  // 演出の途中で P2 を離れたら（戻るボタンなど）、演出は流さずに終える。
+  useEffect(() => {
+    if (!previewOpen && status.kind === "placed") finishPlaced();
+  }, [previewOpen, status.kind, finishPlaced]);
 
   async function place(position: GeoPosition) {
     if (sendingRef.current) return;
@@ -94,6 +128,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
     }
     sendingRef.current = true;
     setStatus({ kind: "sending" });
+    setMarkerHold({ kind: "new" });
     const outcome = await sendPlace(request);
     sendingRef.current = false;
     // いま開いている画面は、送っている間に変わっていることがあるので、その時点のクエリで見る。
@@ -101,6 +136,13 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
     const onPreview = current.sheet === "post-preview";
 
     if (outcome.ok) {
+      // P2 にいれば、落とす演出を流してから閉じる（finishPlaced）。
+      if (onPreview) {
+        placedRef.current = outcome.result;
+        setMarkerHold({ kind: "one", id: outcome.result.id });
+        setStatus({ kind: "placed", id: outcome.result.id });
+        return;
+      }
       setStatus({ kind: "idle" });
       // 閉じてから下書きを消す（先に消すと、下書きのないプレビューとして入力に戻ってしまう）。
       if (current.sheet === "post" || onPreview) overlay.closeAll();
@@ -109,6 +151,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
       return;
     }
 
+    setMarkerHold({ kind: "none" });
     const failure = placeFailure(outcome.code);
     switch (failure.kind) {
       case "login":
@@ -183,6 +226,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
         onBack={() => overlay.returnToSheet("post")}
         onPlace={(position) => void place(position)}
         onConfirm={() => overlay.openConfirm("place")}
+        onLanded={finishPlaced}
       />
       <PlaceConfirm
         open={previewOpen && overlay.confirm === "place"}
