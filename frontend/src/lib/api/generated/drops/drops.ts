@@ -451,7 +451,7 @@ export const getSendO2Url = (id: string) => {
 };
 
 /**
- * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命を 3 時間延ばす（残り 7 日を超えた分は切り捨てる）。自分の Drop にも送れる。タンクが満タンでなければ 409 tank_not_full。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected、Drop との距離が 25m ＋ 誤差より遠ければ 422 out_of_range。寿命が尽きた・非表示・存在しない Drop は 404 not_found。
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命を 3 時間延ばす（残り 7 日を超えた分は切り捨てる）。自分の Drop にも送れる。タンクが満タンでなければ 409 tank_not_full。位置の確認（誤差の上限、キャンパスの範囲、移動速度）を通らなければ 422 low_accuracy・out_of_campus・position_rejected、Drop との距離が 25m ＋ 誤差より遠ければ 422 out_of_range。送れるのは、拾った他人の Drop と自分の Drop だけ。拾っていない他人の Drop、寿命が尽きた・非表示・存在しない Drop は 404 not_found（区別しない）。O2 を送っても、拾った記録は作らない。
  * @summary Drop に O2 を送り、寿命を延ばす
  */
 export const sendO2 = async (
