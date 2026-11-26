@@ -347,6 +347,15 @@ begin
   elsif tg_op = 'UPDATE' then
     if new.status <> 'active' then
       delete from drop_markers where drop_id = new.id;
+    elsif old.status <> 'active' then
+      -- 表示に戻った（DB-13）。非表示にしたときに消した粒を作り直す
+      insert into drop_markers (drop_id, lat, lng, expires_at)
+      values (new.id,
+              st_y(new.display_location::geometry),
+              st_x(new.display_location::geometry),
+              new.expires_at)
+      on conflict (drop_id) do update
+        set lat = excluded.lat, lng = excluded.lng, expires_at = excluded.expires_at;
     elsif new.expires_at <> old.expires_at then
       update drop_markers set expires_at = new.expires_at where drop_id = new.id;
     end if;
@@ -358,6 +367,8 @@ create trigger drops_sync_marker
 after insert or update on drops
 for each row execute function sync_drop_marker();
 ```
+
+投稿したら粒を作り、O2で寿命が変わったら粒の寿命も変え、非表示（`hidden`）になったら粒を消します。非表示から表示（`active`）に戻ったら、ぼかした位置と今の寿命で粒を作り直します（DB-13。管理者が、通報で自動で非表示になった Drop を「問題なし」にしたとき。[api/v1/admin.md](./api/v1/admin.md)）。戻すかどうか（寿命が残っているか）は Go が決めます。寿命が尽きた粒を作っても、RLS（`markers_select`）で見えず、期限切れの削除で消えます。
 
 ### 4.5. 期限切れの削除
 
