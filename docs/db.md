@@ -129,7 +129,7 @@ erDiagram
 | `id` | bigint | PK（identity） |
 | `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
 | `reporter_id` | uuid | `profiles(id)` を参照。連鎖削除 |
-| `reason` | text | 理由の選択肢（中身は未決） |
+| `reason` | text | 理由の選択肢：`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`（DEC-07。DBの `check` 制約はAPI-08でGo側の検証と合わせて追加する） |
 | `detail` | text | 任意の補足。500字以内 |
 | `status` | text | `open`、`dismissed`（問題なし）、`actioned`（非表示にした）。既定値 `open` |
 | `reviewed_by` | uuid | 対応した運営メンバー。`profiles(id)` を参照 |
@@ -418,7 +418,7 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [x] `display_location` のぼかし方（投稿ごとにランダムな方向と距離にずらす。最大5mで、仮の値。[§4.6](#46-ぼかした位置の計算go側)）
 - [x] 地図への表示を遅らせるか（遅らせない。MVP。リスクは [requirements.md](./requirements.md#62-リスク)）
 - [ ] 位置の誤差の上限値（案：50m）と、移動速度のしきい値（案：秒速10m）。BE-08で仮の値のまま設定値にした。値はDEC-06で決める
-- [ ] 通報の理由の選択肢（`reports.reason`）と、自動で非表示にする件数
+- [x] 通報の理由の選択肢（`reports.reason`）と、自動で非表示にする件数（6種類の理由コードと未対応通報3件での自動非表示に確定。DEC-07。[requirements.md](./requirements.md#61-主な決定の経緯)）
 - [ ] 非表示のDropも期限切れで削除してよいか。今の設計だと、通報の記録も連鎖で消える。運営の記録として残すなら、`reports` に中身の写しを持たせるなどの対応が必要
 - [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
 - [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
