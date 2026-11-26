@@ -8,6 +8,7 @@ import {
   useId,
   useRef,
 } from "react";
+import { joinClassNames } from "./class-names";
 import { CloseButton } from "./close-button";
 
 type SheetProps = {
@@ -17,6 +18,11 @@ type SheetProps = {
   title: ReactNode;
   // 見出しの下の補助の文（残り寿命など）。
   description?: ReactNode;
+  // 見出しの代わりに出すもの（一覧のタブなど）。渡すと title は読み上げ用の名前にだけ使う。
+  header?: ReactNode;
+  // 画面の上 56px だけ地図を残して、高さを固定する（一覧。デザインキャンバス「D1 自分のDrop」）。
+  // 中身の量で高さが変わらないので、読み込み中から読めた後に変わってもシートが跳ねない。
+  tall?: boolean;
   children?: ReactNode;
 };
 
@@ -28,6 +34,8 @@ export function Sheet({
   onClose,
   title,
   description,
+  header,
+  tall,
   children,
 }: SheetProps) {
   return (
@@ -39,6 +47,8 @@ export function Sheet({
             onClose={onClose}
             title={title}
             description={description}
+            header={header}
+            tall={tall}
           >
             {children}
           </SheetPanel>
@@ -52,6 +62,8 @@ function SheetPanel({
   onClose,
   title,
   description,
+  header,
+  tall,
   children,
 }: Omit<SheetProps, "open">) {
   const titleId = useId();
@@ -84,16 +96,33 @@ function SheetPanel({
       animate={{ y: 0 }}
       exit={{ y: "100%" }}
       transition={{ type: "tween", ease: "easeOut", duration: 0.25 }}
-      className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-panel border-t border-line bg-white shadow-sheet outline-none"
+      className={joinClassNames(
+        "fixed inset-x-0 bottom-0 z-10 mx-auto flex w-full max-w-lg flex-col rounded-t-panel border-t border-line bg-white shadow-sheet outline-none",
+        tall
+          ? "h-[calc(100dvh-max(56px,env(safe-area-inset-top)))]"
+          : "max-h-[85dvh]",
+      )}
     >
       <div className="flex justify-center pt-3 pb-1" aria-hidden="true">
         <div className="h-1 w-9 rounded-full bg-handle" />
       </div>
       <div className="flex items-start justify-between gap-3 px-4">
-        <div className="flex min-w-0 flex-col gap-0.5 pt-1">
-          <h2 id={titleId} className="m-0 text-base font-bold">
+        {header && (
+          <h2 id={titleId} className="sr-only">
             {title}
           </h2>
+        )}
+        <div
+          className={joinClassNames(
+            "flex min-w-0 flex-col gap-0.5",
+            header ? "flex-1" : "pt-1",
+          )}
+        >
+          {header ?? (
+            <h2 id={titleId} className="m-0 text-base font-bold">
+              {title}
+            </h2>
+          )}
           {description && (
             <p id={descriptionId} className="m-0 text-[13px] text-ink-sub">
               {description}

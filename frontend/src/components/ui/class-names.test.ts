@@ -9,6 +9,12 @@ describe("buttonClassName", () => {
     expect(c).toContain("text-white");
   });
 
+  it("行の中の主ボタンは primary で塗り、高さ 36px", () => {
+    const c = buttonClassName("primary-small");
+    expect(c).toContain("bg-primary");
+    expect(c).toContain("h-9");
+  });
+
   it("削除ボタンはエラーの赤で塗る", () => {
     expect(buttonClassName("danger")).toContain("bg-error");
   });
@@ -26,7 +32,13 @@ describe("buttonClassName", () => {
   });
 
   it("どの種類も、押せないときは不透明度 40% にして影を消す", () => {
-    for (const v of ["primary", "danger", "secondary", "text"] as const) {
+    for (const v of [
+      "primary",
+      "primary-small",
+      "danger",
+      "secondary",
+      "text",
+    ] as const) {
       const c = buttonClassName(v);
       expect(c).toContain("disabled:opacity-40");
       expect(c).toContain("disabled:shadow-none");

@@ -13,6 +13,7 @@ import { mapStatus, staleLabel } from "@/lib/location/map-status";
 import { boundsOf } from "@/lib/map/campus";
 import {
   CAMPUS_FIT_PADDING_PX,
+  MAP_MENU_TOP_PX,
   MAP_STATUS_TOP_PX,
   MARKER_TICK_MS,
 } from "@/lib/map/config";
@@ -22,8 +23,8 @@ type Props = {
   posting: boolean;
 };
 
-// 画面の上端からの位置。ノッチのある端末では、安全領域より下に出す。
-const TOP = `max(${MAP_STATUS_TOP_PX}px, env(safe-area-inset-top))`;
+// 画面の上端からの位置。上部の導線の下に出す。ノッチのある端末では、導線と同じだけ下げる。
+const TOP = `calc(max(${MAP_MENU_TOP_PX}px, env(safe-area-inset-top)) + ${MAP_STATUS_TOP_PX - MAP_MENU_TOP_PX}px)`;
 
 // 地図（B1）の上の状態の表示（FE-18、docs/pages/states.md、デザインキャンバス「FE-18 状態の一覧」）。
 // 帯（警告・エラー）か白い札を 1 つだけ出す（何を出すかは lib/location/map-status.ts）。

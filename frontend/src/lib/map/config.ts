@@ -29,7 +29,11 @@ export const LOCATE_ZOOM = 18;
 // 粒ごとにタイマーを持つより単純で、30 秒の遅れなら利用者には分からない（推定）。
 export const MARKER_TICK_MS = 30_000;
 
+// 上部の導線（components/map/map-menu.tsx）を出す、画面の上端からの位置（px）。
+// ノッチのある端末では、安全領域より下に出す。
+export const MAP_MENU_TOP_PX = 16;
+
 // 地図の状態の帯・白い札（FE-18）を出す、画面の上端からの位置（px）。
-// デザインキャンバスでは上部の導線の下（72px）だが、導線がまだないので、C1 の帯と同じ 16px にしている。
-// 上部の導線を作るときに 72px に変える（docs/pages/map.md）。
-export const MAP_STATUS_TOP_PX = 16;
+// 上部の導線（高さ 44px）の下に 12px あけて出す（デザインキャンバス「FE-18 状態の一覧」）。
+// ノッチのある端末では、導線と同じだけ下げる（map-status-view.tsx）。
+export const MAP_STATUS_TOP_PX = 72;
