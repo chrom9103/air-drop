@@ -98,4 +98,64 @@ describe("createDraftStore", () => {
       expect(revoke).not.toHaveBeenCalled();
     });
   });
+
+  describe("消した回数（世代）", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function fakeImage(url: string): DraftImage {
+      return {
+        blob: new Blob([], { type: "image/webp" }),
+        contentType: "image/webp",
+        url,
+      };
+    }
+
+    it("clear するたびに進み、下書きが空のままでも購読者に知らせる", () => {
+      const store = createDraftStore();
+      const listener = vi.fn();
+      store.subscribe(listener);
+      expect(store.getGeneration()).toBe(0);
+      store.clear();
+      store.clear();
+      expect(store.getGeneration()).toBe(2);
+      expect(listener).toHaveBeenCalledTimes(2);
+    });
+
+    it("書き換えでは進まない", () => {
+      const store = createDraftStore();
+      store.update({ bodyText: "あ" });
+      store.update({ image: null });
+      expect(store.getGeneration()).toBe(0);
+    });
+
+    it("始めてから clear されていなければ、写真を入れる", () => {
+      const store = createDraftStore();
+      const since = store.getGeneration();
+      const image = fakeImage("blob:a");
+      expect(store.updateImageSince(since, image)).toBe(true);
+      expect(store.getSnapshot().image).toBe(image);
+    });
+
+    it("始めてから clear されていたら（401 でログインへ戻すときなど）、写真を入れずに URL を解放する", () => {
+      const revoke = vi
+        .spyOn(URL, "revokeObjectURL")
+        .mockImplementation(() => undefined);
+      const store = createDraftStore();
+      const since = store.getGeneration();
+      store.clear();
+      expect(store.updateImageSince(since, fakeImage("blob:a"))).toBe(false);
+      expect(store.getSnapshot()).toBe(EMPTY_DRAFT);
+      expect(revoke).toHaveBeenCalledWith("blob:a");
+    });
+
+    it("clear されていたら、読み込めなかった結果（null）も入れない", () => {
+      const store = createDraftStore();
+      const since = store.getGeneration();
+      store.clear();
+      expect(store.updateImageSince(since, null)).toBe(false);
+      expect(store.getSnapshot()).toBe(EMPTY_DRAFT);
+    });
+  });
 });

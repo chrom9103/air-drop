@@ -1,6 +1,12 @@
 "use client";
 
-import { type ChangeEvent, useCallback, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  useCallback,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { CameraErrorIcon, CameraIcon } from "@/components/ui/icons";
 import { postDraft } from "@/lib/post/draft";
 import { compressImage, type DraftImage } from "@/lib/post/image";
@@ -14,29 +20,46 @@ export type PhotoPicker = {
   remove: () => void;
 };
 
+function getServerGeneration(): number {
+  return 0;
+}
+
 // 選んだ写真を縮めて下書きに入れる（lib/post/image.ts）。
 // 読み込めない・縮めても上限（1MB）を超えるときは、写真を付けない状態に戻す（デザインキャンバス「C1 バリデーション一覧」）。
 // 縮めている途中に別の写真を選んだり外したりしたら、前の結果は使わない。
+// 縮めている途中に下書きが消されたら（投稿の成功、401 でログインへ戻すとき）、結果を下書きに入れない
+// （前の人の写真を、次にログインした人に見せないため）。表示（縮めている・読み込めない）も、消されたら元に戻す。
 export function usePhotoPicker(): PhotoPicker {
-  const [status, setStatus] = useState<PhotoStatus>("idle");
+  // 状態は、それを決めたときの下書きの世代（clear した回数）と一緒に持つ。世代が変わったら idle とみなす。
+  const [state, setState] = useState<{
+    status: PhotoStatus;
+    generation: number;
+  }>(() => ({ status: "idle", generation: postDraft.getGeneration() }));
+  const generation = useSyncExternalStore(
+    postDraft.subscribe,
+    postDraft.getGeneration,
+    getServerGeneration,
+  );
   const requestRef = useRef(0);
+  const status = state.generation === generation ? state.status : "idle";
 
   const select = useCallback(async (file: File) => {
     const request = ++requestRef.current;
-    setStatus("compressing");
+    const since = postDraft.getGeneration();
+    setState({ status: "compressing", generation: since });
     const image = await compressImage(file);
     if (request !== requestRef.current) {
       if (image) URL.revokeObjectURL(image.url);
       return;
     }
-    postDraft.update({ image });
-    setStatus(image ? "idle" : "error");
+    if (!postDraft.updateImageSince(since, image)) return;
+    setState({ status: image ? "idle" : "error", generation: since });
   }, []);
 
   const remove = useCallback(() => {
     requestRef.current++;
     postDraft.update({ image: null });
-    setStatus("idle");
+    setState({ status: "idle", generation: postDraft.getGeneration() });
   }, []);
 
   return {
