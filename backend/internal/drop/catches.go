@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
@@ -99,23 +98,7 @@ func (h *Handler) listCatches(ctx context.Context, in *catchesInput) (*catchesOu
 	// 空のときも null にしない（catchList の説明）
 	items := make([]DropListItem, 0, len(rows))
 	for _, row := range rows {
-		item := DropListItem{
-			ID: uuid.UUID(row.ID.Bytes).String(),
-			// 時刻は UTC で返す（docs/api/README.md §3.2）。pgx はローカルの時刻帯で読むので、ここで直す
-			ExpiresAt:   row.ExpiresAt.Time.UTC(),
-			DisplayName: row.DisplayName,
-			Preview: dropPreview{
-				Text:     textPtr(row.BodyText),
-				HasImage: row.HasImage,
-				HasAudio: row.HasAudio,
-			},
-			DisplayPosition: displayPosition{Lat: row.DisplayLat, Lng: row.DisplayLng},
-		}
-		if in.position != nil {
-			inRange := row.InRange
-			item.InRange = &inRange
-		}
-		items = append(items, item)
+		items = append(items, listItem(row, in.position != nil))
 	}
 	return &catchesOutput{Body: catchList{Items: items}}, nil
 }

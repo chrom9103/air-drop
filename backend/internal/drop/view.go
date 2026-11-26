@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/location"
 	"github.com/chrom9103/air-drop/backend/internal/storage"
 )
@@ -99,8 +100,7 @@ func signedURLPtr(urls map[string]storage.SignedURL, path pgtype.Text) *string {
 // 投稿者の ID と正確な位置は持たない。位置はぼかした位置（display_position）と、距離の判定（in_range）だけを返す。
 
 // DropListItem は、一覧の1件。型名は OpenAPI のスキーマ名（DropListItem）になる。
-// GET /v1/me/drops は、これを埋め込み、status を足した形にする（mine.go の myDropItem）。
-// Huma は公開されていない型の埋め込みをスキーマに展開しないので、この型だけは公開した名前にする。
+// GET /v1/me/catches と GET /v1/me/drops で同じ形にする（自分の Drop の一覧は、非表示のものを返さないので status を持たない）。
 type DropListItem struct {
 	ID              string          `json:"id" format:"uuid" doc:"Drop の ID"`
 	ExpiresAt       time.Time       `json:"expires_at" doc:"寿命が尽きる時刻"`
@@ -122,6 +122,31 @@ type dropPreview struct {
 type displayPosition struct {
 	Lat float64 `json:"lat" doc:"緯度"`
 	Lng float64 `json:"lng" doc:"経度"`
+}
+
+// listRow は、一覧の SQL の1行（ListCatches・ListMyDrops。列と並びを同じにしている）。
+// ListMyDropsRow は項目が同じなので、この型に変換して渡す（列を片方だけ変えると、変換がコンパイルできなくなる）。
+type listRow = sqlcgen.ListCatchesRow
+
+// listItem は、一覧の SQL の1行から項目を作る。withRange が false（クエリで位置を渡さなかった）なら、in_range は null。
+func listItem(row listRow, withRange bool) DropListItem {
+	item := DropListItem{
+		ID: uuid.UUID(row.ID.Bytes).String(),
+		// 時刻は UTC で返す（docs/api/README.md §3.2）。pgx はローカルの時刻帯で読むので、ここで直す
+		ExpiresAt:   row.ExpiresAt.Time.UTC(),
+		DisplayName: row.DisplayName,
+		Preview: dropPreview{
+			Text:     textPtr(row.BodyText),
+			HasImage: row.HasImage,
+			HasAudio: row.HasAudio,
+		},
+		DisplayPosition: displayPosition{Lat: row.DisplayLat, Lng: row.DisplayLng},
+	}
+	if withRange {
+		inRange := row.InRange
+		item.InRange = &inRange
+	}
+	return item
 }
 
 // 一覧のクエリの位置（lat・lng・accuracy_m）は、in_range の判定にだけ使う（docs/api/README.md §3.1）。
