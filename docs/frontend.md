@@ -70,7 +70,10 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 写真があれば、本文がなくても置ける（本文は `null` で送る）。長押しが満ちたら、`POST /v1/uploads` → 署名付きURLへ `PUT` → `POST /v1/drops` の順に送る（`src/lib/post/upload.ts`、`placeDraft`（`src/lib/post/place.ts`））。アップロードし終えた写真は、送り直すときにもう一度アップロードしない。アップロードの失敗は、置くときの失敗と同じ行き先にする。
    - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
    - 署名付きURLへ直接アップロードする。
-6. **管理画面（`/admin`）**:
+6. **ガイドライン（`/guidelines`）**:
+   - `src/app/guidelines/page.tsx`。通信をしないサーバーコンポーネントで、静的に書き出す。ログインしていなくても読める（`src/proxy.ts` はセッションを更新するだけで、ログインへ送り返さない）。
+   - 文面は A4 と共通の部品（`src/components/guidelines/guidelines-content.tsx`）で、`src/lib/guidelines/index.ts`（CON-01）から出す。見た目は A4 と同じ枠（`src/components/onboarding/onboarding-frame.tsx`）を使い、下に `/` へのリンク「AirDrop を開く」を置く。
+7. **管理画面（`/admin`）**:
    - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。
 
 ---
