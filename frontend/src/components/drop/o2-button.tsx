@@ -26,9 +26,9 @@ type Props = {
   onGone: () => void;
   onLoginRequired: () => void;
   onOnboardingRequired: () => void;
-  // 一覧の行の中に置く小さな形（高さ 36px）。ボタンの前に before を並べ、理由はその後ろに折り返して出す。
-  compact?: boolean;
-  before?: ReactNode;
+  // 一覧の行の中に置く小さな形（高さ 36px）。ボタンと理由を別々に渡すので、呼ぶ側が置き場所を決める。
+  // 理由がなければ reason は null。渡さなければ、幅いっぱいのボタンの下に理由を出す。
+  compact?: (parts: { button: ReactNode; reason: ReactNode }) => ReactNode;
 };
 
 type SendStatus =
@@ -51,8 +51,7 @@ export function O2Button({
   onGone,
   onLoginRequired,
   onOnboardingRequired,
-  compact = false,
-  before,
+  compact,
 }: Props) {
   const tank = useO2TankState();
   const now = useNow(TANK_TICK_MS);
@@ -131,42 +130,41 @@ export function O2Button({
     }
   }
 
-  // 理由の有無で形を変えない（変えると、押した直後にボタンが作り直されてフォーカスが外れる）。
-  return (
-    <div
+  const button = (
+    <button
+      type="button"
       className={
         compact
-          ? "flex flex-wrap items-center gap-x-2 gap-y-1"
-          : "flex w-full flex-col gap-2"
+          ? buttonClassName("primary-small", "shrink-0")
+          : buttonClassName("primary", "w-full")
+      }
+      disabled={sending || state.kind !== "ready"}
+      aria-busy={sending || undefined}
+      aria-describedby={reason ? reasonId : undefined}
+      onClick={() => void send()}
+    >
+      {sending ? "送っています…" : "O2を送る"}
+    </button>
+  );
+  const reasonText = reason ? (
+    <p
+      id={reasonId}
+      className={
+        compact
+          ? "m-0 text-xs text-ink-sub"
+          : "m-0 text-center text-xs text-ink-sub"
       }
     >
-      {before}
-      <button
-        type="button"
-        className={
-          compact
-            ? buttonClassName("primary-small")
-            : buttonClassName("primary", "w-full")
-        }
-        disabled={sending || state.kind !== "ready"}
-        aria-busy={sending || undefined}
-        aria-describedby={reason ? reasonId : undefined}
-        onClick={() => void send()}
-      >
-        {sending ? "送っています…" : "O2を送る"}
-      </button>
-      {reason && (
-        <p
-          id={reasonId}
-          className={
-            compact
-              ? "m-0 text-xs text-ink-sub"
-              : "m-0 text-center text-xs text-ink-sub"
-          }
-        >
-          {reason}
-        </p>
-      )}
+      {reason}
+    </p>
+  ) : null;
+
+  if (compact) return compact({ button, reason: reasonText });
+  // 理由の有無で形を変えない（変えると、押した直後にボタンが作り直されてフォーカスが外れる）。
+  return (
+    <div className="flex w-full flex-col gap-2">
+      {button}
+      {reasonText}
     </div>
   );
 }

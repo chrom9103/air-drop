@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import {
+  type ReactNode,
   useEffect,
   useEffectEvent,
   useId,
@@ -60,13 +61,7 @@ import { MAX_ACCURACY_M } from "@/lib/location/config";
 import { displayedPosition } from "@/lib/map/location";
 import { markerStage } from "@/lib/map/markers";
 import type { SheetName } from "@/lib/overlay/query";
-import {
-  InRangeBadge,
-  ListEmpty,
-  ListSkeleton,
-  RowAlert,
-  StageIcon,
-} from "./list-parts";
+import { ListEmpty, ListSkeleton, RowAlert, StageIcon } from "./list-parts";
 import { ListSheet } from "./list-sheet";
 import { SortMenu } from "./sort-menu";
 
@@ -108,7 +103,7 @@ type Props = {
 
 // 自分の Drop（D1、docs/pages/lists.md、デザインキャンバス「D1 自分のDrop」と「D1・D2 の正常系以外」）。
 // 開いたとき・つながったとき・表に戻ったとき・10m 動いたとき（仮。IN_RANGE_RELOAD_M）に GET /v1/me/drops を読む。
-// 位置を渡して、25m 以内か（in_range）を判定してもらう。25m 以内の行だけに「25m以内」と O2 ボタンを出す。
+// 位置を渡して、25m 以内か（in_range）を判定してもらう。25m 以内の行だけに、削除の左に O2 ボタンを出す。
 // 非表示の Drop は API が返さないので、出さない（#225）。表示名は出さない（すべて自分のため）。
 // 一覧はこの部品が外れるまで（ログインや A4 に移るまで）メモリに残し、開き直したとき・オフラインのときに出す。
 export function MineSheet({
@@ -192,7 +187,7 @@ export function MineSheet({
 
   // 並び順。開くたびに寿命が短い順から始める（選んだ順を覚えておくかは未決）。
   // 近い順は選んだときの並び（ID の列）を持ち、開いている間は並べ直さない（押す前に行が動かないように）。
-  // 距離と「25m以内」だけを、位置に合わせて更新する。選び直したら並べ直す。
+  // 距離だけを、位置に合わせて更新する。選び直したら並べ直す。
   const [sort, setSort] = useState<{ kind: ListSort; order: string[] }>({
     kind: "expiry",
     order: [],
@@ -219,10 +214,11 @@ export function MineSheet({
     }
   }
 
-  // 近い順のときに行に出す距離。25m 以内なら距離でなく「25m以内」（O2 の札を出していれば重ねて出さない）。
+  // 行に出す距離（どちらの並び順でも出す）。25m 以内（in_range が true）なら、距離でなく「25m以内」。
+  // ぼかした位置から測った距離と、正確な位置での判定が食い違って見えないようにするため。
   function distanceOf(item: DropListItem): string | null {
-    if (sort.kind !== "near" || !position) return null;
-    if (item.in_range === true) return online ? null : "25m以内";
+    if (!position) return null;
+    if (item.in_range === true) return "25m以内";
     return listDistanceLabel(itemDistanceM(item, position));
   }
 
@@ -299,7 +295,8 @@ export function MineSheet({
                     now={now}
                     status={state.rows.get(item.id) ?? null}
                     distance={distanceOf(item)}
-                    // オフラインのときは送れないので、「25m以内」と O2 ボタンを出さない。
+                    distanceFirst={sort.kind === "near"}
+                    // オフラインのときは送れないので、O2 ボタンを出さない。
                     near={online && item.in_range === true}
                     position={position}
                     block={block}
@@ -420,9 +417,11 @@ type RowProps = {
   item: DropListItem;
   now: number;
   status: RowStatus | null;
-  // 近い順のときの距離（「約 60m」「25m以内」）。出さなければ null。
+  // 距離（「約 60m」「25m以内」）。現在地が分からなければ null。
   distance: string | null;
-  // 「25m以内」と O2 ボタンを出すか。
+  // 距離を残り寿命より先に出すか（近い順のとき）。
+  distanceFirst: boolean;
+  // O2 ボタンを出すか。
   near: boolean;
   position: GeoPosition | null;
   block: ActionBlock | null;
@@ -440,6 +439,7 @@ function MineRow({
   now,
   status,
   distance,
+  distanceFirst,
   near,
   position,
   block,
@@ -457,104 +457,122 @@ function MineRow({
   const label = previewLabel(item.preview);
   const deleting = status?.kind === "deleting";
 
-  return (
-    <motion.li
-      exit={{ opacity: 0, height: 0 }}
-      transition={{ duration: deleting ? ROW_COLLAPSE_S : ROW_EXPIRE_S }}
-      className="overflow-hidden border-b border-divider"
+  // 行の本体。O2 ボタンを出すときは、ボタンを削除の左に、理由を行の下に置く（O2Button の compact）。
+  const row = (o2: ReactNode, o2Reason: ReactNode) => (
+    <div
+      className={joinClassNames(
+        "flex flex-col gap-1 px-4 py-3",
+        deleting && "opacity-40",
+      )}
+      aria-busy={deleting || undefined}
     >
-      <div
-        className={joinClassNames(
-          "grid grid-cols-[minmax(0,1fr)_44px] items-start gap-2 py-3 pr-4 pl-4",
-          deleting && "opacity-40",
-        )}
-        aria-busy={deleting || undefined}
-      >
-        <div className="flex min-w-0 flex-col gap-1">
-          <button
-            type="button"
-            onClick={onOpen}
-            disabled={deleting}
-            className="grid cursor-pointer grid-cols-[32px_minmax(0,1fr)] items-start gap-3 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
-          >
-            <StageIcon stage={stage} />
-            <span className="flex min-w-0 flex-col gap-1">
-              <span
-                id={titleId}
-                className={joinClassNames(
-                  "truncate text-[15px] leading-normal",
-                  label.placeholder ? "text-ink-sub" : "text-ink",
-                )}
-              >
-                {label.text}
-              </span>
-              <span className="flex items-center gap-1.5 text-xs text-ink-sub">
-                <span
-                  className={
-                    isExpiringSoon(expiresAt, now)
-                      ? "font-bold text-warning"
-                      : undefined
-                  }
-                >
-                  {remaining}
-                </span>
-                {distance && (
-                  <>
-                    <span aria-hidden="true">・</span>
-                    <strong className="font-bold text-ink">{distance}</strong>
-                  </>
-                )}
-                {/* 本文があるときだけ、写真・音声の有無を印で添える（本文がなければ見出しで分かる）。 */}
-                {!label.placeholder && item.preview.has_image && (
-                  <>
-                    <CameraIcon size={14} />
-                    <span className="sr-only">写真あり</span>
-                  </>
-                )}
-                {!label.placeholder && item.preview.has_audio && (
-                  <>
-                    <MicIcon size={14} />
-                    <span className="sr-only">音声あり</span>
-                  </>
-                )}
-              </span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpen}
+          disabled={deleting}
+          className="grid min-w-0 flex-1 cursor-pointer grid-cols-[32px_minmax(0,1fr)] items-start gap-3 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
+        >
+          <StageIcon stage={stage} />
+          <span className="flex min-w-0 flex-col gap-1">
+            <span
+              id={titleId}
+              className={joinClassNames(
+                "truncate text-[15px] leading-normal",
+                label.placeholder ? "text-ink-sub" : "text-ink",
+              )}
+            >
+              {label.text}
             </span>
-          </button>
-          {near && !deleting && (
-            <div className="mt-1 pl-11">
-              <O2Button
-                compact
-                before={<InRangeBadge />}
-                dropId={item.id}
-                position={position}
-                block={block}
-                near
-                onSent={onSent}
-                onGone={onGone}
-                onLoginRequired={onLoginRequired}
-                onOnboardingRequired={onOnboardingRequired}
-              />
-            </div>
-          )}
-          {status?.kind === "failed" && (
-            <div className="pl-11">
-              <RowAlert>{status.message}</RowAlert>
-            </div>
-          )}
-        </div>
+            <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-sub">
+              {/* 寿命が短い順は「残り・距離」、近い順は「距離・残り」と、並べている方を先に出す。 */}
+              {distanceFirst && distanceText}
+              {distanceFirst && distanceText && <Dot />}
+              <span
+                className={
+                  isExpiringSoon(expiresAt, now)
+                    ? "font-bold text-warning"
+                    : undefined
+                }
+              >
+                {remaining}
+              </span>
+              {!distanceFirst && distanceText && <Dot />}
+              {!distanceFirst && distanceText}
+              {/* 本文があるときだけ、写真・音声の有無を印で添える（本文がなければ見出しで分かる）。 */}
+              {!label.placeholder && item.preview.has_image && (
+                <>
+                  <CameraIcon size={14} />
+                  <span className="sr-only">写真あり</span>
+                </>
+              )}
+              {!label.placeholder && item.preview.has_audio && (
+                <>
+                  <MicIcon size={14} />
+                  <span className="sr-only">音声あり</span>
+                </>
+              )}
+            </span>
+          </span>
+        </button>
+        {o2}
         <button
           type="button"
           aria-label="削除する"
           aria-describedby={titleId}
           onClick={onDelete}
           disabled={deleting}
-          className="inline-flex size-11 cursor-pointer items-center justify-center bg-transparent text-ink-sub focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
+          className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center bg-transparent text-ink-sub focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
         >
           <TrashIcon />
         </button>
       </div>
+      {o2Reason && <div className="pl-11">{o2Reason}</div>}
+      {status?.kind === "failed" && (
+        <div className="pl-11">
+          <RowAlert>{status.message}</RowAlert>
+        </div>
+      )}
+    </div>
+  );
+
+  // 距離は、近い順のときは強めて出す（並べている基準のため）。
+  const distanceText = distance ? (
+    distanceFirst ? (
+      <strong className="font-bold text-ink">{distance}</strong>
+    ) : (
+      <span>{distance}</span>
+    )
+  ) : null;
+
+  return (
+    <motion.li
+      exit={{ opacity: 0, height: 0 }}
+      transition={{ duration: deleting ? ROW_COLLAPSE_S : ROW_EXPIRE_S }}
+      className="overflow-hidden border-b border-divider"
+    >
+      {near && !deleting ? (
+        <O2Button
+          compact={({ button, reason }) => row(button, reason)}
+          dropId={item.id}
+          position={position}
+          block={block}
+          near
+          onSent={onSent}
+          onGone={onGone}
+          onLoginRequired={onLoginRequired}
+          onOnboardingRequired={onOnboardingRequired}
+        />
+      ) : (
+        row(null, null)
+      )}
     </motion.li>
   );
+}
+
+// 残り寿命と距離の区切り。読み上げない。
+function Dot() {
+  return <span aria-hidden="true">・</span>;
 }
 
 type ConfirmProps = {

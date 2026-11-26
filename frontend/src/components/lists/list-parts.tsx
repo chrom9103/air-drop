@@ -31,15 +31,6 @@ export function StageIcon({ stage }: { stage: MarkerStage }) {
   );
 }
 
-// 25m 以内（in_range が true）の札。
-export function InRangeBadge() {
-  return (
-    <span className="rounded-xl bg-primary/12 px-2.5 py-0.5 text-xs font-bold text-primary">
-      25m以内
-    </span>
-  );
-}
-
 // 行のすぐ下に出すエラーの文（帯にしない）。
 export function RowAlert({ children }: { children: ReactNode }) {
   return (
