@@ -216,6 +216,34 @@ describe("createDropSession", () => {
     expect(t.session.getSnapshot()?.phase).toEqual({ kind: "gone" });
   });
 
+  it("O2 を送って寿命が延びたら、開いている中身の寿命を書き換える", async () => {
+    const t = setup();
+    t.session.start(A, { kind: "fetch", notCaught: "far" }, position);
+    t.fetches[0].resolve({ ok: true, drop });
+    await flush();
+    t.session.extend(A, "2026-01-02T03:00:00Z");
+    expect(t.session.getSnapshot()?.phase).toEqual({
+      kind: "content",
+      drop: { ...drop, expires_at: "2026-01-02T03:00:00Z" },
+      justCaught: false,
+    });
+  });
+
+  it("別の Drop や中身でない状態では、寿命を書き換えない", async () => {
+    const t = setup();
+    t.session.start(A, { kind: "fetch", notCaught: "far" }, position);
+    t.session.extend(A, "2026-01-02T03:00:00Z");
+    expect(t.session.getSnapshot()?.phase).toEqual({ kind: "checking" });
+    t.fetches[0].resolve({ ok: true, drop });
+    await flush();
+    t.session.extend(B, "2026-01-02T03:00:00Z");
+    expect(t.session.getSnapshot()?.phase).toEqual({
+      kind: "content",
+      drop,
+      justCaught: false,
+    });
+  });
+
   it("閉じたら通信を中断して、状態を消す", () => {
     const t = setup();
     const listener = vi.fn();

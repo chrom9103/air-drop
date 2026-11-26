@@ -31,11 +31,13 @@ import {
   compass8,
   distanceLabel,
   distanceM,
+  isWithinCatchRange,
   type LatLng,
 } from "@/lib/map/geo";
 import { displayedPosition } from "@/lib/map/location";
 import type { DropMarker } from "@/lib/map/markers";
 import { DropContent } from "./drop-content";
+import { O2Button } from "./o2-button";
 
 // 401・403 のときの呼び出し先。シートが開くたびに、最新のものに差し替える。
 const handlers = {
@@ -161,6 +163,8 @@ export function DropSheet({
             marker={marker}
             position={position}
             block={block}
+            onLoginRequired={onLoginRequired}
+            onOnboardingRequired={onOnboardingRequired}
           />
         </motion.div>
       </AnimatePresence>
@@ -186,11 +190,15 @@ function PhaseBody({
   marker,
   position,
   block,
+  onLoginRequired,
+  onOnboardingRequired,
 }: {
   phase: DropPhase;
   marker: DropMarker | null;
   position: GeoPosition | null;
   block: ActionBlock | null;
+  onLoginRequired: () => void;
+  onOnboardingRequired: () => void;
 }) {
   switch (phase.kind) {
     case "checking":
@@ -199,11 +207,38 @@ function PhaseBody({
       return <Catching />;
     case "content":
       return (
-        <DropContent
-          key={phase.drop.id}
-          drop={phase.drop}
-          onMediaError={() => session.refresh()}
-        />
+        <>
+          <DropContent
+            key={phase.drop.id}
+            drop={phase.drop}
+            onMediaError={() => session.refresh()}
+          />
+          {/* O2 ボタン（FE-10）。25m 以内かは、光の粒の位置（ぼかした位置）で見る。最終的な判定はサーバー。 */}
+          <O2Button
+            key={`o2-${phase.drop.id}`}
+            dropId={phase.drop.id}
+            position={position}
+            block={block}
+            near={
+              marker && position
+                ? isWithinCatchRange(
+                    distanceM(position, marker),
+                    position.accuracyM,
+                  )
+                : null
+            }
+            onSent={(expiresAt) => session.extend(phase.drop.id, expiresAt)}
+            onGone={() => session.expire()}
+            onLoginRequired={() => {
+              session.reset();
+              onLoginRequired();
+            }}
+            onOnboardingRequired={() => {
+              session.reset();
+              onOnboardingRequired();
+            }}
+          />
+        </>
       );
     case "gone":
       return <Status>このDropは空気に溶けました</Status>;
