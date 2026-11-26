@@ -43,6 +43,13 @@ import {
   visibleItems,
 } from "@/lib/drop/mine";
 import { createMyDropsStore, type RowStatus } from "@/lib/drop/mine-store";
+import {
+  applyOrder,
+  itemDistanceM,
+  type ListSort,
+  listDistanceLabel,
+  nearOrder,
+} from "@/lib/drop/list-sort";
 import type { GeoPosition } from "@/lib/geolocation/state";
 import {
   type ActionBlock,
@@ -61,6 +68,7 @@ import {
   StageIcon,
 } from "./list-parts";
 import { ListSheet } from "./list-sheet";
+import { SortMenu } from "./sort-menu";
 
 // 401・403・見られなくなったときの呼び出し先。部品が付くたびに、最新のものに差し替える。
 const handlers = {
@@ -182,7 +190,41 @@ export function MineSheet({
   // 削除を確かめている行。リロードではモーダルを開き直さないので（use-overlay.ts）、メモリにだけ持つ。
   const [target, setTarget] = useState<DropListItem | null>(null);
 
-  const items = state.items ? visibleItems(state.items, now) : null;
+  // 並び順。開くたびに寿命が短い順から始める（選んだ順を覚えておくかは未決）。
+  // 近い順は選んだときの並び（ID の列）を持ち、開いている間は並べ直さない（押す前に行が動かないように）。
+  // 距離と「25m以内」だけを、位置に合わせて更新する。選び直したら並べ直す。
+  const [sort, setSort] = useState<{ kind: ListSort; order: string[] }>({
+    kind: "expiry",
+    order: [],
+  });
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setSort({ kind: "expiry", order: [] });
+  }
+  // 現在地が分からなくなったら、寿命が短い順に戻す。
+  if (sort.kind === "near" && position === null) {
+    setSort({ kind: "expiry", order: [] });
+  }
+
+  const visible = state.items ? visibleItems(state.items, now) : null;
+  const items =
+    visible && sort.kind === "near" ? applyOrder(visible, sort.order) : visible;
+
+  function selectSort(kind: ListSort) {
+    if (kind === "near" && position && visible) {
+      setSort({ kind, order: nearOrder(visible, position) });
+    } else {
+      setSort({ kind: "expiry", order: [] });
+    }
+  }
+
+  // 近い順のときに行に出す距離。25m 以内なら距離でなく「25m以内」（O2 の札を出していれば重ねて出さない）。
+  function distanceOf(item: DropListItem): string | null {
+    if (sort.kind !== "near" || !position) return null;
+    if (item.in_range === true) return online ? null : "25m以内";
+    return listDistanceLabel(itemDistanceM(item, position));
+  }
 
   return (
     <>
@@ -204,9 +246,18 @@ export function MineSheet({
         {items === null ? (
           state.loading && (
             <>
-              <p role="status" className="m-0 text-[13px] text-ink-sub">
-                読み込んでいます…
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p role="status" className="m-0 text-[13px] text-ink-sub">
+                  読み込んでいます…
+                </p>
+                {/* 並び順は、読み込みが終わるまで押せない。 */}
+                <SortMenu
+                  sort={sort.kind}
+                  onSelect={selectSort}
+                  nearDisabled={position === null}
+                  disabled
+                />
+              </div>
               {/* 早く読めたときに箱がちらつかないよう、少し待ってから出す（仮。LIST_SKELETON_DELAY_MS）。 */}
               <motion.div
                 initial={{ opacity: 0 }}
@@ -229,9 +280,16 @@ export function MineSheet({
           </ListEmpty>
         ) : (
           <>
-            <p className="m-0 text-[13px] font-medium text-ink-sub">
-              {items.length}件
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="m-0 text-[13px] font-medium text-ink-sub">
+                {items.length}件
+              </p>
+              <SortMenu
+                sort={sort.kind}
+                onSelect={selectSort}
+                nearDisabled={position === null}
+              />
+            </div>
             <ul className="-mx-4 m-0 list-none border-t border-divider p-0">
               <AnimatePresence initial={false}>
                 {items.map((item) => (
@@ -240,6 +298,7 @@ export function MineSheet({
                     item={item}
                     now={now}
                     status={state.rows.get(item.id) ?? null}
+                    distance={distanceOf(item)}
                     // オフラインのときは送れないので、「25m以内」と O2 ボタンを出さない。
                     near={online && item.in_range === true}
                     position={position}
@@ -361,6 +420,8 @@ type RowProps = {
   item: DropListItem;
   now: number;
   status: RowStatus | null;
+  // 近い順のときの距離（「約 60m」「25m以内」）。出さなければ null。
+  distance: string | null;
   // 「25m以内」と O2 ボタンを出すか。
   near: boolean;
   position: GeoPosition | null;
@@ -378,6 +439,7 @@ function MineRow({
   item,
   now,
   status,
+  distance,
   near,
   position,
   block,
@@ -436,6 +498,12 @@ function MineRow({
                 >
                   {remaining}
                 </span>
+                {distance && (
+                  <>
+                    <span aria-hidden="true">・</span>
+                    <strong className="font-bold text-ink">{distance}</strong>
+                  </>
+                )}
                 {/* 本文があるときだけ、写真・音声の有無を印で添える（本文がなければ見出しで分かる）。 */}
                 {!label.placeholder && item.preview.has_image && (
                   <>

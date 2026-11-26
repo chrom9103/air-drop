@@ -149,3 +149,21 @@ export function DropletIcon({ size = 40, className }: IconProps) {
     </svg>
   );
 }
+
+// 並び替え（長さの違う 3 本線。デザインキャンバス「D1 自分のDrop」）。
+export function SortIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 6h16M4 12h10M4 18h5" />
+    </Svg>
+  );
+}
+
+// 選んでいる項目の印。
+export function CheckIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={2.4} {...props}>
+      <path d="M5 12l5 5 9-10" />
+    </Svg>
+  );
+}
