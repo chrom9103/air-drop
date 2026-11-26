@@ -2,18 +2,21 @@ package drop
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/location"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
 )
 
-// 拾った Drop の一覧（API-07。docs/api/v1/me.md）。SQL は backend/queries/drop_catches.sql に書く。
-//
-// API-07-0 で骨組み（入出力の型、登録）を作り、処理は子Issueで書く。
-//   - API-07-1（#175）：listCatches（まだ 501 を返す）
+// 拾った Drop の一覧（API-07。docs/api/v1/me.md）。SQL は backend/queries/drop_catches.sql にある。
 // 一覧の項目（dropListItem）とクエリの位置（positionQuery）は view.go にあり、GET /v1/me/drops（API-06）と共通にする。
 
 // catchesInput は、GET /v1/me/catches のクエリ。位置は任意で、渡すなら3つとも渡す（Resolve で確かめる）。
@@ -61,15 +64,58 @@ func (h *Handler) registerCatches(api huma.API) {
 	}, auth.Agreed), h.listCatches)
 }
 
-// listCatches は、拾った Drop の一覧を返す（API-07-1、#175 で書く）。
+// listCatches は、拾った Drop の一覧を返す（API-07-1。docs/api/v1/me.md）。
 //
-// TODO(API-07-1)：
-//   - 自分が拾った（catches）Drop のうち、表示中で寿命が残っているものを、expires_at の早い順に返す。時刻は h.now() を Go から渡す
-//   - 何も拾っていなければ、items は空の配列（null にしない）。nil のスライスのままだと null になる（catchList の説明）
-//   - in.position があれば、正確な位置（location）との距離が 25m ＋ 誤差 以内かを in_range に入れる。なければ nil
-//   - in_range の判定は位置の確認（h.location.Verify）を通さず、user_last_positions も更新しない
-//   - display_position はぼかした位置（display_location）。投稿者の ID と正確な位置は返さない
-//   - トランザクションは要らない（読むだけ）。期限は dbTimeout
-func (h *Handler) listCatches(_ context.Context, _ *catchesInput) (*catchesOutput, error) {
-	return nil, huma.Error501NotImplemented("not implemented")
+//   - 自分が拾った（catches）Drop のうち、表示中で寿命が残っているものを、残り寿命が短い順に返す
+//   - in.position があれば、正確な位置との距離が 25m ＋ 誤差 以内かを in_range に入れる。なければ null
+//   - この位置は判定にだけ使う。位置の確認（h.location.Verify）は通さず、user_last_positions も更新しない
+//   - 読むだけなので、トランザクションは張らない
+func (h *Handler) listCatches(ctx context.Context, in *catchesInput) (*catchesOutput, error) {
+	userID, ok := auth.UserID(ctx)
+	if !ok {
+		// Require を付けているので、ここには来ない（ミドルウェアの付け忘れ）
+		return nil, problem.OrInternal(errors.New("drop: user id is not in context"))
+	}
+
+	// 位置を渡さなかったときも、SQL の引数には 0 を渡す（in_range の結果は使わない）
+	var pos location.Position
+	if in.position != nil {
+		pos = *in.position
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	rows, err := sqlcgen.New(h.db).ListCatches(ctx, sqlcgen.ListCatchesParams{
+		UserID:    database.UUID(userID),
+		Lng:       pos.Lng,
+		Lat:       pos.Lat,
+		AccuracyM: pos.AccuracyM,
+		Now:       pgtype.Timestamptz{Time: h.now(), Valid: true},
+	})
+	if err != nil {
+		return nil, problem.OrInternal(err)
+	}
+
+	// 空のときも null にしない（catchList の説明）
+	items := make([]DropListItem, 0, len(rows))
+	for _, row := range rows {
+		item := DropListItem{
+			ID: uuid.UUID(row.ID.Bytes).String(),
+			// 時刻は UTC で返す（docs/api/README.md §3.2）。pgx はローカルの時刻帯で読むので、ここで直す
+			ExpiresAt:   row.ExpiresAt.Time.UTC(),
+			DisplayName: row.DisplayName,
+			Preview: dropPreview{
+				Text:     textPtr(row.BodyText),
+				HasImage: row.HasImage,
+				HasAudio: row.HasAudio,
+			},
+			DisplayPosition: displayPosition{Lat: row.DisplayLat, Lng: row.DisplayLng},
+		}
+		if in.position != nil {
+			inRange := row.InRange
+			item.InRange = &inRange
+		}
+		items = append(items, item)
+	}
+	return &catchesOutput{Body: catchList{Items: items}}, nil
 }
