@@ -2,7 +2,7 @@
 // 最終的な判定はサーバーが行う（422）。ここでは、操作できない理由を先に示すためだけに使う。
 // React やブラウザに依存しないので、node のテストで確かめる。
 // 位置は個人情報なので、console や localStorage に出さない（docs/logging-and-errors.md）。
-// 置く（C1、FE-11）と拾う（B3、FE-09）で使う。O2 には FE-18 で広げる予定。
+// 置く（C1、FE-11）・拾う（B3、FE-09）・O2 を送る（FE-10）と、地図の帯（FE-18、lib/location/map-status.ts）で使う。
 
 import type { GeolocationState } from "@/lib/geolocation/state";
 import type { CampusBoundary } from "@/lib/map/campus";
@@ -13,8 +13,8 @@ export type ActionBlock =
   | { kind: "denied" }
   // Geolocation API がない、または HTTPS でない。
   | { kind: "unsupported" }
-  // 位置をまだ取れていない（探している途中、または取れず直前の位置もない）。
-  | { kind: "no_position" }
+  // 位置をまだ取れていない。searching：探している途中か（false なら、取れず直前の位置もない）。
+  | { kind: "no_position"; searching: boolean }
   | { kind: "offline" }
   // 誤差が上限を超えている。accuracyM は画面に出す誤差（m、切り上げ）。
   | { kind: "low_accuracy"; accuracyM: number }
@@ -42,7 +42,12 @@ export function actionBlock({
   }
   if (geo.status === "unsupported") return { kind: "unsupported" };
   const position = displayedPosition(geo);
-  if (!position) return { kind: "no_position" };
+  if (!position) {
+    return {
+      kind: "no_position",
+      searching: geo.status === "idle" || geo.status === "locating",
+    };
+  }
   if (!online) return { kind: "offline" };
   if (position.accuracyM > maxAccuracyM) {
     return { kind: "low_accuracy", accuracyM: Math.ceil(position.accuracyM) };
@@ -54,11 +59,12 @@ export function actionBlock({
 }
 
 // どの操作の理由か。文言の動詞を変える。
-export type BlockedAction = "place" | "catch";
+export type BlockedAction = "place" | "catch" | "o2";
 
 const ABLE: Record<BlockedAction, string> = {
   place: "落とせる",
   catch: "拾える",
+  o2: "O2を送れる",
 };
 
 // 帯に出す文言（案）。title は states.md・api/README.md の文言、hint はどうすればできるようになるか。
@@ -77,13 +83,15 @@ export function actionBlockMessage(
     case "unsupported":
       return {
         title: "このブラウザでは位置情報を使えません",
-        hint: `位置情報を使えるブラウザで開くと、${able}`,
+        hint: `Safari か Chrome で開くと、${able}`,
       };
     case "no_position":
-      return {
-        title: "現在地を探しています",
-        hint: `現在地がわかると、${able}`,
-      };
+      return block.searching
+        ? { title: "現在地を探しています", hint: `現在地がわかると、${able}` }
+        : {
+            title: "現在地を取得できません",
+            hint: `電波のよい場所でしばらく待つと、${able}`,
+          };
     case "offline":
       return {
         title: "オフラインです",
@@ -109,4 +117,53 @@ export function placeInputMessage(block: ActionBlock): {
 } {
   const { title, hint } = actionBlockMessage(block, "place");
   return { title, body: `書くことはできます。${hint}` };
+}
+
+// 地図の帯（FE-18）で、止まっている操作をまとめて言うときの言い方。
+const MAP_ABLE = "置く・拾う・O2を送るができます";
+
+// 地図の帯（B1）の文言（デザインキャンバス「FE-18 状態の一覧」の案）。
+// 地図は見られることと、どうすればできるようになるかを伝える。
+// no_position で探している途中のときは、帯ではなく白い札を出すので、ここでは使わない（map-status.ts）。
+export function mapBandMessage(block: ActionBlock): {
+  title: string;
+  body: string;
+} {
+  switch (block.kind) {
+    case "denied":
+      return {
+        title: "位置情報が許可されていません",
+        body: `地図は見られます。ブラウザの設定から位置情報を許可すると、${MAP_ABLE}`,
+      };
+    case "unsupported":
+      return {
+        title: "このブラウザでは位置情報を使えません",
+        body: "Safari か Chrome で開いてください",
+      };
+    case "no_position":
+      return block.searching
+        ? {
+            title: "現在地を探しています",
+            body: `現在地がわかると、${MAP_ABLE}`,
+          }
+        : {
+            title: "現在地を取得できません",
+            body: "電波のよい場所で、しばらくお待ちください",
+          };
+    case "offline":
+      return {
+        title: "オフラインです",
+        body: "光の粒は、つながっていたときのものです。つながると、自動で更新します",
+      };
+    case "low_accuracy":
+      return {
+        title: `位置がはっきりしません（誤差 ${block.accuracyM}m）`,
+        body: `窓際か屋外に出ると、${MAP_ABLE}`,
+      };
+    case "out_of_campus":
+      return {
+        title: "相模原キャンパスの中で使えます",
+        body: `地図と拾ったDropは見られます。キャンパスに入ると、${MAP_ABLE}`,
+      };
+  }
 }

@@ -55,7 +55,7 @@ describe("planOpen", () => {
         markers: [marker],
         id: ID,
         position: null,
-        block: { kind: "no_position" },
+        block: { kind: "no_position", searching: true },
       }),
     ).toEqual({ kind: "fetch", notCaught: "no_position" });
   });
