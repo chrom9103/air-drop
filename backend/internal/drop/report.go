@@ -2,17 +2,25 @@ package drop
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
 )
 
 // 通報（API-08。docs/api/v1/drops.md の POST /v1/drops/{id}/reports）。SQL は backend/queries/reports.sql に書く。
 //
 // API-08-0 で骨組み（入出力の型、登録）を作り、処理は子Issueで書く。
-//   - API-08-1（#177）：reportDrop（まだ 501 を返す）
+//   - API-08-1（#177）：reportDrop
 
 // reportRequest は、POST /v1/drops/{id}/reports のリクエストボディ。型名は OpenAPI のスキーマ名（ReportRequest）になる。
 // 理由の選択肢は DEC-07 で決めた6種類。DB の check 制約（reports_reason_valid）と、
@@ -40,7 +48,8 @@ func (h *Handler) registerReport(api huma.API) {
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Drop を通報する",
 		Description: "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。" +
-			"拾った Drop だけを通報できる。拾っていない・寿命が尽きた・非表示・存在しない Drop は 404 not_found（区別しない）。" +
+			"拾った Drop だけを通報できる。拾っていない・寿命が尽きた・非表示・存在しない Drop と、自分の Drop は 404 not_found（区別しない）。" +
+			"補足（detail）が空、または空白だけなら、補足なしとして受け付ける。" +
 			"同じ Drop をすでに通報していれば 409 already_reported。" +
 			"異なる利用者からの未対応の通報が 3 件に達した Drop は、自動で非表示になる。" +
 			"成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
@@ -49,19 +58,93 @@ func (h *Handler) registerReport(api huma.API) {
 	}, auth.Agreed), h.reportDrop)
 }
 
-// reportDrop は、Drop を通報する（API-08-1、#177 で書く）。
+// reportHideThreshold は、Drop を自動で非表示にする、異なる利用者からの未対応の通報の数（DEC-07）。
+const reportHideThreshold = 3
+
+// エラーの detail（利用者には見せない。docs/api/README.md §5）。
+const msgAlreadyReported = "drop is already reported"
+
+// reportDrop は、Drop を通報する（API-08-1。docs/api/v1/drops.md）。
 //
-// TODO(API-08-1)：1つのトランザクション（database.InTx、期限は dbTimeout）で行う
-//   - 拾った（catches に行がある）、表示中で寿命が残る Drop か確かめる。なければ 404 not_found（problem.NotFound）。
-//     拾っていない・存在しないを区別しない（docs/api/README.md §5。受け入れテストの presumedReportUnreachableCode）
-//   - 自分の Drop を通報できるかは仕様書に書かれていない。決めた扱いを PR に書く
-//   - reports に行を入れる（reason・detail。status は既定の open）。一意制約（reports_drop_id_reporter_id_key）に
-//     当たったら 409 already_reported（problem.AlreadyReported）
-//   - detail が空白だけのときは DB の check（btrim(detail) <> ''）で断られる。null として扱うか 400 にするかを決める
-//   - 異なる利用者からの未対応（status = 'open'）の通報が 3 件（DEC-07。定数にする）に達したら、drops.status を 'hidden' にする。
-//     同時に通報されても数え漏れないよう、drops の行をロックしてから数える
-//   - 時刻は h.now() を Go から渡す
-//   - 成功は 204 No Content（本文なし。仮）
-func (h *Handler) reportDrop(_ context.Context, _ *reportInput) (*struct{}, error) {
-	return nil, huma.Error501NotImplemented("not implemented")
+//   - 1つのトランザクション（database.InTx、期限は dbTimeout）で、Drop の行のロック → 通報の行 → 数える → 非表示 の順に行う
+//   - 通報できるのは、拾った（catches に行がある）表示中で寿命が残る Drop だけ。拾っていない・存在しない・寿命が尽きた・
+//     非表示の Drop は 404 not_found（区別しない。docs/api/README.md §5）
+//   - 自分の Drop は通報できない（404）。自分の Drop には拾った記録を作らないので、上の判定で弾かれる。
+//     仕様書に書かれていないため決めた扱い（#177）。消したいときは DELETE /v1/drops/{id} を使う
+//   - 補足（detail）が空、または空白だけなら、補足なし（null）として受け付ける（DB の check で断られて 500 にならないように）。
+//     空白以外を含むときは、前後の空白も送られたまま保存する（body_text と同じ）。仕様書に書かれていないため決めた扱い（#177）
+//   - 同じ人の2回目の通報は 409 already_reported
+//   - 異なる利用者からの未対応の通報が reportHideThreshold 件に達したら、Drop を非表示にする（DEC-07）。
+//     地図の光の粒は DB のトリガーが消す
+//   - 時刻は h.now() を Go から渡す。成功は 204 No Content（本文なし。仮）
+func (h *Handler) reportDrop(ctx context.Context, in *reportInput) (*struct{}, error) {
+	userID, ok := auth.UserID(ctx)
+	if !ok {
+		// Require を付けているので、ここには来ない（ミドルウェアの付け忘れ）
+		return nil, problem.OrInternal(errors.New("drop: user id is not in context"))
+	}
+	dropID, err := uuid.Parse(in.ID)
+	if err != nil {
+		// Huma の検証（format:"uuid"）を通っているので、ここには来ない
+		return nil, problem.New(problem.InvalidRequest, "drop id is not a uuid")
+	}
+
+	err = database.InTx(ctx, h.db, dbTimeout, func(ctx context.Context, tx pgx.Tx) error {
+		return h.reportDropTx(ctx, tx, userID, dropID, in.Body)
+	})
+	if err != nil {
+		return nil, problem.OrInternal(err)
+	}
+	// 本文のない出力を返す（Huma が DefaultStatus の 204 を書く）
+	return &struct{}{}, nil
+}
+
+// reportDropTx は、トランザクション tx の中で通報を記録し、上限に達したら Drop を非表示にする。
+// エラーを返すと、呼ぶ側（database.InTx）がロールバックする。
+func (h *Handler) reportDropTx(ctx context.Context, tx pgx.Tx, userID, dropID uuid.UUID, body reportRequest) error {
+	now := pgtype.Timestamptz{Time: h.now(), Valid: true}
+	did := database.UUID(dropID)
+	q := sqlcgen.New(tx)
+
+	// Drop の行をロックする。同時に通報されても、数えるのが 1 つずつになる
+	if _, err := q.LockReportableDrop(ctx, sqlcgen.LockReportableDropParams{
+		UserID: database.UUID(userID),
+		DropID: did,
+		Now:    now,
+	}); errors.Is(err, pgx.ErrNoRows) {
+		return problem.New(problem.NotFound, msgDropNotFound)
+	} else if err != nil {
+		return err
+	}
+
+	n, err := q.InsertReport(ctx, sqlcgen.InsertReportParams{
+		DropID:     did,
+		ReporterID: database.UUID(userID),
+		Reason:     body.Reason,
+		Detail:     reportDetail(body.Detail),
+		Now:        now,
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return problem.New(problem.AlreadyReported, msgAlreadyReported)
+	}
+
+	reporters, err := q.CountOpenReporters(ctx, did)
+	if err != nil {
+		return err
+	}
+	if reporters >= reportHideThreshold {
+		return q.HideReportedDrop(ctx, did)
+	}
+	return nil
+}
+
+// reportDetail は、送られた補足を DB に入れる値にする。なし・空・空白だけなら NULL（補足なし）。
+func reportDetail(detail *string) pgtype.Text {
+	if detail == nil || strings.TrimSpace(*detail) == "" {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *detail, Valid: true}
 }

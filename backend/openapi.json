@@ -1281,7 +1281,7 @@
     },
     "/v1/drops/{id}/reports": {
       "post": {
-        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。拾った Drop だけを通報できる。拾っていない・寿命が尽きた・非表示・存在しない Drop は 404 not_found（区別しない）。同じ Drop をすでに通報していれば 409 already_reported。異なる利用者からの未対応の通報が 3 件に達した Drop は、自動で非表示になる。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。拾った Drop だけを通報できる。拾っていない・寿命が尽きた・非表示・存在しない Drop と、自分の Drop は 404 not_found（区別しない）。補足（detail）が空、または空白だけなら、補足なしとして受け付ける。同じ Drop をすでに通報していれば 409 already_reported。異なる利用者からの未対応の通報が 3 件に達した Drop は、自動で非表示になる。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
         "operationId": "report-drop",
         "parameters": [
           {
