@@ -148,7 +148,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
         onLoginRequired={onLoginRequired}
         onOnboardingRequired={onOnboardingRequired}
       />
-      {/* O2 タンク（visual-design.md §4）。左下、端から 16px。投稿ボタンと同じく、C1 を開いている間は隠す。
+      {/* O2 タンク（visual-design.md §4）。左下、端から 16px。投稿ボタンと同じく、投稿の入力画面とプレビューを開いている間は隠す。
           読み込めるまで（読めないときも）は出さない。 */}
       {!posting && tank && (
         <O2TankGauge

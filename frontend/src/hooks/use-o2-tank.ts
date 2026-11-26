@@ -9,8 +9,8 @@ function getServerSnapshot(): O2Tank | null {
 }
 
 // O2 タンクの状態（src/lib/me/tank.ts）を読む。
-// 地図を開いたときと、画面が表に戻ったときに GET /v1/me で読み直す（docs/api/v1/me.md の「B1で呼ぶ」）。
-// 読めなければ前の状態のまま（はじめは null で、タンクを出さない。理由の表示は FE-18）。
+// 地図を開いたときと、画面が表に戻ったときに GET /v1/me で読み直す（docs/api/v1/me.md で、地図の画面でも呼ぶことになっている）。
+// 読めなければ前の状態のまま（はじめは null で、タンクを出さない。理由の表示は、状態の表示のタスク FE-18）。
 // 401 のときは onLoginRequired を呼ぶ。
 export function useO2Tank(onLoginRequired: () => void): O2Tank | null {
   useEffect(() => {

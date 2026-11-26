@@ -4,7 +4,7 @@
 //
 // 水位は、サーバーが返す満タンの時刻（ready_at）と端末の時計の差から計算する。
 // 端末の時計がずれていると、見た目の満タンと実際に送れる時刻もずれる。補正はしない
-// （最終的な判定はサーバーが行い、満タンでなければ 409 tank_not_full を返す。画面に出すのは FE-10）。
+// （最終的な判定はサーバーが行い、満タンでなければ 409 tank_not_full を返す。画面に出すのは O2 ボタンのタスク FE-10）。
 
 import type { MeO2State } from "../api/generated/models";
 
@@ -31,7 +31,7 @@ export function tankLevel(tank: O2Tank, nowMs: number): number {
 export type TankStore = {
   getSnapshot: () => O2Tank | null;
   subscribe: (listener: () => void) => () => void;
-  // O2 を送った後など、新しい状態を入れる（FE-10 は POST /v1/drops/{id}/o2 の o2 を入れる）。
+  // O2 を送った後など、新しい状態を入れる（O2 ボタン（FE-10）は POST /v1/drops/{id}/o2 の o2 を入れる）。
   set: (tank: O2Tank) => void;
   // 読み込みを始めたときの印。読み終えたら、この印で setIfUnchanged を呼ぶ。
   mark: () => number;

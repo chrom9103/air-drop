@@ -49,7 +49,7 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - `?drop=<id>` のシート（B2〜B4。`src/components/drop/drop-sheet.tsx`）の状態は、React の外のストア（`src/lib/drop/session.ts`）に持ち、`useSyncExternalStore` で読む。開いたときに何をするか（拾う・`GET` で確かめる・粒の一覧を待つ）は `planOpen`（`src/lib/drop/open.ts`）で決める。距離と方角は `src/lib/map/geo.ts`、残り寿命の表示は `src/lib/drop/remaining.ts`。粒の一覧は `useMapContext` の `markers`（最初の読み込みが終わるまでは `null`）で共有する。
    - `DELETE` で届くのは主キーだけ（既定の replica identity。推定）なので、`drop_id` だけで消す。
    - 30 秒ごと（仮の値。`MARKER_TICK_MS`）と画面が表に戻ったときに、端末の時計で残り寿命の段階（3 時間・24 時間・72 時間が境目で、下の値を含む）を計算し直し、期限を過ぎた粒を先に消す。手元で消した粒も一覧には残し、期限の前に O2 を受けていた（`UPDATE` が届いた）ら出し直す。サーバーから削除が届いたら一覧からも消す。
-   - O2 タンク（`src/components/map/o2-tank.tsx`）は左下に置き、投稿ボタンと同じく C1 を開いている間は隠す。地図を開いたときと画面が表に戻ったときに `GET /v1/me` を読み（`src/hooks/use-o2-tank.ts`）、読めるまで（読めないときも）は出さない。状態は React の外のストア（`src/lib/me/tank.ts` の `o2Tank`）に持ち、O2 を送った後は返ってきたタンクの状態を `o2Tank.set` で入れる（FE-10）。読み込みの途中で `set` されたら、古い `GET` の応答では上書きしない。401 でログインへ戻すときに消す。
+   - O2 タンク（`src/components/map/o2-tank.tsx`）は左下に置き、投稿ボタンと同じく、投稿の入力画面とプレビューを開いている間は隠す。地図を開いたときと画面が表に戻ったときに `GET /v1/me` を読み（`src/hooks/use-o2-tank.ts`）、読めるまで（読めないときも）は出さない。状態は React の外のストア（`src/lib/me/tank.ts` の `o2Tank`）に持ち、O2 を送った後は返ってきたタンクの状態を `o2Tank.set` で入れる（O2 ボタン、FE-10）。読み込みの途中で `set` されたら、古い `GET` の応答では上書きしない。401 でログインへ戻すときに消す。
    - 水位は `1 - (ready_at - 今) / 1時間` を 0〜1 に収めた値で、10 秒ごと（仮の値。`TANK_TICK_MS`）に計算し直す。`ready_at` はサーバーの時刻、今は端末の時計なので、端末の時計がずれていると見た目の満タンと実際に送れる時刻もずれる。補正はせず、最終的な判定はサーバーに任せる（満たなければ 409 `tank_not_full`）。
    - タンクはボタンにせず、画像（`role="img"`）として「満タン。O2を送れます」か「O2を貯めています」と読ませる。タップしても何も起こらない（どの仕様書にも動きの定めがないため）。
 5. **投稿（C1、C2）**:
