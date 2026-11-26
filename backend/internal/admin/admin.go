@@ -141,7 +141,14 @@ func (h *Handler) registerResolveReport(api huma.API) {
 //
 // TODO(API-09-2)：
 //   - 管理者の利用者 ID を auth.UserID で取り出し、reviewed_by に入れる。reviewed_at は h.now() を Go から渡す
+//   - 1つのトランザクション（database.InTx）で、次の順に行う。同時に操作されても、状態を確かめてから書き換えるまでの間に割り込まれない
+//     1. 通報の行から drop_id を読む（なければ 404）
+//     2. Drop の行を for update でロックする（通報（drop.reportDrop）と同じく Drop の行を先にロックする。順番をそろえてデッドロックを避ける）。
+//     hide と同時に来た通報は、このロックを待ってから非表示の Drop として 404 になるので、非表示の Drop に未対応の通報が残らない
+//     3. 通報の行を for update でロックし、未対応（open）かを確かめる
+//   - 2人の管理者が同じ通報に同時に対応しても、後の人は 3. で対応済みを見て 409 になる
 //   - 存在しない通報は 404 not_found。対応済み（dismissed・actioned）の通報は 409 already_resolved で、何も変えない
+//     （reviewed_by・reviewed_at も最初の対応のまま）
 //   - hide：Drop を非表示（status = hidden、hidden_at）にし、同じ Drop への未対応の通報をまとめて actioned にする。
 //     すでに非表示なら hidden_at は最初の時刻のまま残し、通報だけを actioned にする。地図の光の粒は DB のトリガーが消す
 //   - dismiss：その通報を dismissed にする。Drop が表示中なら、Drop は表示したまま
