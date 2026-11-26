@@ -136,7 +136,8 @@ Node.jsは24を使います。コマンドは `frontend/` で実行します。
 | 型チェック | `npm run typecheck` |
 | Lint | `npm run lint` |
 | 整形チェック | `npm run format:check` |
+| テスト | `npm test`（Vitest） |
 | ビルド | `npm run build` |
 | Workers ランタイムでの preview | `npm run preview` |
 
-Node.js は24系を使います。`frontend/package.json`、開発用 [`Dockerfile.dev`](../frontend/Dockerfile.dev)、`.github/workflows/frontend.yaml` で同じメジャー版に揃えます。CIでは `frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。デプロイは別のワークフロー（`frontend-deploy.yaml`）で、mainへのpushのときだけ行います。
+Node.js は24系を使います。`frontend/package.json`、開発用 [`Dockerfile.dev`](../frontend/Dockerfile.dev)、`.github/workflows/frontend.yaml` で同じメジャー版に揃えます。CIでは `frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、テスト、ビルドを行います。デプロイは別のワークフロー（`frontend-deploy.yaml`）で、mainへのpushのときだけ行います。
