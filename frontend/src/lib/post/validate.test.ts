@@ -95,21 +95,50 @@ describe("エラーの文言", () => {
 
 describe("previewReadiness", () => {
   it("本文があり、ハンドルネームが空欄なら押せる", () => {
-    expect(previewReadiness({ bodyText: "あ", handleName: "" })).toEqual({
+    expect(
+      previewReadiness({ bodyText: "あ", handleName: "", image: null }),
+    ).toEqual({
       ready: true,
     });
   });
 
-  it("本文がなければ、理由を返す", () => {
-    expect(previewReadiness({ bodyText: " ", handleName: "" })).toEqual({
+  it("本文も写真もなければ、理由を返す", () => {
+    expect(
+      previewReadiness({ bodyText: " ", handleName: "", image: null }),
+    ).toEqual({
       ready: false,
-      reason: "テキストを入れてください",
+      reason: "テキストか写真を入れてください",
+    });
+  });
+
+  it("本文がなくても、写真があれば押せる", () => {
+    expect(
+      previewReadiness({ bodyText: " ", handleName: "", image: {} }),
+    ).toEqual({
+      ready: true,
+    });
+  });
+
+  it("写真があっても、本文が上限を超えていれば押せない", () => {
+    expect(
+      previewReadiness({
+        bodyText: "あ".repeat(141),
+        handleName: "",
+        image: {},
+      }),
+    ).toEqual({
+      ready: false,
+      reason: "赤い欄を直すと、プレビューを見られます",
     });
   });
 
   it("誤りの欄が 1 つなら、直すよう案内する", () => {
     expect(
-      previewReadiness({ bodyText: "あ", handleName: "あ".repeat(17) }),
+      previewReadiness({
+        bodyText: "あ",
+        handleName: "あ".repeat(17),
+        image: null,
+      }),
     ).toEqual({
       ready: false,
       reason: "赤い欄を直すと、プレビューを見られます",
@@ -121,6 +150,7 @@ describe("previewReadiness", () => {
       previewReadiness({
         bodyText: "あ".repeat(141),
         handleName: "あ".repeat(17),
+        image: null,
       }),
     ).toEqual({
       ready: false,

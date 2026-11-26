@@ -8,20 +8,23 @@ import { placeDrop } from "@/lib/api/generated/drops/drops";
 import type { PlaceRequest, PlaceResult } from "@/lib/api/generated/models";
 import type { GeoPosition } from "@/lib/geolocation/state";
 import type { Draft } from "./draft";
-import { checkBody, checkHandleName } from "./validate";
+import { uploadImage } from "./upload";
+import { checkBody, checkHandleName, type DraftText } from "./validate";
 
 export type { PlaceResult };
 
-// 下書きと現在地から、送る本文を作る。送れない下書き（本文がない・誤りがある）なら null。
-// 本文は入力のまま、ハンドルネームは前後の空白を除いて送る。空欄は null（ニックネームで投稿される）。
-// 写真・音声は FE-12・FE-13 で足す。
+// 下書き・現在地・アップロードした写真のパスから、送る本文を作る。送れない下書きなら null。
+// 本文は入力のまま、空（空白だけを含む）なら null。ハンドルネームは前後の空白を除いて送り、空欄は null（ニックネームで投稿される）。
+// 本文も写真もない、または本文・ハンドルネームに誤りがあれば送れない。音声は FE-13 で足す。
 export function buildPlaceRequest(
-  draft: Draft,
+  draft: DraftText,
   position: Pick<GeoPosition, "lat" | "lng" | "accuracyM">,
+  imagePath: string | null,
 ): PlaceRequest | null {
   const body = checkBody(draft.bodyText);
   const handle = checkHandleName(draft.handleName);
-  if (body.kind !== "ok") return null;
+  if (body.kind !== "ok" && body.kind !== "empty") return null;
+  if (body.kind === "empty" && imagePath === null) return null;
   if (handle.kind !== "ok" && handle.kind !== "empty") return null;
   return {
     position: {
@@ -30,8 +33,8 @@ export function buildPlaceRequest(
       accuracy_m: position.accuracyM,
     },
     handle_name: handle.kind === "ok" ? handle.value : null,
-    body_text: body.value,
-    image_path: null,
+    body_text: body.kind === "ok" ? body.value : null,
+    image_path: imagePath,
     audio_path: null,
     audio_duration_ms: null,
   };
@@ -55,6 +58,24 @@ export async function sendPlace(request: PlaceRequest): Promise<PlaceOutcome> {
       code: e instanceof ApiClientError ? e.code : undefined,
     };
   }
+}
+
+// 下書きを置く。写真があれば先にアップロードし（lib/post/upload.ts）、そのパスを付けて POST /v1/drops を呼ぶ。
+// アップロードに失敗したら、置かずに失敗の code を返す（行き先は placeFailure で決める）。
+// 送れない下書きなら invalid_request で返す（ふつうは画面の検査で先に止まる）。例外は投げない。
+export async function placeDraft(
+  draft: Draft,
+  position: Pick<GeoPosition, "lat" | "lng" | "accuracyM">,
+): Promise<PlaceOutcome> {
+  let imagePath: string | null = null;
+  if (draft.image) {
+    const upload = await uploadImage(draft.image);
+    if (!upload.ok) return { ok: false, code: upload.code };
+    imagePath = upload.path;
+  }
+  const request = buildPlaceRequest(draft, position, imagePath);
+  if (!request) return { ok: false, code: "invalid_request" };
+  return sendPlace(request);
 }
 
 export type PlaceFailure =

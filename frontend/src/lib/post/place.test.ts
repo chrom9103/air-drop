@@ -1,10 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api/client";
 import { placeDrop } from "@/lib/api/generated/drops/drops";
-import { buildPlaceRequest, placeFailure, sendPlace } from "./place";
+import type { DraftImage } from "./image";
+import {
+  buildPlaceRequest,
+  placeDraft,
+  placeFailure,
+  sendPlace,
+} from "./place";
+import { uploadImage } from "./upload";
 
 vi.mock("@/lib/api/generated/drops/drops", () => ({
   placeDrop: vi.fn(),
+}));
+
+vi.mock("./upload", () => ({
+  uploadImage: vi.fn(),
 }));
 
 // 座標・本文・ハンドルネームはダミー値だけを使う。
@@ -13,7 +24,11 @@ const position = { lat: 1, lng: 2, accuracyM: 12 };
 describe("buildPlaceRequest", () => {
   it("本文は入力のまま、ハンドルネームは前後の空白を除いて送る", () => {
     expect(
-      buildPlaceRequest({ bodyText: " あ\n", handleName: " い " }, position),
+      buildPlaceRequest(
+        { bodyText: " あ\n", handleName: " い " },
+        position,
+        null,
+      ),
     ).toEqual({
       position: { lat: 1, lng: 2, accuracy_m: 12 },
       handle_name: "い",
@@ -26,7 +41,7 @@ describe("buildPlaceRequest", () => {
 
   it("ハンドルネームが空欄なら null（ニックネームで投稿される）", () => {
     expect(
-      buildPlaceRequest({ bodyText: "あ", handleName: "  " }, position)
+      buildPlaceRequest({ bodyText: "あ", handleName: "  " }, position, null)
         ?.handle_name,
     ).toBeNull();
   });
@@ -36,7 +51,27 @@ describe("buildPlaceRequest", () => {
     { bodyText: "あ".repeat(141), handleName: "" },
     { bodyText: "あ", handleName: "あ".repeat(17) },
   ])("送れない下書き（%j）なら null", (draft) => {
-    expect(buildPlaceRequest(draft, position)).toBeNull();
+    expect(buildPlaceRequest(draft, position, null)).toBeNull();
+  });
+
+  it("写真があれば、本文がなくても送れる（本文は null）", () => {
+    const request = buildPlaceRequest(
+      { bodyText: " ", handleName: "" },
+      position,
+      "u/p.webp",
+    );
+    expect(request?.body_text).toBeNull();
+    expect(request?.image_path).toBe("u/p.webp");
+  });
+
+  it("写真があっても、本文が上限を超えていれば null", () => {
+    expect(
+      buildPlaceRequest(
+        { bodyText: "あ".repeat(141), handleName: "" },
+        position,
+        "u/p.webp",
+      ),
+    ).toBeNull();
   });
 });
 
@@ -48,6 +83,7 @@ describe("sendPlace", () => {
   const request = buildPlaceRequest(
     { bodyText: "あ", handleName: "" },
     position,
+    null,
   )!;
 
   it("201 なら結果を返す", async () => {
@@ -87,6 +123,67 @@ describe("sendPlace", () => {
       ok: false,
       code: undefined,
     });
+  });
+});
+
+describe("placeDraft", () => {
+  beforeEach(() => {
+    vi.mocked(placeDrop).mockReset();
+    vi.mocked(uploadImage).mockReset();
+  });
+
+  const image: DraftImage = {
+    blob: new Blob([], { type: "image/webp" }),
+    contentType: "image/webp",
+    url: "blob:x",
+  };
+  const result = { id: "x", expires_at: "2026-01-01T00:00:00Z" };
+
+  it("写真がなければ、アップロードせずに置く", async () => {
+    vi.mocked(placeDrop).mockResolvedValue({
+      status: 201,
+      data: result,
+      headers: new Headers(),
+    });
+    await expect(
+      placeDraft({ bodyText: "あ", handleName: "", image: null }, position),
+    ).resolves.toEqual({ ok: true, result });
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(vi.mocked(placeDrop).mock.calls[0][0].image_path).toBeNull();
+  });
+
+  it("写真があれば、アップロードしたパスを付けて置く", async () => {
+    vi.mocked(uploadImage).mockResolvedValue({ ok: true, path: "u/p.webp" });
+    vi.mocked(placeDrop).mockResolvedValue({
+      status: 201,
+      data: result,
+      headers: new Headers(),
+    });
+    await expect(
+      placeDraft({ bodyText: "", handleName: "", image }, position),
+    ).resolves.toEqual({ ok: true, result });
+    expect(uploadImage).toHaveBeenCalledWith(image);
+    const request = vi.mocked(placeDrop).mock.calls[0][0];
+    expect(request.image_path).toBe("u/p.webp");
+    expect(request.body_text).toBeNull();
+  });
+
+  it("アップロードに失敗したら、置かずにその code を返す", async () => {
+    vi.mocked(uploadImage).mockResolvedValue({
+      ok: false,
+      code: "network_error",
+    });
+    await expect(
+      placeDraft({ bodyText: "あ", handleName: "", image }, position),
+    ).resolves.toEqual({ ok: false, code: "network_error" });
+    expect(placeDrop).not.toHaveBeenCalled();
+  });
+
+  it("送れない下書きなら、invalid_request で返す", async () => {
+    await expect(
+      placeDraft({ bodyText: "", handleName: "", image: null }, position),
+    ).resolves.toEqual({ ok: false, code: "invalid_request" });
+    expect(placeDrop).not.toHaveBeenCalled();
   });
 });
 

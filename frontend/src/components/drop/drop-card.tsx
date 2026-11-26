@@ -6,16 +6,19 @@ type DropCardProps = {
   // 残り寿命の表示（例：「残り 24時間」）。
   remaining: string;
   bodyText: string | null;
+  // 写真の URL（P2 では縮めた写真の object URL）。なければ null。
+  imageUrl: string | null;
   className?: string;
 };
 
 // Drop の中身のカード（デザインキャンバス「C1 プレビュー」）。
 // C1 のプレビュー（P2）で、拾った人に見える形として使う。B4（FE-09）でも使う想定。
-// 写真・音声（FE-12・FE-13）は、ここに足す。
+// 写真は表示名の下・本文の上に、高さ 128px で出す（デザインキャンバス「C1 プレビュー」）。音声（FE-13）は、ここに足す。
 export function DropCard({
   displayName,
   remaining,
   bodyText,
+  imageUrl,
   className,
 }: DropCardProps) {
   return (
@@ -32,6 +35,15 @@ export function DropCard({
         </strong>
         <span className="shrink-0 text-xs text-ink-sub">{remaining}</span>
       </div>
+      {imageUrl && (
+        // object URL や署名付き URL の画像なので、next/image の最適化は使わない。
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={imageUrl}
+          alt="Dropの写真"
+          className="h-32 w-full rounded-xl bg-placeholder object-cover"
+        />
+      )}
       {bodyText !== null && (
         <p className="m-0 text-sm leading-[1.7] break-words whitespace-pre-wrap">
           {bodyText}
