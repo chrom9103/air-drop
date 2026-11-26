@@ -41,6 +41,8 @@
   --shadow-modal: 0 8px 32px rgb(27 34 51 / 0.16);
   --shadow-float: 0 2px 8px rgb(27 34 51 / 0.06);
   --shadow-fab: 0 4px 16px rgb(14 116 144 / 0.35);
+  /* 満タンの O2 タンクの光（§4）。光の粒の最上段と同じ #0891B2・55% */
+  --shadow-tank-glow: 0 0 28px 6px rgb(8 145 178 / 0.55);
 
   /* 角丸 */
   --radius-panel: 20px; /* シート・モーダル・タンクの台 */
