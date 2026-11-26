@@ -290,7 +290,7 @@ where d.id = sqlc.arg(drop_id)
 -- 行が返らなければ「拾っていない他人のDrop・寿命が尽きた・非表示・存在しない」（404。区別しない）
 ```
 
-- 自分のDropは拾わなくても読めます。非表示の自分のDropを本人に見せるかは未決（[api/v1/drops.md](./api/v1/drops.md#未決事項)）で、決まるまでは本人にも404を返します。
+- 自分のDropは拾わなくても読めます。非表示の自分のDropは、本人にも404を返します（中身を見せない。[api/v1/drops.md](./api/v1/drops.md#get-v1dropsid)）。
 
 ### 4.3. O2を送る（1トランザクション）
 
@@ -330,7 +330,7 @@ update profiles set o2_last_used_at = now() where id = $1;
 insert into o2_events (user_id, drop_id, added_seconds) values ($1, $2, $3);
 ```
 
-自分のDropにも送れるので、`author_id` の確認はしません。拾っていないDropにも、地図から直接送れるかは未決です（[§5](#5-未決事項)）。
+送れるのは、拾った他人のDropと自分のDropだけです（`author_id` が自分か、`catches` に行があるか）。拾っていない他人のDropは404にし、存在も明かしません（`GetReadableDrop` と同じ条件）。O2を送っても、拾った記録は作りません。時刻は、上の参考実装の `now()` ではなく Go から渡します（§4.1）。
 
 ### 4.4. 光の粒の同期（トリガー）
 
@@ -421,7 +421,7 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [x] 通報の理由の選択肢（`reports.reason`）と、自動で非表示にする件数（6種類の理由コードと未対応通報3件での自動非表示に確定。DEC-07。[requirements.md](./requirements.md#61-主な決定の経緯)）
 - [ ] 非表示のDropも期限切れで削除してよいか。今の設計だと、通報の記録も連鎖で消える。運営の記録として残すなら、`reports` に中身の写しを持たせるなどの対応が必要
 - [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
-- [ ] 拾っていないDropにもO2を送れるか。送れるなら、O2を送った時点で拾った記録も作るか
+- [x] 拾っていないDropにもO2を送れるか（送れない。拾った他人のDropと自分のDropだけ。[api/v1/drops.md](./api/v1/drops.md#post-v1dropsido2)）
 - [x] Storageのバケット構成（非公開バケット `drops`、パスは `<user_id>/<uuid>.<拡張子>`。DB-10）
 - [ ] sqlcが `auth.users` などSupabaseの管理するスキーマを解決できない場合の対処（sqlc専用に最小限の定義を置くか。DB-02で確かめる）
 - [ ] どのマイグレーションを開発用Supabaseに適用済みかの記録方法（CLIを使わないため、自動では記録されない）
