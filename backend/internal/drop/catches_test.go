@@ -49,10 +49,15 @@ func (f *catchesFixture) caughtDrop(spec testutil.DropSpec) uuid.UUID {
 	return id
 }
 
-// list は、f.user として一覧を読む。pos が nil なら、クエリで位置を渡さない。
+// list は、f.user として拾った一覧を読む。pos が nil なら、クエリで位置を渡さない。
 func (f *catchesFixture) list(pos *location.Position) *httptest.ResponseRecorder {
 	f.t.Helper()
-	path := "/v1/me/catches"
+	return f.get("/v1/me/catches", pos)
+}
+
+// get は、f.user として一覧（path）を読む。自分の Drop の一覧（mine_test.go）でも使う。
+func (f *catchesFixture) get(path string, pos *location.Position) *httptest.ResponseRecorder {
+	f.t.Helper()
 	if pos != nil {
 		q := url.Values{}
 		q.Set("lat", strconv.FormatFloat(pos.Lat, 'f', -1, 64))

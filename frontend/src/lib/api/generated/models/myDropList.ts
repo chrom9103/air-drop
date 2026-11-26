@@ -4,11 +4,11 @@
  * AirDrop API
  * OpenAPI spec version: 1.0.0
  */
-import type { MyDropItem } from "./myDropItem";
+import type { DropListItem } from "./dropListItem";
 
 export interface MyDropList {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** 自分の Drop。寿命が残っているものだけを、残り寿命が短い順に並べる。非表示のものも含む */
-  items: MyDropItem[];
+  /** 自分の Drop。表示中で寿命が残っているものだけを、残り寿命が短い順に並べる。非表示のものは含まない */
+  items: DropListItem[];
 }

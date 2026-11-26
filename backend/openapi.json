@@ -370,58 +370,6 @@
         ],
         "type": "object"
       },
-      "MyDropItem": {
-        "additionalProperties": false,
-        "properties": {
-          "display_name": {
-            "description": "投稿時の表示名",
-            "type": "string"
-          },
-          "display_position": {
-            "$ref": "#/components/schemas/DisplayPosition",
-            "description": "ぼかした位置。地図上の位置へ飛ぶのに使う"
-          },
-          "expires_at": {
-            "description": "寿命が尽きる時刻",
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "description": "Drop の ID",
-            "format": "uuid",
-            "type": "string"
-          },
-          "in_range": {
-            "description": "今の位置から 25m ＋ 誤差 以内か。クエリで位置を渡さなければ null",
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "preview": {
-            "$ref": "#/components/schemas/DropPreview",
-            "description": "中身の見出し"
-          },
-          "status": {
-            "description": "active（表示中）か hidden（通報などで非表示）",
-            "enum": [
-              "active",
-              "hidden"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "id",
-          "expires_at",
-          "display_name",
-          "preview",
-          "display_position",
-          "in_range"
-        ],
-        "type": "object"
-      },
       "MyDropList": {
         "additionalProperties": false,
         "properties": {
@@ -435,9 +383,9 @@
             "type": "string"
           },
           "items": {
-            "description": "自分の Drop。寿命が残っているものだけを、残り寿命が短い順に並べる。非表示のものも含む",
+            "description": "自分の Drop。表示中で寿命が残っているものだけを、残り寿命が短い順に並べる。非表示のものは含まない",
             "items": {
-              "$ref": "#/components/schemas/MyDropItem"
+              "$ref": "#/components/schemas/DropListItem"
             },
             "type": "array"
           }
@@ -1763,7 +1711,7 @@
     },
     "/v1/me/drops": {
       "get": {
-        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものも含み、status で区別する。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。",
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。表示中で寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものは返さない。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。",
         "operationId": "list-my-drops",
         "parameters": [
           {

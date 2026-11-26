@@ -19,8 +19,6 @@ export * from "./meO2State";
 export * from "./meState";
 export * from "./meStateRole";
 export * from "./meUpdate";
-export * from "./myDropItem";
-export * from "./myDropItemStatus";
 export * from "./myDropList";
 export * from "./o2Request";
 export * from "./o2Result";
