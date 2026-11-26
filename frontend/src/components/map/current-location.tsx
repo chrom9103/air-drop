@@ -6,6 +6,7 @@ import { LocateIcon } from "@/components/ui/icons";
 import { useGeolocation } from "@/hooks/use-geolocation";
 import type { CampusBoundary } from "@/lib/map/campus";
 import { LOCATE_ZOOM } from "@/lib/map/config";
+import { staleSince } from "@/lib/location/map-status";
 import {
   displayedPosition,
   isInsideCampus,
@@ -28,9 +29,12 @@ type Props = {
 
 // 地図の上の現在地（FE-06）：印（矢印か円）、誤差の円、25m の円、「現在地へ」ボタン。
 // 位置情報の許可は A3 で取ってあるので、地図を開いたら監視を始める。
+// 現在地を更新できず直前の位置を出しているときは、印と円を灰色にする（FE-18。知らせる札は map-status-view.tsx）。
 // 位置は個人情報なので、console や localStorage に出さない。最後の向きも、この画面を開いている間だけ覚える。
 export function CurrentLocation({ map, boundary, showButton }: Props) {
-  const position = displayedPosition(useGeolocation(true));
+  const geo = useGeolocation(true);
+  const position = displayedPosition(geo);
+  const stale = staleSince(geo) !== null;
   const markerRef = useRef<{
     marker: Marker;
     view: LocationMarkerElement;
@@ -57,19 +61,19 @@ export function CurrentLocation({ map, boundary, showButton }: Props) {
   useEffect(() => {
     const current = markerRef.current;
     if (!map || !current) return;
-    setLocationCircles(map, position);
+    setLocationCircles(map, position, stale);
     if (!position) {
       current.marker.remove();
       return;
     }
     const heading = nextHeading(headingRef.current, position.heading);
     headingRef.current = heading;
-    current.view.showArrow(heading !== null);
+    current.view.show(heading !== null, stale);
     current.marker
       .setLngLat([position.lng, position.lat])
       .setRotation(heading ?? 0)
       .addTo(map);
-  }, [map, position]);
+  }, [map, position, stale]);
 
   // 最初に現在地と境界の両方が分かったときに一度だけ、キャンパスの中にいれば現在地に移る。
   // 外にいれば、キャンパス全体を見せたままにする。
@@ -86,7 +90,7 @@ export function CurrentLocation({ map, boundary, showButton }: Props) {
   if (!map || !position || !showButton) return null;
 
   // 押すと現在地に移る。動かせる範囲（maxBounds）の外へは移れない。
-  // 位置が出ていないときはボタンを出さない（理由の表示は FE-18 で決める）。
+  // 位置が出ていないときはボタンを出さない（理由は地図の帯・札で出す。map-status-view.tsx）。
   return (
     <button
       type="button"

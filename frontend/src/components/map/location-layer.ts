@@ -6,7 +6,10 @@ import { circleRing } from "@/lib/map/location";
 // 現在地のまわりの 2 つの円（visual-design.md 2.2・3.2）。
 // - 誤差の円：#0E7490 で塗り、不透明度 12%、線なし。
 // - 25m の円：#0E7490・2px の点線（線 6px・間隔 4px）、塗りなし。
+// - 現在地を更新できず直前の位置を出しているときは、どちらも灰色 #5A6478 にする（FE-18）。
 const PRIMARY = "#0e7490";
+const STALE = "#5a6478";
+const RANGE_LAYER = "location-range";
 const ACCURACY_SOURCE = "location-accuracy";
 const RANGE_SOURCE = "location-range";
 
@@ -28,7 +31,7 @@ export function addLocationLayers(map: MapLibreMap) {
     paint: { "fill-color": PRIMARY, "fill-opacity": 0.12 },
   });
   map.addLayer({
-    id: "location-range",
+    id: RANGE_LAYER,
     type: "line",
     source: RANGE_SOURCE,
     paint: {
@@ -39,14 +42,18 @@ export function addLocationLayers(map: MapLibreMap) {
   });
 }
 
-// 円を現在地に合わせて描き直す。position が null なら消す。
+// 円を現在地に合わせて描き直す。position が null なら消す。stale なら灰色にする。
 export function setLocationCircles(
   map: MapLibreMap,
   position: GeoPosition | null,
+  stale: boolean,
 ) {
   const accuracy = map.getSource<GeoJSONSource>(ACCURACY_SOURCE);
   const range = map.getSource<GeoJSONSource>(RANGE_SOURCE);
   if (!accuracy || !range) return;
+  const color = stale ? STALE : PRIMARY;
+  map.setPaintProperty(FIRST_LOCATION_LAYER, "fill-color", color);
+  map.setPaintProperty(RANGE_LAYER, "line-color", color);
   if (!position) {
     accuracy.setData(empty());
     range.setData(empty());

@@ -7,6 +7,7 @@ import { DropSheet } from "@/components/drop/drop-sheet";
 import { DropTap } from "./drop-tap";
 import { O2TankGauge } from "./o2-tank";
 import { useMapContext } from "./map-context";
+import { MapStatusView } from "./map-status-view";
 import { Button } from "@/components/ui/button";
 import { Fab } from "@/components/ui/fab";
 import { Modal } from "@/components/ui/modal";
@@ -180,6 +181,10 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
 
   return (
     <>
+      {/* 状態の帯・札（FE-18）。P2 と Drop のシートは、それぞれの画面で理由を出すので隠す。 */}
+      {!previewOpen && overlay.dropId === null && (
+        <MapStatusView posting={inputOpen} />
+      )}
       <DropTap
         enabled={!posting}
         selectedId={overlay.dropId}

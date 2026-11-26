@@ -13,6 +13,9 @@ export type MapContextValue = {
   campus: CampusBoundary | null;
   // 画面に出している光の粒。最初の読み込みが終わるまでは null。
   markers: VisibleMarker[] | null;
+  // 光の粒の全件の読み込みに、最後に失敗したか。reloadMarkers で読み直す（地図のエラーの帯、FE-18）。
+  markersFailed: boolean;
+  reloadMarkers: () => void;
   // 地図の上のボタン（「現在地へ」）を隠す。C1 のプレビュー（P2）の間に使う。
   setControlsHidden: (hidden: boolean) => void;
   // 地図のレイヤーに出さない粒を決める（落とす演出の間。lib/map/marker-hold.ts）。markers には影響しない。
@@ -23,6 +26,8 @@ const MapContext = createContext<MapContextValue>({
   map: null,
   campus: null,
   markers: null,
+  markersFailed: false,
+  reloadMarkers: () => {},
   setControlsHidden: () => {},
   setMarkerHold: () => {},
 });
