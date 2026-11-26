@@ -213,10 +213,23 @@ func TestAPI09_DeleteDrop(t *testing.T) {
 	}
 }
 
-// 対応済みの通報にもう一度対応すると 409 already_resolved で、状態は変わらない（#180）。
+// reportReview は、通報の状態と、対応した管理者・時刻を1つの文字列にして返す（断ったリクエストで変わっていないかを比べる）。
+func reportReview(t *testing.T, h *harness, reportID int64) string {
+	t.Helper()
+	var v string
+	if err := h.queryRow(`select status || '|' || coalesce(reviewed_by::text, '') || '|' || coalesce(reviewed_at::text, '')
+		from public.reports where id = $1`, reportID).Scan(&v); err != nil {
+		t.Fatalf("通報 %d を読めません: %v", reportID, err)
+	}
+	return v
+}
+
+// 対応済みの通報にもう一度対応すると 409 already_resolved で、何も変わらない。
+// 別の管理者が試しても、通報の状態と、最初に対応した管理者・時刻はそのまま（#180）。
 func TestAPI09_ResolveTwice(t *testing.T) {
 	h := newHarness(t)
 	admin := h.newUser(poster("受け入れテスト運営"), asAdmin())
+	other := h.newUser(poster("受け入れテスト運営二"), asAdmin())
 	author := h.newUser(poster("受け入れテスト作者"))
 	b := h.newUser(agreed())
 	c := h.newUser(agreed())
@@ -224,7 +237,11 @@ func TestAPI09_ResolveTwice(t *testing.T) {
 	dismissed := h.insertDrop(dropSpec{Author: author})
 	rd := h.insertReport(dismissed, b, "open")
 	expect2xx(t, h.as(admin, http.MethodPost, resolvePath(rd), map[string]any{"action": "dismiss"}))
-	expectProblem(t, h.as(admin, http.MethodPost, resolvePath(rd), map[string]any{"action": "hide"}), problem.AlreadyResolved)
+	before := reportReview(t, h, rd)
+	expectProblem(t, h.as(other, http.MethodPost, resolvePath(rd), map[string]any{"action": "hide"}), problem.AlreadyResolved)
+	if after := reportReview(t, h, rd); after != before {
+		t.Errorf("断ったリクエストで、問題なしにした通報が変わりました（%s → %s）", before, after)
+	}
 	if n := h.count(`select count(*) from public.drops where id = $1::uuid and status = 'active'`, dismissed); n != 1 {
 		t.Error("断ったリクエストで、問題なしにした Drop が非表示になりました")
 	}
@@ -232,9 +249,10 @@ func TestAPI09_ResolveTwice(t *testing.T) {
 	hidden := h.insertDrop(dropSpec{Author: author})
 	rh := h.insertReport(hidden, c, "open")
 	expect2xx(t, h.as(admin, http.MethodPost, resolvePath(rh), map[string]any{"action": "hide"}))
-	expectProblem(t, h.as(admin, http.MethodPost, resolvePath(rh), map[string]any{"action": "dismiss"}), problem.AlreadyResolved)
-	if n := h.count(`select count(*) from public.reports where id = $1 and status = 'actioned'`, rh); n != 1 {
-		t.Error("断ったリクエストで、非表示にした通報の状態が変わりました")
+	before = reportReview(t, h, rh)
+	expectProblem(t, h.as(other, http.MethodPost, resolvePath(rh), map[string]any{"action": "dismiss"}), problem.AlreadyResolved)
+	if after := reportReview(t, h, rh); after != before {
+		t.Errorf("断ったリクエストで、非表示にした通報が変わりました（%s → %s）", before, after)
 	}
 	if n := h.count(`select count(*) from public.drops where id = $1::uuid and status = 'hidden'`, hidden); n != 1 {
 		t.Error("断ったリクエストで、非表示にした Drop が表示に戻りました")
@@ -256,6 +274,7 @@ func TestAPI09_ResolveDismissRestores(t *testing.T) {
 		for _, r := range reporters {
 			rids = append(rids, h.insertReport(id, r, "open"))
 		}
+		expiresAt := dropExpiresAt(t, h, id)
 
 		expect2xx(t, h.as(admin, http.MethodPost, resolvePath(rids[0]), map[string]any{"action": "dismiss"}))
 
@@ -268,6 +287,13 @@ func TestAPI09_ResolveDismissRestores(t *testing.T) {
 			where id = $1::uuid and status = 'active' and hidden_at is null`, id); n != 1 {
 			t.Error("Drop が表示（status = active、hidden_at なし）に戻っていません")
 		}
+		if got := dropExpiresAt(t, h, id); got != expiresAt {
+			t.Errorf("表示に戻したときに寿命が変わりました（%s → %s）。寿命は延ばさない", expiresAt, got)
+		}
+		if n := h.count(`select count(*) from public.reports
+			where id = $1 and reviewed_by = $2::uuid and reviewed_at is not null`, rids[0], admin.ID); n != 1 {
+			t.Error("対応した通報に reviewed_by・reviewed_at が記録されていません")
+		}
 		if n := h.count(`select count(*) from public.drop_markers where drop_id = $1::uuid`, id); n != 1 {
 			t.Error("表示に戻したのに、光の粒（drop_markers）がありません")
 		}
@@ -276,14 +302,29 @@ func TestAPI09_ResolveDismissRestores(t *testing.T) {
 	t.Run("寿命が尽きている", func(t *testing.T) {
 		id := h.insertDrop(dropSpec{Author: author, Hidden: true, ExpiresIn: -time.Minute})
 		rid := h.insertReport(id, reporters[0], "open")
+		expiresAt := dropExpiresAt(t, h, id)
 
 		expect2xx(t, h.as(admin, http.MethodPost, resolvePath(rid), map[string]any{"action": "dismiss"}))
 
-		if n := h.count(`select count(*) from public.reports where id = $1 and status = 'dismissed'`, rid); n != 1 {
-			t.Error("通報が dismissed になっていません")
+		if n := h.count(`select count(*) from public.reports
+			where id = $1 and status = 'dismissed' and reviewed_by = $2::uuid and reviewed_at is not null`, rid, admin.ID); n != 1 {
+			t.Error("通報が dismissed になっていないか、reviewed_by・reviewed_at が記録されていません")
 		}
 		if n := h.count(`select count(*) from public.drops where id = $1::uuid and status = 'hidden'`, id); n != 1 {
 			t.Error("寿命が尽きた Drop が表示に戻りました")
 		}
+		if got := dropExpiresAt(t, h, id); got != expiresAt {
+			t.Errorf("寿命が尽きた Drop の寿命が変わりました（%s → %s）。寿命は延ばさない", expiresAt, got)
+		}
 	})
+}
+
+// dropExpiresAt は、Drop の寿命（expires_at）を文字列で返す（変わっていないかを比べる）。
+func dropExpiresAt(t *testing.T, h *harness, dropID string) string {
+	t.Helper()
+	var v string
+	if err := h.queryRow(`select expires_at::text from public.drops where id = $1::uuid`, dropID).Scan(&v); err != nil {
+		t.Fatalf("Drop の寿命を読めません: %v", err)
+	}
+	return v
 }
