@@ -71,6 +71,9 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 写真（FE-12）は、選んだときに縮めて下書きに持つ（`src/lib/post/image.ts`、欄は `src/components/post/photo-field.tsx`）。長い辺を 1080px にし、画質を 0.8 から下げながら、150KB 以下になった最初のものを使う（値は仮で `src/lib/post/config.ts`）。読み込めない・1MB を超えるときは、写真を付けない状態に戻して「写真を読み込めませんでした」を出す。撮影と選択は 1 つの `<input type="file" accept="image/*">` で行う（`capture` は付けない）。縮めている間は「プレビューを見る」を押せない。
    - 写真があれば、本文がなくても置ける（本文は `null` で送る）。長押しが満ちたら、`POST /v1/uploads` → 署名付きURLへ `PUT` → `POST /v1/drops` の順に送る（`src/lib/post/upload.ts`、`placeDraft`（`src/lib/post/place.ts`））。アップロードし終えた写真は、送り直すときにもう一度アップロードしない。アップロードの失敗は、置くときの失敗と同じ行き先にする。
    - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
+   - 音声（FE-13）は、録音を止めたときに下書きに持つ（`src/lib/post/audio.ts`、欄は `src/components/post/audio-field.tsx`。写真と並べるのは `src/components/post/media-field.tsx`）。15 秒で自動で止める。シートが閉じられたとき・ページが裏に回ったときも止め、録れた分を残す。止めたらすぐにマイクを解放する。長さは録音を始めてから止めるまでの時間を測り、1〜15000 ミリ秒に収めて `audio_duration_ms` に送る。録れていない・512KB を超えるときは付けずに「録音できませんでした」を出す。マイクが拒否されたら「マイクが許可されていないため…」を、録音に対応していないブラウザ・マイクがない端末では「このブラウザでは録音できません」を、録音のボタンの代わりに出す（シートを開き直すと消える）。録音している間は「プレビューを見る」を押せない。「録り直す」で録音を始めたら、前の音声は外す。
+   - 音声があれば、本文がなくても置ける。アップロードは写真、音声の順に 1 つずつ行い、`content_type` は録音した形式（`audio/webm` か `audio/mp4`）で申告する。
+   - 音声の再生（P2 のカードと B4 の中身）は `src/components/ui/audio-player.tsx` で、再生ボタン・進み具合のバー・長さを並べる。長さは `<audio>` の `duration` ではなく `audio_duration_ms`（P2 では録音したときに測った値）を使う（Chrome で録音した WebM は `duration` が `Infinity` になることがあるため）。B4 の署名付きURLは、押されるまで読み込まない。
    - 署名付きURLへ直接アップロードする。
    - 上部の導線（`src/components/map/map-menu.tsx`）は、上端から 16px（`MAP_MENU_TOP_PX`）・高さ 44px で、左にロゴ、右に「自分のDrop」を白い札にまとめる。「拾ったDrop」（D2）は FE-16、設定（D3）は FE-17 で足す（並びは仮）。P2 と一覧を開いている間は隠す。
 6. **一覧（D1）**:
@@ -86,7 +89,10 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 一覧の上の帯は 1 つだけ出す。優先する順は、オフライン（前に読めた一覧を残し、「○分前に読み込んだ一覧です」）→ 読み込めない（エラーの帯と「もう一度読み込む」。一度も読めていなければ帯の下にボタン）→ 現在地が分からない（拒否・使えないブラウザ・取得できない。探している途中は出さない）。読み込み中は「読み込んでいます…」と、0.3 秒（仮の値）たってから行の形の灰色の箱を 3 つ出す。空のときは「置いているDropはありません」と「Dropを置く」（C1 を開く）。
    - 並び替え（`src/components/lists/sort-menu.tsx`、並べ方は `src/lib/drop/list-sort.ts`。D2 と共通）は、件数の右の 3 本線のアイコン（44px）から、「寿命が短い順」「近い順」のメニューを開く。選んでいる方にチェックを付け、選ぶと閉じる。外を押す・もう一度アイコンを押す・Esc でも閉じる。読み込み中は押せず、空のときは出さない。開くたびに寿命が短い順から始める（選んだ順を覚えておくかは未決）。
    - 近い順は、`display_position`（ぼかした位置）と地図に出している位置の距離で、フロントで並べる。25m 以内（`in_range` が `true`）の物を先頭にする。選んだときの並びを保ち、開いている間は並べ直さない（押す前に行が動かないように）。選び直したら並べ直し、読み直して増えた行は後ろに付ける。現在地が分からないときは近い順を選べなくし（「現在地が分からないため選べません」）、近い順なら寿命が短い順に戻す。
-7. **管理画面（`/admin`）**:
+7. **ガイドライン（`/guidelines`）**:
+   - `src/app/guidelines/page.tsx`。通信をしないサーバーコンポーネントで、静的に書き出す。ログインしていなくても読める（`src/proxy.ts` はセッションを更新するだけで、ログインへ送り返さない）。
+   - 文面は A4 と共通の部品（`src/components/guidelines/guidelines-content.tsx`）で、`src/lib/guidelines/index.ts`（CON-01）から出す。見た目は A4 と同じ枠（`src/components/onboarding/onboarding-frame.tsx`）を使い、下に `/` へのリンク「AirDrop を開く」を置く。
+8. **管理画面（`/admin`）**:
    - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。
 
 ---

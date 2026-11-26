@@ -252,6 +252,7 @@ function PreviewPanel({
           remaining="残り 24時間"
           bodyText={body.kind === "ok" ? body.value : null}
           imageUrl={draft.image?.url ?? null}
+          audio={draft.audio}
         />
       </motion.div>
 

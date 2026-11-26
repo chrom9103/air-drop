@@ -1,3 +1,4 @@
+import { AudioPlayer } from "@/components/ui/audio-player";
 import { joinClassNames } from "@/components/ui/class-names";
 
 type DropCardProps = {
@@ -8,17 +9,20 @@ type DropCardProps = {
   bodyText: string | null;
   // 写真の URL（P2 では縮めた写真の object URL）。なければ null。
   imageUrl: string | null;
+  // 音声の URL（P2 では録音した音声の object URL）と長さ（ミリ秒）。なければ null。
+  audio: { url: string; durationMs: number } | null;
   className?: string;
 };
 
 // Drop の中身のカード（デザインキャンバス「C1 プレビュー」）。
 // C1 のプレビュー（P2）で、拾った人に見える形として使う。B4（FE-09）でも使う想定。
-// 写真は表示名の下・本文の上に、高さ 128px で出す（デザインキャンバス「C1 プレビュー」）。音声（FE-13）は、ここに足す。
+// 写真は表示名の下・本文の上に、高さ 128px で出す。音声は本文の下に、プレーヤーで出す（デザインキャンバス「C1 プレビュー」）。
 export function DropCard({
   displayName,
   remaining,
   bodyText,
   imageUrl,
+  audio,
   className,
 }: DropCardProps) {
   return (
@@ -49,6 +53,7 @@ export function DropCard({
           {bodyText}
         </p>
       )}
+      {audio && <AudioPlayer src={audio.url} durationMs={audio.durationMs} />}
     </article>
   );
 }

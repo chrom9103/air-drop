@@ -8,23 +8,29 @@ import { placeDrop } from "@/lib/api/generated/drops/drops";
 import type { PlaceRequest, PlaceResult } from "@/lib/api/generated/models";
 import type { GeoPosition } from "@/lib/geolocation/state";
 import type { Draft } from "./draft";
-import { uploadImage } from "./upload";
+import { uploadAudio, uploadImage } from "./upload";
 import { checkBody, checkHandleName, type DraftText } from "./validate";
 
 export type { PlaceResult };
 
-// 下書き・現在地・アップロードした写真のパスから、送る本文を作る。送れない下書きなら null。
+// アップロードした音声のパスと、録音した長さ（ミリ秒）。
+export type UploadedAudio = { path: string; durationMs: number };
+
+// 下書き・現在地・アップロードした写真と音声のパスから、送る本文を作る。送れない下書きなら null。
 // 本文は入力のまま、空（空白だけを含む）なら null。ハンドルネームは前後の空白を除いて送り、空欄は null（ニックネームで投稿される）。
-// 本文も写真もない、または本文・ハンドルネームに誤りがあれば送れない。音声は FE-13 で足す。
+// 本文も写真も音声もない、または本文・ハンドルネームに誤りがあれば送れない。
 export function buildPlaceRequest(
   draft: DraftText,
   position: Pick<GeoPosition, "lat" | "lng" | "accuracyM">,
   imagePath: string | null,
+  audio: UploadedAudio | null = null,
 ): PlaceRequest | null {
   const body = checkBody(draft.bodyText);
   const handle = checkHandleName(draft.handleName);
   if (body.kind !== "ok" && body.kind !== "empty") return null;
-  if (body.kind === "empty" && imagePath === null) return null;
+  if (body.kind === "empty" && imagePath === null && audio === null) {
+    return null;
+  }
   if (handle.kind !== "ok" && handle.kind !== "empty") return null;
   return {
     position: {
@@ -35,8 +41,8 @@ export function buildPlaceRequest(
     handle_name: handle.kind === "ok" ? handle.value : null,
     body_text: body.kind === "ok" ? body.value : null,
     image_path: imagePath,
-    audio_path: null,
-    audio_duration_ms: null,
+    audio_path: audio?.path ?? null,
+    audio_duration_ms: audio?.durationMs ?? null,
   };
 }
 
@@ -60,7 +66,8 @@ export async function sendPlace(request: PlaceRequest): Promise<PlaceOutcome> {
   }
 }
 
-// 下書きを置く。写真があれば先にアップロードし（lib/post/upload.ts）、そのパスを付けて POST /v1/drops を呼ぶ。
+// 下書きを置く。写真・音声があれば先にアップロードし（lib/post/upload.ts）、そのパスを付けて POST /v1/drops を呼ぶ。
+// アップロードは写真、音声の順に 1 つずつ行う。
 // アップロードに失敗したら、置かずに失敗の code を返す（行き先は placeFailure で決める）。
 // 送れない下書きなら invalid_request で返す（ふつうは画面の検査で先に止まる）。例外は投げない。
 export async function placeDraft(
@@ -73,7 +80,13 @@ export async function placeDraft(
     if (!upload.ok) return { ok: false, code: upload.code };
     imagePath = upload.path;
   }
-  const request = buildPlaceRequest(draft, position, imagePath);
+  let audio: UploadedAudio | null = null;
+  if (draft.audio) {
+    const upload = await uploadAudio(draft.audio);
+    if (!upload.ok) return { ok: false, code: upload.code };
+    audio = { path: upload.path, durationMs: draft.audio.durationMs };
+  }
+  const request = buildPlaceRequest(draft, position, imagePath, audio);
   if (!request) return { ok: false, code: "invalid_request" };
   return sendPlace(request);
 }

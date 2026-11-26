@@ -102,21 +102,58 @@ export function CameraErrorIcon(props: IconProps) {
   );
 }
 
+// 録音するボタン・音声がある印（マイクの形）。
+export function MicIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={1.8} {...props}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </Svg>
+  );
+}
+
+// 録音できないとき（マイクに斜線。デザインキャンバス「入力：写真・音声・位置の問題」）。
+export function MicOffIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={1.8} {...props}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16" />
+    </Svg>
+  );
+}
+
+// 録音を止めるボタン（四角）。
+export function StopIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={0} {...props}>
+      <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+    </Svg>
+  );
+}
+
+// 再生するボタン（三角。塗り）。
+export function PlayIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={0} {...props}>
+      <path d="M8 5v14l11-7z" fill="currentColor" />
+    </Svg>
+  );
+}
+
+// 再生を止めるボタン（2 本の縦棒。塗り）。
+export function PauseIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={0} {...props}>
+      <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />
+    </Svg>
+  );
+}
+
 // 削除する（ごみ箱の形。デザインキャンバス「D1 自分のDrop」）。
 export function TrashIcon(props: IconProps) {
   return (
     <Svg strokeWidth={1.8} {...props}>
       <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-    </Svg>
-  );
-}
-
-// 音声がある（マイクの形）。
-export function MicIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </Svg>
   );
 }

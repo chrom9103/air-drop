@@ -33,6 +33,7 @@ func TestCodeStatus(t *testing.T) {
 		{NotFound, http.StatusNotFound},
 		{TankNotFull, http.StatusConflict},
 		{AlreadyReported, http.StatusConflict},
+		{AlreadyResolved, http.StatusConflict},
 		{LowAccuracy, http.StatusUnprocessableEntity},
 		{OutOfCampus, http.StatusUnprocessableEntity},
 		{OutOfRange, http.StatusUnprocessableEntity},
@@ -97,7 +98,7 @@ func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) map[string]any 
 func TestNew_BodyHasCode(t *testing.T) {
 	codes := []Code{
 		InvalidRequest, Unauthorized, GuidelinesRequired, NicknameRequired, Suspended,
-		Forbidden, NotFound, TankNotFull, AlreadyReported, LowAccuracy, OutOfCampus, OutOfRange,
+		Forbidden, NotFound, TankNotFull, AlreadyReported, AlreadyResolved, LowAccuracy, OutOfCampus, OutOfRange,
 		PositionRejected, RateLimited, InternalError,
 	}
 	for _, c := range codes {

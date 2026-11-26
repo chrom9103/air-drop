@@ -79,10 +79,9 @@ export type PreviewReadiness =
   // reason は「プレビューを見る」の下に出す、押せない理由（visual-design.md 2.6）。
   | { ready: false; reason: string };
 
-// 「プレビューを見る」を押せるか。本文か写真があり、本文は空か正しく、ハンドルネームが空欄か正しいこと。
-// 音声（FE-13）を足したら、「本文・写真・音声のどれかがある」に広げる。
+// 「プレビューを見る」を押せるか。本文・写真・音声のどれかがあり、本文は空か正しく、ハンドルネームが空欄か正しいこと。
 export function previewReadiness(
-  draft: DraftText & { image: object | null },
+  draft: DraftText & { image: object | null; audio: object | null },
 ): PreviewReadiness {
   const body = checkBody(draft.bodyText);
   const handle = checkHandleName(draft.handleName);
@@ -96,8 +95,11 @@ export function previewReadiness(
           : "赤い欄を直すと、プレビューを見られます",
     };
   }
-  if (body.kind === "empty" && draft.image === null) {
-    return { ready: false, reason: "テキストか写真を入れてください" };
+  if (body.kind === "empty" && draft.image === null && draft.audio === null) {
+    return {
+      ready: false,
+      reason: "テキスト・写真・音声のどれか1つを入れてください",
+    };
   }
   return { ready: true };
 }

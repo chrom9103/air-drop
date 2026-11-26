@@ -1,9 +1,9 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { GuidelinesContent } from "@/components/guidelines/guidelines-content";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { GUIDELINES_INTRO, GUIDELINES_SECTIONS } from "@/lib/guidelines";
 import {
   checkNickname,
   NICKNAME_MAX_LENGTH,
@@ -29,7 +29,7 @@ type Phase = "loading" | "form" | "error";
 // A4 同意とニックネーム（docs/pages/onboarding.md）。
 // 同意とニックネームを 1 つの画面にまとめ、「はじめる」は両方そろうまで押せない。
 // 押せない理由は、ボタンの下に文で出す（visual-design.md 2.6）。
-// 通信は API-01（lib/me/api.ts、送る順と失敗の扱いは lib/me/onboarding.ts）で行う。文面は lib/guidelines を参照する。
+// 通信は API-01（lib/me/api.ts、送る順と失敗の扱いは lib/me/onboarding.ts）で行う。文面は /guidelines と共通の GuidelinesContent で出す。
 // 読み込みの失敗はエラーの画面に出し、「もう一度試す」で読み込み直せるようにする（429 や通信の失敗は、待てば通るため）。
 // 送信の失敗はフォームを残したままボタンの上に出し、送り直せるようにする。ニックネームを断られたとき
 // （400 invalid_request）は、ボタンの上ではなくニックネームの欄のそばに出し、欄を誤りとして示す（aria-invalid）。
@@ -182,19 +182,7 @@ export function GuidelinesStep({
               tabIndex={0}
               className="flex max-h-56 flex-col gap-4 overflow-y-auto rounded-xl border border-line bg-white p-4 text-[14px] leading-6 text-ink focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <p className="m-0 text-ink-sub">{GUIDELINES_INTRO}</p>
-              {GUIDELINES_SECTIONS.map((section) => (
-                <div key={section.heading} className="flex flex-col gap-1.5">
-                  <h3 className="m-0 text-[14px] font-bold text-ink">
-                    {section.heading}
-                  </h3>
-                  <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5">
-                    {section.items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+              <GuidelinesContent headingLevel="h3" />
             </div>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] text-ink">
               <input

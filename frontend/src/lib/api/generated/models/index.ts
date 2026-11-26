@@ -5,6 +5,11 @@
  * OpenAPI spec version: 1.0.0
  */
 
+export * from "./adminDrop";
+export * from "./adminDropStatus";
+export * from "./adminReportItem";
+export * from "./adminReportItemReason";
+export * from "./adminReportList";
 export * from "./apiError";
 export * from "./catchList";
 export * from "./catchRequest";
@@ -15,6 +20,8 @@ export * from "./dropView";
 export * from "./healthOutputBody";
 export * from "./listMyCatchesParams";
 export * from "./listMyDropsParams";
+export * from "./listReportsParams";
+export * from "./listReportsStatus";
 export * from "./meO2State";
 export * from "./meState";
 export * from "./meStateRole";
@@ -28,6 +35,8 @@ export * from "./placeResult";
 export * from "./position";
 export * from "./reportRequest";
 export * from "./reportRequestReason";
+export * from "./resolveReportRequest";
+export * from "./resolveReportRequestAction";
 export * from "./uploadRequest";
 export * from "./uploadRequestKind";
 export * from "./uploadTicket";

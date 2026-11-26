@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-// 初回の画面（A1〜A4）の共通の枠。
+// 初回の画面（A1〜A4）と、ガイドラインのページ（/guidelines）の共通の枠。
 // 上は「AirDrop」の名前、中身は上から左そろえ、操作はいつも画面の下に固定する。
 // 真ん中に寄せると、文が短い画面で空きが大きくなり、ボタンの位置も画面ごとに変わるため。
 export function OnboardingFrame({
