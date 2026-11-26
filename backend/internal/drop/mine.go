@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
@@ -20,7 +21,7 @@ import (
 //
 // API-06-0 で骨組み（入出力の型、登録）を作り、処理は子Issueごとに書く。
 //   - API-06-1（#172）：listMyDrops
-//   - API-06-2（#173）：deleteDrop（まだ 501 を返す）
+//   - API-06-2（#173）：deleteDrop
 // 一覧の項目（DropListItem、行からの変換 listItem）とクエリの位置（positionQuery）は view.go にあり、
 // GET /v1/me/catches（API-07）と共通にする。
 
@@ -80,7 +81,8 @@ func (h *Handler) registerMine(api huma.API) {
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "自分の Drop を削除する",
 		Description: "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。" +
-			"他人の Drop は 403 forbidden、存在しない Drop は 404 not_found。" +
+			"消せるのは、表示中で寿命が残っている自分の Drop だけ。" +
+			"他人の Drop・非表示になった自分の Drop・寿命が尽きた自分の Drop は 403 forbidden、存在しない Drop は 404 not_found。" +
 			"削除すると、地図の光の粒・拾った記録・O2・通報の記録も消え、画像・音声のファイルは削除待ちに入れて後で消す。" +
 			"成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
 		Tags:   []string{"drops"},
@@ -129,15 +131,47 @@ func (h *Handler) listMyDrops(ctx context.Context, in *myDropsInput) (*myDropsOu
 	return &myDropsOutput{Body: myDropList{Items: items}}, nil
 }
 
-// deleteDrop は、自分の Drop を削除する（API-06-2、#173 で書く）。
+// エラーの detail（利用者には見せない。docs/api/README.md §5）。
+const (
+	msgDropNotDeletable = "drop is not deletable"
+)
+
+// deleteDrop は、自分の Drop を削除する（API-06-2。docs/api/v1/drops.md）。
 //
-// TODO(API-06-2)：
-//   - 他人の Drop は 403 forbidden（problem.Forbidden）、存在しない Drop は 404 not_found（problem.NotFound）
-//   - 非表示・寿命が尽きた（まだ消えていない）自分の Drop を消せるかを決める（仕様書には書かれていない）
+//   - 消せるのは、表示中で寿命が残っている自分の Drop だけ。他人の Drop、非表示になった自分の Drop、
+//     寿命が尽きた（まだ消えていない）自分の Drop は 403 forbidden。存在しない Drop は 404 not_found
+//   - 確かめてから消すまでを 1 つの SQL（DeleteMyDrop。行を for update でロックする）で行うので、トランザクションは張らない
 //   - drops の行を消すと、drop_markers・catches・o2_events・reports は連鎖で消え、画像・音声のパスは
-//     DB のトリガー（drops_enqueue_cleanup、DB-09）が storage_cleanup に入れるので、ここで Storage を呼ばなくてよい
-//   - 持ち主の確認と削除の間に状態が変わらないよう、1つの SQL か1つのトランザクション（database.InTx、期限は dbTimeout）で行う
-//   - 成功は 204 No Content（本文なし。仮）
-func (h *Handler) deleteDrop(_ context.Context, _ *deleteInput) (*struct{}, error) {
-	return nil, huma.Error501NotImplemented("not implemented")
+//     DB のトリガー（drops_enqueue_cleanup、DB-09）が storage_cleanup に入れる。ここで Storage は呼ばない
+//   - 成功は 204 No Content（本文なし。仮。成功時のレスポンスは仕様書で未定）
+func (h *Handler) deleteDrop(ctx context.Context, in *deleteInput) (*struct{}, error) {
+	userID, ok := auth.UserID(ctx)
+	if !ok {
+		// Require を付けているので、ここには来ない（ミドルウェアの付け忘れ）
+		return nil, problem.OrInternal(errors.New("drop: user id is not in context"))
+	}
+	dropID, err := uuid.Parse(in.ID)
+	if err != nil {
+		// Huma の検証（format:"uuid"）を通っているので、ここには来ない
+		return nil, problem.New(problem.InvalidRequest, "drop id is not a uuid")
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	row, err := sqlcgen.New(h.db).DeleteMyDrop(ctx, sqlcgen.DeleteMyDropParams{
+		DropID: database.UUID(dropID),
+		UserID: database.UUID(userID),
+		Now:    pgtype.Timestamptz{Time: h.now(), Valid: true},
+	})
+	if err != nil {
+		return nil, problem.OrInternal(err)
+	}
+	switch {
+	case !row.Found:
+		return nil, problem.New(problem.NotFound, msgDropNotFound)
+	case !row.Deleted:
+		return nil, problem.New(problem.Forbidden, msgDropNotDeletable)
+	}
+	// 本文のない出力を返す（Huma が DefaultStatus の 204 を書く）
+	return &struct{}{}, nil
 }
