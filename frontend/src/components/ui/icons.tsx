@@ -72,3 +72,23 @@ export function LocateIcon(props: IconProps) {
     </Svg>
   );
 }
+
+// 写真を撮る・選ぶボタン（カメラの形）。
+export function CameraIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={1.8} {...props}>
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </Svg>
+  );
+}
+
+// 写真を読み込めなかったとき（カメラに ×）。
+export function CameraErrorIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={1.8} {...props}>
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <path d="M9 10l6 6M15 10l-6 6" />
+    </Svg>
+  );
+}
