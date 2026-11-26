@@ -59,10 +59,47 @@ export function applyOrder(
     .map((entry) => entry.item);
 }
 
-// 近い順のときに行に出す距離（案）。10m 単位で丸め、最小は「約 30m」（25m 以内は「25m以内」と出すため）。
+// 行に出す距離（案）。10m 単位で丸め、最小は「約 30m」（25m 以内は「25m以内」と出すため）。
 // 1km 以上は「1km 以上」（B2 の distanceLabel と同じ）。
 export function listDistanceLabel(meters: number): string {
   const rounded = Math.max(30, Math.round(meters / 10) * 10);
   if (rounded >= 1000) return "1km 以上";
   return `約 ${rounded}m`;
+}
+
+// 並び替えの状態。近い順は、選んだときの並び（ID の列）を持つ。
+export type SortState = { kind: ListSort; order: readonly string[] };
+
+// はじめは寿命が短い順（開くたびにここから始める。選んだ順を覚えておくかは未決）。
+export const INITIAL_SORT: SortState = { kind: "expiry", order: [] };
+
+// 並び順を選んだ。近い順は、そのときの位置で並べる（選び直したら並べ直す）。位置がなければ寿命が短い順。
+export function chooseSort(
+  kind: ListSort,
+  items: readonly DropListItem[],
+  position: LatLng | null,
+): SortState {
+  if (kind === "near" && position) {
+    return { kind, order: nearOrder(items, position) };
+  }
+  return INITIAL_SORT;
+}
+
+// 並び順に合わせて並べる。items は寿命が短い順（visibleItems の結果）で渡す。
+export function sortItems(
+  items: readonly DropListItem[],
+  sort: SortState,
+): DropListItem[] {
+  return sort.kind === "near" ? applyOrder(items, sort.order) : [...items];
+}
+
+// 行に出す距離。現在地が分からなければ null。25m 以内（in_range が true）なら、距離でなく「25m以内」。
+// ぼかした位置から測った距離と、正確な位置での判定が食い違って見えないようにするため。
+export function rowDistanceLabel(
+  item: DropListItem,
+  position: LatLng | null,
+): string | null {
+  if (!position) return null;
+  if (item.in_range === true) return "25m以内";
+  return listDistanceLabel(itemDistanceM(item, position));
 }

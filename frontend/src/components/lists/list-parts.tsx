@@ -1,7 +1,17 @@
+"use client";
+
 // 一覧（D1・D2）で共通に使う部品（デザインキャンバス「D1・D2 の共通の部品」「読み込み中」「行の状態（正常系以外）」）。
 
+import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { AlertIcon, DropletIcon } from "@/components/ui/icons";
+import { joinClassNames } from "@/components/ui/class-names";
+import {
+  AlertIcon,
+  CameraIcon,
+  DropletIcon,
+  MicIcon,
+} from "@/components/ui/icons";
+import { LIST_SKELETON_DELAY_MS } from "@/lib/drop/list-config";
 import type { MarkerStage } from "@/lib/map/markers";
 
 // 段階ごとの半径（viewBox 32 の中）と塗りの不透明度。地図の光の粒の 4 段階と同じ比（visual-design.md 3.1）。
@@ -96,5 +106,137 @@ export function ListEmpty({ title, children, action }: EmptyProps) {
       <p className="m-0 text-[13px] leading-[1.6] text-ink-sub">{children}</p>
       <div className="mt-2">{action}</div>
     </div>
+  );
+}
+
+// 読み込み中（一度も読めていないとき）。「読み込んでいます…」と、少し待ってから灰色の箱を出す。
+// 早く読めたときに箱がちらつかないよう、出すまで待つ（仮。LIST_SKELETON_DELAY_MS）。
+// sortMenu は件数の行と同じ位置に置く並び替え（読み込み中は押せない形で渡す）。
+export function ListLoading({ sortMenu }: { sortMenu: ReactNode }) {
+  return (
+    <>
+      <ListHeader sortMenu={sortMenu}>
+        <span role="status">読み込んでいます…</span>
+      </ListHeader>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: LIST_SKELETON_DELAY_MS / 1000, duration: 0 }}
+      >
+        <ListSkeleton />
+      </motion.div>
+    </>
+  );
+}
+
+// 一覧の上の行。左に件数（または読み込み中）、右に並び替え。
+export function ListHeader({
+  children,
+  sortMenu,
+}: {
+  children: ReactNode;
+  sortMenu: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <p className="m-0 text-[13px] font-medium text-ink-sub">{children}</p>
+      {sortMenu}
+    </div>
+  );
+}
+
+type MetaProps = {
+  // 残り寿命の文言。
+  remaining: string;
+  // 3 時間未満で、警告の文字色にするか。
+  expiringSoon: boolean;
+  // 距離（「約 60m」「25m以内」）。現在地が分からなければ null。
+  distance: string | null;
+  // 距離を残り寿命より先に出すか（近い順のとき）。先に出すときは強めて出す（並べている基準のため）。
+  distanceFirst: boolean;
+  // 写真・音声の印。本文がないとき（見出しで分かるとき）は呼ぶ側で false にする。
+  hasImage: boolean;
+  hasAudio: boolean;
+};
+
+// 行の見出しの下の 1 行。寿命が短い順は「残り 9時間・約 60m」、近い順は「約 60m・残り 9時間」。
+export function ListRowMeta({
+  remaining,
+  expiringSoon,
+  distance,
+  distanceFirst,
+  hasImage,
+  hasAudio,
+}: MetaProps) {
+  const remainingText = (
+    <span className={expiringSoon ? "font-bold text-warning" : undefined}>
+      {remaining}
+    </span>
+  );
+  const distanceText =
+    distance &&
+    (distanceFirst ? (
+      <strong className="font-bold text-ink">{distance}</strong>
+    ) : (
+      <span>{distance}</span>
+    ));
+  const [first, second] = distanceFirst
+    ? [distanceText, remainingText]
+    : [remainingText, distanceText];
+
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-sub">
+      {first}
+      {first && second && <span aria-hidden="true">・</span>}
+      {second}
+      {hasImage && (
+        <>
+          <CameraIcon size={14} />
+          <span className="sr-only">写真あり</span>
+        </>
+      )}
+      {hasAudio && (
+        <>
+          <MicIcon size={14} />
+          <span className="sr-only">音声あり</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+// 行の見出し。本文がなく補った文言（「写真のDrop」など）は、補助の文字色で出す。
+export function ListRowTitle({
+  id,
+  text,
+  placeholder,
+}: {
+  id: string;
+  text: string;
+  placeholder: boolean;
+}) {
+  return (
+    <span
+      id={id}
+      className={joinClassNames(
+        "truncate text-[15px] leading-normal",
+        placeholder ? "text-ink-sub" : "text-ink",
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
+// 一覧の知らせ（「このDropは空気に溶けました」）。シートより手前、画面の下に出す。
+export function ListToast({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p
+      role="status"
+      className="fixed inset-x-4 bottom-[max(24px,env(safe-area-inset-bottom))] z-20 mx-auto m-0 w-fit max-w-sm rounded-xl border border-line bg-white px-4 py-3 text-sm font-bold text-ink shadow-float"
+    >
+      {message}
+    </p>
   );
 }

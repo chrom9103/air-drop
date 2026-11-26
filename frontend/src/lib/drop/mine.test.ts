@@ -11,7 +11,6 @@ import {
   isExpiringSoon,
   listFailure,
   listRemainingLabel,
-  loadedAgoLabel,
   previewLabel,
   shouldReloadForPosition,
   visibleItems,
@@ -268,16 +267,5 @@ describe("shouldReloadForPosition", () => {
     expect(shouldReloadForPosition(here, here, 10)).toBe(false);
     expect(shouldReloadForPosition(here, moved, 10)).toBe(true);
     expect(shouldReloadForPosition(here, moved, 20)).toBe(false);
-  });
-});
-
-describe("loadedAgoLabel", () => {
-  it.each([
-    [30 * 1000, "1分以内に読み込んだ一覧です"],
-    [-5 * 1000, "1分以内に読み込んだ一覧です"],
-    [8 * MIN, "8分前に読み込んだ一覧です"],
-    [2 * HOUR + 5 * MIN, "2時間前に読み込んだ一覧です"],
-  ])("%d ミリ秒前は「%s」", (elapsed, label) => {
-    expect(loadedAgoLabel(NOW - elapsed, NOW)).toBe(label);
   });
 });

@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { DropListItem } from "@/lib/api/generated/models";
 import {
   applyOrder,
+  chooseSort,
+  INITIAL_SORT,
+  rowDistanceLabel,
+  sortItems,
   itemDistanceM,
   listDistanceLabel,
   nearOrder,
@@ -91,5 +95,53 @@ describe("listDistanceLabel", () => {
     [1500, "1km 以上"],
   ])("%d m は「%s」", (meters, label) => {
     expect(listDistanceLabel(meters)).toBe(label);
+  });
+});
+
+describe("chooseSort", () => {
+  const items = [item("a", 300), item("b", 60)];
+
+  it("近い順は、そのときの位置で並びを決める", () => {
+    expect(chooseSort("near", items, HERE)).toEqual({
+      kind: "near",
+      order: [items[1].id, items[0].id],
+    });
+  });
+
+  it("位置がなければ、近い順を選んでも寿命が短い順", () => {
+    expect(chooseSort("near", items, null)).toBe(INITIAL_SORT);
+    expect(chooseSort("expiry", items, HERE)).toBe(INITIAL_SORT);
+  });
+});
+
+describe("sortItems", () => {
+  const [a, b] = [item("a", 300), item("b", 60)];
+
+  it("寿命が短い順は、渡した順のまま（もとの配列は変えない）", () => {
+    const items = [a, b];
+    const sorted = sortItems(items, INITIAL_SORT);
+    expect(ids(sorted)).toEqual(["a", "b"]);
+    expect(sorted).not.toBe(items);
+  });
+
+  it("近い順は、選んだときの並びを保つ", () => {
+    const sort = chooseSort("near", [a, b], HERE);
+    // 選んだあとに歩いて a のほうが近くなっても、並べ直さない。
+    const moved = [{ ...a, display_position: HERE }, b];
+    expect(ids(sortItems(moved, sort))).toEqual(["b", "a"]);
+  });
+});
+
+describe("rowDistanceLabel", () => {
+  it("現在地が分からなければ null", () => {
+    expect(rowDistanceLabel(item("a", 60), null)).toBeNull();
+  });
+
+  it("25m 以内なら、ぼかした位置が遠くても「25m以内」", () => {
+    expect(rowDistanceLabel(item("a", 80, true), HERE)).toBe("25m以内");
+  });
+
+  it("それ以外は、ぼかした位置までの距離", () => {
+    expect(rowDistanceLabel(item("a", 60), HERE)).toBe("約 60m");
   });
 });

@@ -202,13 +202,3 @@ export function shouldReloadForPosition(
   if (!loadedAt) return true;
   return distanceM(loadedAt, current) >= thresholdM;
 }
-
-// オフラインの帯の「○分前に読み込んだ一覧です」。1 分未満は「1分以内に」、1 時間以上は「○時間前に」。
-export function loadedAgoLabel(loadedAt: number, now: number): string {
-  const elapsed = now - loadedAt;
-  if (elapsed < MINUTE_MS) return "1分以内に読み込んだ一覧です";
-  if (elapsed < HOUR_MS) {
-    return `${Math.floor(elapsed / MINUTE_MS)}分前に読み込んだ一覧です`;
-  }
-  return `${Math.floor(elapsed / HOUR_MS)}時間前に読み込んだ一覧です`;
-}
