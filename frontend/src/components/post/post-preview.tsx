@@ -4,7 +4,6 @@ import {
   AnimatePresence,
   MotionConfig,
   motion,
-  type TargetAndTransition,
   useReducedMotion,
 } from "motion/react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
@@ -24,17 +23,18 @@ import {
   DROP_BOB_PX,
   DROP_HOVER_OFFSET_PX,
   DROP_RIPPLE_MS,
+  DROP_SPLASH_MS,
   GRAIN_APPEAR_MS,
   LONG_PRESS_MS,
   PREVIEW_ANCHOR_Y,
 } from "@/lib/post/config";
 import type { Draft } from "@/lib/post/draft";
 import {
-  type DropMotionPhase,
   type DropMotionState,
   inFlight,
   showWaitNotice,
 } from "@/lib/post/drop-motion";
+import { cardTarget, dropTarget } from "@/lib/post/drop-targets";
 import { vibrateLanding } from "@/lib/post/haptics";
 import { checkBody, checkHandleName } from "@/lib/post/validate";
 import { LongPressButton } from "./long-press-button";
@@ -309,92 +309,6 @@ function PreviewPanel({
   );
 }
 
-// カードの見え方。演出の間は、しずくに縮んで消える（動きを減らす設定のときは、薄く消えるだけ）。
-function cardTarget(
-  phase: DropMotionPhase,
-  reduced: boolean,
-): TargetAndTransition {
-  const visible = phase === "idle" || phase === "back";
-  if (reduced) {
-    return {
-      opacity: visible ? 1 : 0,
-      transition: { duration: 0.3, ease: "easeOut" },
-    };
-  }
-  if (visible) {
-    return {
-      scale: 1,
-      y: 0,
-      opacity: 1,
-      transition: { duration: 0.35, ease: "easeOut" },
-    };
-  }
-  return {
-    scale: 0.2,
-    y: 40,
-    opacity: 0,
-    transition: {
-      default: { duration: 0.3, ease: [0.5, 0, 0.75, 0] },
-      opacity: { duration: 0.22, ease: "easeIn" },
-    },
-  };
-}
-
-// しずくの中心の位置（落ちる場所から何 px 下か。上は負）。着地したときは、しずくの下端が矢印に届く。
-const LAND_OFFSET_Y = -20;
-
-// しずくの見え方。startY はカードの中心（落ち始める位置）。
-function dropTarget(
-  phase: DropMotionPhase,
-  startY: number,
-): TargetAndTransition {
-  switch (phase) {
-    case "morph":
-      return {
-        y: startY,
-        scale: 1,
-        opacity: 1,
-        transition: {
-          default: { duration: 0.3, ease: [0.2, 0.8, 0.3, 1] },
-          opacity: { duration: 0.2, ease: "easeOut" },
-        },
-      };
-    case "fall":
-    case "hover":
-      return {
-        y: -DROP_HOVER_OFFSET_PX,
-        scale: 1,
-        opacity: 1,
-        transition: { duration: 0.45, ease: [0.25, 0.6, 0.35, 1] },
-      };
-    case "land":
-      return {
-        y: LAND_OFFSET_Y,
-        scale: 1,
-        opacity: 1,
-        transition: { duration: 0.22, ease: [0.55, 0, 1, 0.45] },
-      };
-    case "splash":
-    case "ripple":
-    case "settle":
-    case "done":
-      return {
-        y: LAND_OFFSET_Y,
-        opacity: 0,
-        transition: { duration: 0.15, ease: "easeOut" },
-      };
-    case "back":
-      return {
-        y: startY,
-        scale: 1.4,
-        opacity: 0,
-        transition: { duration: 0.4, ease: [0.3, 0, 0.2, 1] },
-      };
-    default:
-      return { y: startY, scale: 0.4, opacity: 0, transition: { duration: 0 } };
-  }
-}
-
 type DropFallProps = {
   motion: DropMotionState;
   reduced: boolean;
@@ -480,7 +394,7 @@ function DropFall({
                   ? { scaleX: 1.35, scaleY: 0.55 }
                   : { scaleX: 1, scaleY: 1 }
               }
-              transition={{ duration: 0.15, ease: "easeOut" }}
+              transition={{ duration: DROP_SPLASH_MS / 1000, ease: "easeOut" }}
             >
               <svg
                 width="46"
