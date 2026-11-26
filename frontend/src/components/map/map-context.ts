@@ -3,6 +3,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { createContext, useContext } from "react";
 import type { CampusBoundary } from "@/lib/map/campus";
+import type { MarkerHoldRequest } from "@/lib/map/marker-hold";
 import type { VisibleMarker } from "@/lib/map/markers";
 
 export type MapContextValue = {
@@ -14,6 +15,8 @@ export type MapContextValue = {
   markers: VisibleMarker[] | null;
   // 地図の上のボタン（「現在地へ」）を隠す。C1 のプレビュー（P2）の間に使う。
   setControlsHidden: (hidden: boolean) => void;
+  // 地図のレイヤーに出さない粒を決める（落とす演出の間。lib/map/marker-hold.ts）。markers には影響しない。
+  setMarkerHold: (request: MarkerHoldRequest) => void;
 };
 
 const MapContext = createContext<MapContextValue>({
@@ -21,6 +24,7 @@ const MapContext = createContext<MapContextValue>({
   campus: null,
   markers: null,
   setControlsHidden: () => {},
+  setMarkerHold: () => {},
 });
 
 export const MapProvider = MapContext.Provider;

@@ -2,7 +2,14 @@
 
 import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useDropMarkers } from "@/hooks/use-drop-markers";
 import type { CampusBoundary } from "@/lib/map/campus";
 import {
@@ -11,6 +18,13 @@ import {
   MAP_STYLE_URL,
 } from "@/lib/map/config";
 import { fetchCampusBoundary } from "@/lib/map/campus-api";
+import {
+  heldMarkers,
+  type MarkerHold,
+  type MarkerHoldRequest,
+  NO_HOLD,
+  toMarkerHold,
+} from "@/lib/map/marker-hold";
 import { showCampus } from "./campus-layer";
 import { CurrentLocation } from "./current-location";
 import { DropMarkers } from "./drop-markers";
@@ -41,6 +55,19 @@ export default function MapView({ children }: { children?: ReactNode }) {
   const [campus, setCampus] = useState<CampusBoundary | null>(null);
   const [controlsHidden, setControlsHidden] = useState(false);
   const { markers, loaded } = useDropMarkers();
+  // 落とす演出の間に、レイヤーに出さない粒（lib/map/marker-hold.ts）。
+  const [hold, setHold] = useState<MarkerHold>(NO_HOLD);
+  const markersRef = useRef(markers);
+  useEffect(() => {
+    markersRef.current = markers;
+  }, [markers]);
+  const setMarkerHold = useCallback((request: MarkerHoldRequest) => {
+    setHold(toMarkerHold(request, markersRef.current));
+  }, []);
+  const layerMarkers = useMemo(
+    () => heldMarkers(markers, hold),
+    [markers, hold],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -90,11 +117,12 @@ export default function MapView({ children }: { children?: ReactNode }) {
         campus,
         markers: loaded ? markers : null,
         setControlsHidden,
+        setMarkerHold,
       }}
     >
       <div className="fixed inset-0">
         <div ref={containerRef} className="size-full" />
-        <DropMarkers map={loadedMap} markers={markers} />
+        <DropMarkers map={loadedMap} markers={layerMarkers} />
         <CurrentLocation
           map={loadedMap}
           boundary={campus}
