@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { buttonClassName } from "@/components/ui/class-names";
 import { useNow } from "@/hooks/use-now";
 import { reloadO2Tank, useO2TankState } from "@/hooks/use-o2-tank";
@@ -12,7 +12,7 @@ import { o2Tank, TANK_TICK_MS } from "@/lib/me/tank";
 // 送れたことを出しておく時間（ミリ秒。仮の値）。過ぎたら、タンクが貯まるまでの理由に戻す。
 const SENT_NOTICE_MS = 3000;
 
-type Props = {
+export type O2SendOptions = {
   dropId: string;
   // 送るときの位置（地図に出している位置）。なければ null。
   position: Pick<GeoPosition, "lat" | "lng" | "accuracyM"> | null;
@@ -34,12 +34,22 @@ type SendStatus =
   | { kind: "sent" }
   | { kind: "failed"; message: string };
 
-// O2 ボタン（docs/pages/README.md 3.1、visual-design.md 2.5・2.6）。Drop の中身のシート・自分の Drop・拾った Drop の一覧で共通。
-// 押せないときは、ボタンを薄くして、すぐ下に理由を書く（判定は lib/drop/o2.ts）。
+export type O2Sender = {
+  // 押せないか（押せない理由があるか、送っている途中）。
+  disabled: boolean;
+  // 送っている途中か。
+  busy: boolean;
+  // ボタンの下に出すもの（送れた・押せない理由・失敗の文言）。なければ undefined。
+  reason: ReactNode;
+  send: () => void;
+};
+
+// O2 を送る処理（docs/pages/README.md 3.1）。押せるかの判定（lib/drop/o2.ts）と、送ったあとの状態を持つ。
+// 見た目は持たない。幅いっぱいの形は O2Button、一覧の行の中では O2SendButton と O2Reason を、呼ぶ側が並べる。
 // 送れたら、返ってきたタンクの状態を o2Tank に入れ、延びた寿命を onSent で返す。
 // 別の Drop に替わったり画面を離れたりしたら、通信を中断して結果を捨てる。
 // 位置は個人情報なので、console に出さない。
-export function O2Button({
+export function useO2Sender({
   dropId,
   position,
   block,
@@ -48,7 +58,7 @@ export function O2Button({
   onGone,
   onLoginRequired,
   onOnboardingRequired,
-}: Props) {
+}: O2SendOptions): O2Sender {
   const tank = useO2TankState();
   const now = useNow(TANK_TICK_MS);
   // どの Drop の状態か。Drop が替わったら、前の状態は見ない。
@@ -82,8 +92,6 @@ export function O2Button({
 
   const state = o2ButtonState({ block, near, tank, nowMs: now });
   const sending = status.kind === "sending";
-  const reason = reasonOf(status, state);
-  const reasonId = useId();
 
   async function send() {
     if (sendingRef.current || state.kind !== "ready" || !position) return;
@@ -126,24 +134,77 @@ export function O2Button({
     }
   }
 
-  // 理由の有無で形を変えない（変えると、押した直後にボタンが作り直されてフォーカスが外れる）。
+  return {
+    disabled: sending || state.kind !== "ready",
+    busy: sending,
+    reason: reasonOf(status, state),
+    send: () => void send(),
+  };
+}
+
+type ButtonProps = {
+  sender: O2Sender;
+  // 理由を出す要素の ID（aria-describedby で結ぶ）。
+  reasonId: string;
+  // small：一覧の行の中に置く高さ 36px の形。
+  size?: "default" | "small";
+};
+
+// O2 を送るボタン。理由は別に O2Reason で出す（置き場所は呼ぶ側が決める）。
+export function O2SendButton({
+  sender,
+  reasonId,
+  size = "default",
+}: ButtonProps) {
+  return (
+    <button
+      type="button"
+      className={
+        size === "small"
+          ? buttonClassName("primary-small", "shrink-0")
+          : buttonClassName("primary", "w-full")
+      }
+      disabled={sender.disabled}
+      aria-busy={sender.busy || undefined}
+      aria-describedby={sender.reason ? reasonId : undefined}
+      onClick={sender.send}
+    >
+      {sender.busy ? "送っています…" : "O2を送る"}
+    </button>
+  );
+}
+
+// ボタンの下に出す理由。なければ何も出さない。
+export function O2Reason({
+  sender,
+  id,
+  className = "m-0 text-xs text-ink-sub",
+}: {
+  sender: O2Sender;
+  id: string;
+  className?: string;
+}) {
+  if (!sender.reason) return null;
+  return (
+    <p id={id} className={className}>
+      {sender.reason}
+    </p>
+  );
+}
+
+// O2 ボタン（visual-design.md 2.5・2.6）。幅いっぱいのボタンの下に理由を書く。Drop の中身のシートで使う。
+// 理由の有無で形を変えない（変えると、押した直後にボタンが作り直されてフォーカスが外れる）。
+export function O2Button(props: O2SendOptions) {
+  const sender = useO2Sender(props);
+  const reasonId = useId();
   return (
     <div className="flex w-full flex-col gap-2">
-      <button
-        type="button"
-        className={buttonClassName("primary", "w-full")}
-        disabled={sending || state.kind !== "ready"}
-        aria-busy={sending || undefined}
-        aria-describedby={reason ? reasonId : undefined}
-        onClick={() => void send()}
-      >
-        {sending ? "送っています…" : "O2を送る"}
-      </button>
-      {reason && (
-        <p id={reasonId} className="m-0 text-center text-xs text-ink-sub">
-          {reason}
-        </p>
-      )}
+      <O2SendButton sender={sender} reasonId={reasonId} />
+      <O2Reason
+        sender={sender}
+        id={reasonId}
+        className="m-0 text-center text-xs text-ink-sub"
+      />
     </div>
   );
 }

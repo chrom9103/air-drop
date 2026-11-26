@@ -102,7 +102,7 @@ export function CameraErrorIcon(props: IconProps) {
   );
 }
 
-// 録音するボタン（マイクの形。デザインキャンバス「入力：中身が空のとき」）。
+// 録音するボタン・音声がある印（マイクの形）。
 export function MicIcon(props: IconProps) {
   return (
     <Svg strokeWidth={1.8} {...props}>
@@ -145,6 +145,62 @@ export function PauseIcon(props: IconProps) {
   return (
     <Svg strokeWidth={0} {...props}>
       <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />
+    </Svg>
+  );
+}
+
+// 削除する（ごみ箱の形。デザインキャンバス「D1 自分のDrop」）。
+export function TrashIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={1.8} {...props}>
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </Svg>
+  );
+}
+
+// エラーの文の頭に付ける小さな印（丸に !。デザインキャンバス「行の状態（正常系以外）」）。
+export function AlertIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={2.2} {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v6M12 16.5h.01" />
+    </Svg>
+  );
+}
+
+// しずく（一覧が空のときの絵）。
+export function DropletIcon({ size = 40, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size * 1.2}
+      viewBox="0 0 120 120"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={8}
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M60 10 C60 10 30 46 30 68 A30 30 0 0 0 90 68 C90 46 60 10 60 10 Z" />
+    </svg>
+  );
+}
+
+// 並び替え（長さの違う 3 本線。デザインキャンバス「D1 自分のDrop」）。
+export function SortIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 6h16M4 12h10M4 18h5" />
+    </Svg>
+  );
+}
+
+// 選んでいる項目の印。
+export function CheckIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={2.4} {...props}>
+      <path d="M5 12l5 5 9-10" />
     </Svg>
   );
 }
