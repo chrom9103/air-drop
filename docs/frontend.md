@@ -62,6 +62,8 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - C1 を開いたら一度だけ、現在地をシートに隠れない部分の中央へ移す（`easeTo` の `offset`。`padding` は地図に残ってほかの移動までずれるので使わない）。地図とキャンパスの境界は `useMapContext`（`src/components/map/map-context.ts`）で使う。
    - 画像は約1080px・150KB前後に、音声は15秒・32kbpsに、アップロード前にブラウザで圧縮する。形式と上限は [uploads.md](./api/v1/uploads.md)（DEC-08）。
    - 画像は `canvas.toBlob` で `image/webp` を指定し、出てきた `Blob.type` が `image/webp` でなければ `image/jpeg` で書き出し直す（Safari は WebP を書き出せず PNG になる）。
+   - 写真（FE-12）は、選んだときに縮めて下書きに持つ（`src/lib/post/image.ts`、欄は `src/components/post/photo-field.tsx`）。長い辺を 1080px にし、画質を 0.8 から下げながら、150KB 以下になった最初のものを使う（値は仮で `src/lib/post/config.ts`）。読み込めない・1MB を超えるときは、写真を付けない状態に戻して「写真を読み込めませんでした」を出す。撮影と選択は 1 つの `<input type="file" accept="image/*">` で行う（`capture` は付けない）。縮めている間は「プレビューを見る」を押せない。
+   - 写真があれば、本文がなくても置ける（本文は `null` で送る）。長押しが満ちたら、`POST /v1/uploads` → 署名付きURLへ `PUT` → `POST /v1/drops` の順に送る（`src/lib/post/upload.ts`、`placeDraft`（`src/lib/post/place.ts`））。アップロードし終えた写真は、送り直すときにもう一度アップロードしない。アップロードの失敗は、置くときの失敗と同じ行き先にする。
    - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
    - 署名付きURLへ直接アップロードする。
 6. **管理画面（`/admin`）**:
