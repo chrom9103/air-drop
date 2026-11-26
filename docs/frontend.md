@@ -69,6 +69,9 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 写真（FE-12）は、選んだときに縮めて下書きに持つ（`src/lib/post/image.ts`、欄は `src/components/post/photo-field.tsx`）。長い辺を 1080px にし、画質を 0.8 から下げながら、150KB 以下になった最初のものを使う（値は仮で `src/lib/post/config.ts`）。読み込めない・1MB を超えるときは、写真を付けない状態に戻して「写真を読み込めませんでした」を出す。撮影と選択は 1 つの `<input type="file" accept="image/*">` で行う（`capture` は付けない）。縮めている間は「プレビューを見る」を押せない。
    - 写真があれば、本文がなくても置ける（本文は `null` で送る）。長押しが満ちたら、`POST /v1/uploads` → 署名付きURLへ `PUT` → `POST /v1/drops` の順に送る（`src/lib/post/upload.ts`、`placeDraft`（`src/lib/post/place.ts`））。アップロードし終えた写真は、送り直すときにもう一度アップロードしない。アップロードの失敗は、置くときの失敗と同じ行き先にする。
    - 音声は `MediaRecorder.isTypeSupported` で `audio/webm;codecs=opus` を確かめ、使えなければ `audio/mp4` で録音する（iOS Safari が WebM で録音できるのは 18.4 から）。`audioBitsPerSecond` は 32000 を指定する。
+   - 音声（FE-13）は、録音を止めたときに下書きに持つ（`src/lib/post/audio.ts`、欄は `src/components/post/audio-field.tsx`。写真と並べるのは `src/components/post/media-field.tsx`）。15 秒で自動で止める。シートが閉じられたとき・ページが裏に回ったときも止め、録れた分を残す。止めたらすぐにマイクを解放する。長さは録音を始めてから止めるまでの時間を測り、1〜15000 ミリ秒に収めて `audio_duration_ms` に送る。録れていない・512KB を超えるときは付けずに「録音できませんでした」を出す。マイクが拒否されたら「マイクが許可されていないため…」を、録音に対応していないブラウザ・マイクがない端末では「このブラウザでは録音できません」を、録音のボタンの代わりに出す（シートを開き直すと消える）。録音している間は「プレビューを見る」を押せない。「録り直す」で録音を始めたら、前の音声は外す。
+   - 音声があれば、本文がなくても置ける。アップロードは写真、音声の順に 1 つずつ行い、`content_type` は録音した形式（`audio/webm` か `audio/mp4`）で申告する。
+   - 音声の再生（P2 のカードと B4 の中身）は `src/components/ui/audio-player.tsx` で、再生ボタン・進み具合のバー・長さを並べる。長さは `<audio>` の `duration` ではなく `audio_duration_ms`（P2 では録音したときに測った値）を使う（Chrome で録音した WebM は `duration` が `Infinity` になることがあるため）。B4 の署名付きURLは、押されるまで読み込まない。
    - 署名付きURLへ直接アップロードする。
 6. **管理画面（`/admin`）**:
    - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。
