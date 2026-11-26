@@ -40,3 +40,14 @@ export const MARKER_ARRIVAL_TIMEOUT_MS = 3000;
 export const GRAIN_APPEAR_MS = 400;
 // 着地で端末を震わせる長さ（ミリ秒）。navigator.vibrate がある端末（Android など）だけ。
 export const LANDING_VIBRATE_MS = 15;
+
+// 写真（FE-12）。形式と上限は DEC-08（docs/api/v1/uploads.md）。縮める大きさ・画質・目標のサイズは仮の値。
+
+// 長い辺をこの大きさ（px）まで縮める（要件定義書の「約1080px」。長い辺とするのは仮）。
+export const IMAGE_MAX_EDGE_PX = 1080;
+// 書き出すときの画質。目標のサイズ以下になるまで、前から順に試す。
+export const IMAGE_QUALITY_STEPS = [0.8, 0.7, 0.6, 0.5] as const;
+// 目標のサイズ（バイト。要件定義書の「150KB前後」）。最後の画質でも超えたら、そのまま使う。
+export const IMAGE_TARGET_BYTES = 150 * 1024;
+// アップロード（署名付き URL への PUT）を待つ長さ（ミリ秒）。
+export const UPLOAD_TIMEOUT_MS = 30_000;
