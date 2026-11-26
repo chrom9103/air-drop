@@ -13,7 +13,7 @@
 * **クエリパラメータ**:
   | パラメータ | 型 | 必須 | 説明 |
   | :--- | :--- | :---: | :--- |
-  | `status` | string | × | `open`、`dismissed`、`actioned` |
+  | `status` | string | × | `open`、`dismissed`、`actioned`。省略したときの扱いは未定（すべての状態を返すと推定。API-09-1 で決める） |
 
 ### レスポンス (200 OK)
 ```json
@@ -31,6 +31,7 @@
 }
 ```
 
+* `drop` は通報された Drop。投稿者の ID と正確な位置は含めない。`status` は `active`・`hidden`。
 * `reason` の値は DEC-07 で確定した6種類（`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`）。
 
 ---
@@ -49,7 +50,8 @@
 * `action` の値: `"hide"`, `"dismiss"`
 * `hide` でDropを非表示にし、同じDropへの未対応の通報をまとめて `actioned` にする。
 * `reviewed_by` と `reviewed_at` に、対応した運営メンバーと時刻を記録する。
-* **レスポンス**: 未定
+* **レスポンス**: 未定（仮で 204 No Content。本文なし。API-09-0）
+* **エラー**: `action` がない・選択肢にない、通報の ID が整数でない → 400 `invalid_request`。存在しない通報 → 404 `not_found`（推定）
 
 ---
 
@@ -59,7 +61,8 @@
 
 * **認可レベル**: `Admin`
 * **リクエストボディ**: なし
-* **レスポンス**: 未定
+* **レスポンス**: 未定（仮で 204 No Content。本文なし。API-09-0）
+* **エラー**: Drop の ID が UUID でない → 400 `invalid_request`。存在しない Drop → 404 `not_found`（推定）
 
 ---
 
