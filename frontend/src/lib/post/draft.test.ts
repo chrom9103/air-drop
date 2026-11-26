@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDraftStore, EMPTY_DRAFT } from "./draft";
+import type { DraftAudio } from "./audio";
 import type { DraftImage } from "./image";
 
 // 下書きはダミーの文字列だけを使う。
@@ -19,6 +20,7 @@ describe("createDraftStore", () => {
       bodyText: "あ",
       handleName: "い",
       image: null,
+      audio: null,
     });
     expect(listener).toHaveBeenCalledTimes(2);
   });
@@ -99,6 +101,69 @@ describe("createDraftStore", () => {
     });
   });
 
+  describe("音声", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function fakeAudio(url: string): DraftAudio {
+      return {
+        blob: new Blob([], { type: "audio/webm" }),
+        contentType: "audio/webm",
+        durationMs: 1000,
+        url,
+      };
+    }
+
+    it("差し替えたとき・外したとき・clear したときに、前の音声の URL を解放する", () => {
+      const revoke = vi
+        .spyOn(URL, "revokeObjectURL")
+        .mockImplementation(() => undefined);
+      const store = createDraftStore();
+      store.update({ audio: fakeAudio("blob:a") });
+      store.update({ audio: fakeAudio("blob:b") });
+      store.update({ audio: null });
+      store.update({ audio: fakeAudio("blob:c") });
+      store.clear();
+      expect(revoke.mock.calls).toEqual([["blob:a"], ["blob:b"], ["blob:c"]]);
+    });
+
+    it("写真を書き換えても、音声の URL は解放しない", () => {
+      const revoke = vi
+        .spyOn(URL, "revokeObjectURL")
+        .mockImplementation(() => undefined);
+      const store = createDraftStore();
+      const audio = fakeAudio("blob:a");
+      store.update({ audio });
+      store.update({ image: null, bodyText: "あ" });
+      expect(store.getSnapshot().audio).toBe(audio);
+      expect(revoke).not.toHaveBeenCalled();
+    });
+
+    it("録音を始めてから clear されていたら、音声を入れずに URL を解放する", () => {
+      const revoke = vi
+        .spyOn(URL, "revokeObjectURL")
+        .mockImplementation(() => undefined);
+      const store = createDraftStore();
+      const since = store.getGeneration();
+      store.clear();
+      expect(store.updateSince(since, { audio: fakeAudio("blob:a") })).toBe(
+        false,
+      );
+      expect(store.getSnapshot()).toBe(EMPTY_DRAFT);
+      expect(revoke).toHaveBeenCalledWith("blob:a");
+    });
+
+    it("clear されていなければ、音声を入れ、ほかの欄は残す", () => {
+      const store = createDraftStore();
+      store.update({ bodyText: "あ" });
+      const since = store.getGeneration();
+      const audio = fakeAudio("blob:a");
+      expect(store.updateSince(since, { audio })).toBe(true);
+      expect(store.getSnapshot()).toMatchObject({ bodyText: "あ", audio });
+    });
+  });
+
   describe("消した回数（世代）", () => {
     afterEach(() => {
       vi.restoreAllMocks();
@@ -134,7 +199,7 @@ describe("createDraftStore", () => {
       const store = createDraftStore();
       const since = store.getGeneration();
       const image = fakeImage("blob:a");
-      expect(store.updateImageSince(since, image)).toBe(true);
+      expect(store.updateSince(since, { image })).toBe(true);
       expect(store.getSnapshot().image).toBe(image);
     });
 
@@ -145,7 +210,9 @@ describe("createDraftStore", () => {
       const store = createDraftStore();
       const since = store.getGeneration();
       store.clear();
-      expect(store.updateImageSince(since, fakeImage("blob:a"))).toBe(false);
+      expect(store.updateSince(since, { image: fakeImage("blob:a") })).toBe(
+        false,
+      );
       expect(store.getSnapshot()).toBe(EMPTY_DRAFT);
       expect(revoke).toHaveBeenCalledWith("blob:a");
     });
@@ -154,7 +221,7 @@ describe("createDraftStore", () => {
       const store = createDraftStore();
       const since = store.getGeneration();
       store.clear();
-      expect(store.updateImageSince(since, null)).toBe(false);
+      expect(store.updateSince(since, { image: null })).toBe(false);
       expect(store.getSnapshot()).toBe(EMPTY_DRAFT);
     });
   });

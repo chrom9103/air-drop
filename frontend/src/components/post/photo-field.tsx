@@ -10,6 +10,7 @@ import {
 import { CameraErrorIcon, CameraIcon } from "@/components/ui/icons";
 import { postDraft } from "@/lib/post/draft";
 import { compressImage, type DraftImage } from "@/lib/post/image";
+import { MediaButton } from "./media-button";
 
 // 写真を縮めている途中か、読み込めなかったか。写真そのものは下書き（lib/post/draft.ts）に持つ。
 export type PhotoStatus = "idle" | "compressing" | "error";
@@ -52,7 +53,7 @@ export function usePhotoPicker(): PhotoPicker {
       if (image) URL.revokeObjectURL(image.url);
       return;
     }
-    if (!postDraft.updateImageSince(since, image)) return;
+    if (!postDraft.updateSince(since, { image })) return;
     setState({ status: image ? "idle" : "error", generation: since });
   }, []);
 
@@ -69,17 +70,11 @@ export function usePhotoPicker(): PhotoPicker {
   };
 }
 
-type PhotoFieldProps = {
-  image: DraftImage | null;
-  picker: PhotoPicker;
-};
-
-// C1 の写真の欄（デザインキャンバス「C1 入力」「入力：写真・音声・位置の問題」）。
+// 写真の欄の部品（デザインキャンバス「C1 入力」「入力：写真・音声・位置の問題」）。並べ方は media-field.tsx。
 // 撮影と選択は 1 つの file input で行う（capture を付けないので、スマホでは撮るか選ぶかを選べる）。
-// 録音のボタン（FE-13）は、2 列の残りの側に足す。
-export function PhotoField({ image, picker }: PhotoFieldProps) {
+// file input は、選び直しの導線（PhotoError）と写真のボタン（PhotoButton）で共有するので、usePhotoInput で持つ。
+export function usePhotoInput(picker: PhotoPicker) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const { status } = picker;
 
   function pick() {
     inputRef.current?.click();
@@ -92,91 +87,111 @@ export function PhotoField({ image, picker }: PhotoFieldProps) {
     if (file) picker.select(file);
   }
 
+  const input = (
+    <input
+      ref={inputRef}
+      type="file"
+      accept="image/*"
+      onChange={handleChange}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="sr-only"
+    />
+  );
+
+  return { pick, input };
+}
+
+// 写真を読み込めなかったとき。写真は付けない状態に戻っている。
+export function PhotoError({ onPick }: { onPick: () => void }) {
   return (
-    <div className="flex flex-col gap-2.5">
-      {status === "error" ? (
-        <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-3">
-          <div className="flex size-16 items-center justify-center rounded-[10px] border-2 border-error bg-error-bg text-error">
-            <CameraErrorIcon size={22} />
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p role="alert" className="m-0 text-[13px] font-bold text-error">
-              写真を読み込めませんでした
-            </p>
-            <button
-              type="button"
-              onClick={pick}
-              className="h-8 cursor-pointer self-start border-0 bg-transparent p-0 text-[13px] font-bold text-primary underline focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              別の写真を選ぶ
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          {status === "compressing" ? (
-            <div
-              role="status"
-              className="flex size-16 items-center justify-center rounded-[10px] bg-placeholder text-[11px] text-ink-sub"
-            >
-              準備中…
-            </div>
-          ) : (
-            image && (
-              <div className="relative size-16">
-                {/* 縮めた写真の object URL なので、next/image の最適化は使わない。 */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={image.url}
-                  alt="添える写真"
-                  className="size-16 rounded-[10px] bg-placeholder object-cover"
-                />
-                <button
-                  type="button"
-                  aria-label="写真を外す"
-                  onClick={picker.remove}
-                  className="absolute -top-2.5 -right-2.5 flex size-8 cursor-pointer items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-primary"
-                >
-                  <span className="flex size-[22px] items-center justify-center rounded-full bg-ink text-white">
-                    <svg
-                      width="10"
-                      height="10"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={3}
-                      strokeLinecap="round"
-                    >
-                      <path d="M6 6l12 12M18 6L6 18" />
-                    </svg>
-                  </span>
-                </button>
-              </div>
-            )
-          )}
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={pick}
-              disabled={status === "compressing"}
-              className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line bg-white text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:opacity-40"
-            >
-              <CameraIcon size={18} />
-              {image ? "写真を変える" : "写真を撮る・選ぶ"}
-            </button>
-          </div>
-        </>
-      )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleChange}
-        tabIndex={-1}
-        aria-hidden="true"
-        className="sr-only"
-      />
+    <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-3">
+      <div className="flex size-16 items-center justify-center rounded-[10px] border-2 border-error bg-error-bg text-error">
+        <CameraErrorIcon size={22} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p role="alert" className="m-0 text-[13px] font-bold text-error">
+          写真を読み込めませんでした
+        </p>
+        <button
+          type="button"
+          onClick={onPick}
+          className="h-8 cursor-pointer self-start border-0 bg-transparent p-0 text-[13px] font-bold text-primary underline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          別の写真を選ぶ
+        </button>
+      </div>
     </div>
+  );
+}
+
+// 縮めている途中の表示か、添える写真の小さな画像（外すボタン付き）。どちらでもなければ何も出さない。
+export function PhotoPreview({
+  image,
+  picker,
+}: {
+  image: DraftImage | null;
+  picker: PhotoPicker;
+}) {
+  if (picker.status === "compressing") {
+    return (
+      <div
+        role="status"
+        className="flex size-16 items-center justify-center rounded-[10px] bg-placeholder text-[11px] text-ink-sub"
+      >
+        準備中…
+      </div>
+    );
+  }
+  if (!image) return null;
+  return (
+    <div className="relative size-16">
+      {/* 縮めた写真の object URL なので、next/image の最適化は使わない。 */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={image.url}
+        alt="添える写真"
+        className="size-16 rounded-[10px] bg-placeholder object-cover"
+      />
+      <button
+        type="button"
+        aria-label="写真を外す"
+        onClick={picker.remove}
+        className="absolute -top-2.5 -right-2.5 flex size-8 cursor-pointer items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <span className="flex size-[22px] items-center justify-center rounded-full bg-ink text-white">
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={3}
+            strokeLinecap="round"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+// 写真を撮る・選ぶボタン。縮めている間は押せない。
+export function PhotoButton({
+  hasImage,
+  picker,
+  onPick,
+}: {
+  hasImage: boolean;
+  picker: PhotoPicker;
+  onPick: () => void;
+}) {
+  return (
+    <MediaButton onClick={onPick} disabled={picker.status === "compressing"}>
+      <CameraIcon size={18} />
+      {hasImage ? "写真を変える" : "写真を撮る・選ぶ"}
+    </MediaButton>
   );
 }

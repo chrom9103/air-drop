@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api/client";
 import { createUpload } from "@/lib/api/generated/uploads/uploads";
+import type { EncodedAudio } from "./audio";
 import type { EncodedImage } from "./image";
-import { uploadImage } from "./upload";
+import { uploadAudio, uploadImage } from "./upload";
 
 vi.mock("@/lib/api/generated/uploads/uploads", () => ({
   createUpload: vi.fn(),
@@ -123,5 +124,30 @@ describe("uploadImage", () => {
       ok: false,
       code: undefined,
     });
+  });
+});
+
+describe("uploadAudio", () => {
+  it("kind を audio にし、録音した形式を申告して PUT する", async () => {
+    vi.mocked(createUpload).mockResolvedValue(ticketResponse());
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+    const audio: EncodedAudio = {
+      blob: new Blob([new Uint8Array(20)], { type: "audio/mp4" }),
+      contentType: "audio/mp4",
+      durationMs: 3000,
+    };
+
+    await expect(uploadAudio(audio)).resolves.toEqual({
+      ok: true,
+      path: ticket.path,
+    });
+    expect(createUpload).toHaveBeenCalledWith({
+      kind: "audio",
+      content_type: "audio/mp4",
+      size_bytes: 20,
+    });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init?.body).toBe(audio.blob);
+    expect(init?.headers).toEqual({ "Content-Type": "audio/mp4" });
   });
 });

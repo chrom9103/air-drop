@@ -51,3 +51,8 @@ export const IMAGE_QUALITY_STEPS = [0.8, 0.7, 0.6, 0.5] as const;
 export const IMAGE_TARGET_BYTES = 150 * 1024;
 // アップロード（署名付き URL への PUT）を待つ長さ（ミリ秒）。
 export const UPLOAD_TIMEOUT_MS = 30_000;
+
+// 音声（FE-13）。長さ（15 秒）・ビットレート・上限は要件定義書と DEC-08 の値で、lib/post/audio.ts に置く。
+
+// 録音中の経過時間の表示を更新する間隔（ミリ秒）。
+export const RECORDING_TICK_MS = 200;
