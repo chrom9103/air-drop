@@ -28,6 +28,8 @@ export * from "./o2Tank";
 export * from "./placeRequest";
 export * from "./placeResult";
 export * from "./position";
+export * from "./reportRequest";
+export * from "./reportRequestReason";
 export * from "./uploadRequest";
 export * from "./uploadRequestKind";
 export * from "./uploadTicket";

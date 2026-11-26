@@ -14,7 +14,7 @@
 //	catches.go  API-07  GET /v1/me/catches（queries/drop_catches.sql）
 //	report.go   API-08  POST /v1/drops/{id}/reports（queries/reports.sql）
 //
-// 今あるのは drop.go・view.go・place.go・read.go・o2.go・mine.go・catches.go。ほかのファイルは、各タスクの骨組み（API-xx-0）で作る。
+// 上の表のファイルは、すべて各タスクの骨組み（API-xx-0）で作ってある。
 package drop
 
 import (
@@ -65,4 +65,5 @@ func (h *Handler) Register(api huma.API) {
 	h.registerO2(api)
 	h.registerMine(api)
 	h.registerCatches(api)
+	h.registerReport(api)
 }
