@@ -198,7 +198,7 @@ export const getDeleteDropUrl = (id: string) => {
 };
 
 /**
- * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。他人の Drop は 403 forbidden、存在しない Drop は 404 not_found。削除すると、地図の光の粒・拾った記録・O2・通報の記録も消え、画像・音声のファイルは削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。消せるのは、表示中で寿命が残っている自分の Drop だけ。他人の Drop・非表示になった自分の Drop・寿命が尽きた自分の Drop は 403 forbidden、存在しない Drop は 404 not_found。削除すると、地図の光の粒・拾った記録・O2・通報の記録も消え、画像・音声のファイルは削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
  * @summary 自分の Drop を削除する
  */
 export const deleteDrop = async (

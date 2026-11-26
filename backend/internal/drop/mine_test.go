@@ -2,13 +2,18 @@ package drop
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/chrom9103/air-drop/backend/internal/database"
 	"github.com/chrom9103/air-drop/backend/internal/location"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/storage"
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
 )
@@ -108,4 +113,87 @@ func TestListMyDrops_Empty(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"items":[]`) {
 		t.Errorf("body = %s, want items が空の配列", rec.Body.String())
 	}
+}
+
+// del は、f.user として Drop を消す。
+func (f *catchesFixture) del(id string) *httptest.ResponseRecorder {
+	f.t.Helper()
+	api := newTestAPIWith(f.t, f.tx, &fakeSigner{}, func(h *Handler) { h.now = func() time.Time { return f.now } })
+	return testutil.Send(f.t, api, testutil.Request{Method: http.MethodDelete, Path: "/v1/drops/" + id, UserID: f.user})
+}
+
+func dropExists(t *testing.T, tx pgx.Tx, id string) bool {
+	t.Helper()
+	return count(t, tx, `select count(*) from public.drops where id = $1::uuid`, id) > 0
+}
+
+// 自分の表示中の Drop を消すと 204 で本文なし。drops の行が消え、地図の粒・拾った記録は連鎖で消え、
+// 画像・音声のパスは storage_cleanup に入る（DB-09 のトリガー）。
+func TestDeleteMyDrop(t *testing.T) {
+	f := newCatchesFixture(t)
+	image := storage.NewObjectPath(f.user, "webp")
+	audio := storage.NewObjectPath(f.user, "ogg")
+	id := f.myDrop(testutil.DropSpec{ImagePath: image, AudioPath: audio, AudioDurationMS: 3000})
+	catcher := testutil.CreateUser(t, f.tx)
+	insertCatch(t, f.tx, catcher.Bytes, uuid.MustParse(id))
+
+	rec := f.del(id)
+
+	testutil.ExpectStatus(t, rec, http.StatusNoContent)
+	if rec.Body.Len() != 0 {
+		t.Errorf("body = %q, want 本文なし", rec.Body.String())
+	}
+	if dropExists(t, f.tx, id) {
+		t.Fatal("drops の行が残っています")
+	}
+	if n := count(t, f.tx, `select count(*) from public.drop_markers where drop_id = $1::uuid`, id); n != 0 {
+		t.Errorf("drop_markers = %d, want 0", n)
+	}
+	if n := count(t, f.tx, `select count(*) from public.catches where drop_id = $1::uuid`, id); n != 0 {
+		t.Errorf("catches = %d, want 0", n)
+	}
+	for _, file := range []struct{ name, path string }{{"画像", image}, {"音声", audio}} {
+		if n := count(t, f.tx, `select count(*) from public.storage_cleanup where path = $1`, file.path); n != 1 {
+			t.Errorf("storage_cleanup に%sのパスが %d 件（want 1）", file.name, n)
+		}
+	}
+}
+
+// 消せない Drop は 403 forbidden で、行は残す。他人の Drop（拾っていても）、非表示になった自分の Drop、寿命が尽きた自分の Drop。
+func TestDeleteMyDrop_Forbidden(t *testing.T) {
+	tests := []struct {
+		name string
+		make func(f *catchesFixture) string
+	}{
+		{"他人の Drop", func(f *catchesFixture) string {
+			return testutil.CreateDrop(f.t, f.tx, testutil.DropSpec{Author: testutil.CreateUser(f.t, f.tx)}).String()
+		}},
+		{"拾った他人の Drop", func(f *catchesFixture) string {
+			return f.caughtDrop(testutil.DropSpec{}).String()
+		}},
+		{"非表示になった自分の Drop", func(f *catchesFixture) string {
+			return f.myDrop(testutil.DropSpec{Hidden: true})
+		}},
+		{"寿命が尽きた自分の Drop", func(f *catchesFixture) string {
+			return f.myDrop(testutil.DropSpec{ExpiresIn: -time.Minute})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newCatchesFixture(t)
+			id := tt.make(f)
+
+			testutil.ExpectProblem(t, f.del(id), problem.Forbidden)
+			if !dropExists(t, f.tx, id) {
+				t.Error("消せない Drop の行が消えています")
+			}
+		})
+	}
+}
+
+// 存在しない Drop は 404 not_found。
+func TestDeleteMyDrop_NotFound(t *testing.T) {
+	f := newCatchesFixture(t)
+
+	testutil.ExpectProblem(t, f.del(uuid.NewString()), problem.NotFound)
 }

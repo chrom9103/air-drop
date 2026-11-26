@@ -11,6 +11,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteMyDrop = `-- name: DeleteMyDrop :one
+with target as (
+  select d.id
+  from public.drops d
+  where d.id = $1
+  for update
+),
+deleted as (
+  delete from public.drops x
+  where x.id = $1
+    and x.author_id = $2
+    and x.status = 'active'
+    and x.expires_at > $3::timestamptz
+  returning x.id
+)
+select
+  exists(select 1 from target)::bool as found,
+  exists(select 1 from deleted)::bool as deleted
+`
+
+type DeleteMyDropParams struct {
+	DropID pgtype.UUID
+	UserID pgtype.UUID
+	Now    pgtype.Timestamptz
+}
+
+type DeleteMyDropRow struct {
+	Found   bool
+	Deleted bool
+}
+
+// 利用者が置いた、表示中で寿命が残っている Drop を消す（docs/api/v1/drops.md の DELETE /v1/drops/{id}）。
+// found は Drop の行があったか、deleted は消したか。found が true で deleted が false なら、消せない Drop
+// （他人の Drop、非表示になった自分の Drop、寿命が尽きた自分の Drop。403 forbidden）。found が false なら 404 not_found。
+// 確かめてから消すまでの間に状態が変わらないよう、行を for update でロックし、1つの文で行う。
+// drops の行を消すと、drop_markers・catches・o2_events・reports は連鎖で消え、画像・音声のパスは
+// トリガー（drops_enqueue_cleanup、DB-09）が storage_cleanup に入れる。時刻は Go から渡す。
+func (q *Queries) DeleteMyDrop(ctx context.Context, arg DeleteMyDropParams) (DeleteMyDropRow, error) {
+	row := q.db.QueryRow(ctx, deleteMyDrop, arg.DropID, arg.UserID, arg.Now)
+	var i DeleteMyDropRow
+	err := row.Scan(&i.Found, &i.Deleted)
+	return i, err
+}
+
 const listMyDrops = `-- name: ListMyDrops :many
 
 select
