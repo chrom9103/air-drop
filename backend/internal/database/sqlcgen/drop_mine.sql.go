@@ -48,6 +48,7 @@ type DeleteMyDropRow struct {
 // 確かめてから消すまでの間に状態が変わらないよう、行を for update でロックし、1つの文で行う。
 // drops の行を消すと、drop_markers・catches・o2_events・reports は連鎖で消え、画像・音声のパスは
 // トリガー（drops_enqueue_cleanup、DB-09）が storage_cleanup に入れる。時刻は Go から渡す。
+// delete の表に別名（x）を付けて列を修飾するのは、付けないと sqlc が列を判別できない（ambiguous になる）ため。
 func (q *Queries) DeleteMyDrop(ctx context.Context, arg DeleteMyDropParams) (DeleteMyDropRow, error) {
 	row := q.db.QueryRow(ctx, deleteMyDrop, arg.DropID, arg.UserID, arg.Now)
 	var i DeleteMyDropRow
