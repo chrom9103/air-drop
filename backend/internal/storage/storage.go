@@ -209,7 +209,7 @@ func (c *Client) do(ctx context.Context, op, method, path string, body, out any)
 	if err != nil {
 		return fmt.Errorf("storage: %s failed: %w", op, stripURL(err))
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		return fmt.Errorf("storage: %s failed: read response: %w", op, stripURL(err))

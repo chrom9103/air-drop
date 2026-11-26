@@ -77,7 +77,7 @@ func (c *Client) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return fmt.Errorf("authadmin: %s failed: %w", op, stripURL(err))
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	// 応答本文は使わない。接続を使い回せるよう、上限まで読み捨てる。
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 	switch {

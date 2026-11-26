@@ -25,7 +25,7 @@ const StatusClientClosedRequest = 499
 // apiconfig.UseMiddleware で付ける。
 func Configure(config *huma.Config) {
 	config.Transformers = append([]huma.Transformer{Transform}, config.Transformers...)
-	config.OpenAPI.OnAddOperation = append(config.OpenAPI.OnAddOperation, DocumentRequestErrors)
+	config.OnAddOperation = append(config.OnAddOperation, DocumentRequestErrors)
 }
 
 // writeState は、Transform が決めたステータスを、Middleware が付けた statusContext に伝える。

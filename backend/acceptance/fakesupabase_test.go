@@ -212,7 +212,7 @@ func fetchJWKS(t *testing.T, url string) []byte {
 	if err != nil {
 		t.Fatalf("テスト用の JWKS を取れません: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("テスト用の JWKS を読めません（status = %d）: %v", resp.StatusCode, err)
