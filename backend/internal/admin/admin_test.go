@@ -28,7 +28,7 @@ func newTestAPI(t *testing.T) humatest.TestAPI {
 }
 
 // TestOpenAPI_Operations は、3つの操作が admin のタグと決めた operationId で OpenAPI に載り、
-// 固有のエラー（resolve・delete：404）が宣言されていることを確かめる。
+// 固有のエラー（resolve：404・409、delete：404）が宣言されていることを確かめる。
 func TestOpenAPI_Operations(t *testing.T) {
 	paths := newTestAPI(t).OpenAPI().Paths
 	tests := []struct {
@@ -38,7 +38,7 @@ func TestOpenAPI_Operations(t *testing.T) {
 		errors []int
 	}{
 		{"GET /v1/admin/reports", paths["/v1/admin/reports"].Get, "list-reports", nil},
-		{"POST /v1/admin/reports/{id}/resolve", paths["/v1/admin/reports/{id}/resolve"].Post, "resolve-report", []int{http.StatusNotFound}},
+		{"POST /v1/admin/reports/{id}/resolve", paths["/v1/admin/reports/{id}/resolve"].Post, "resolve-report", []int{http.StatusNotFound, http.StatusConflict}},
 		{"DELETE /v1/admin/drops/{id}", paths["/v1/admin/drops/{id}"].Delete, "delete-drop-as-admin", []int{http.StatusNotFound}},
 	}
 	for _, tt := range tests {
@@ -61,8 +61,8 @@ func TestOpenAPI_Operations(t *testing.T) {
 	}
 }
 
-// TestOpenAPI_NoContent は、resolve・delete の成功が仮の 204 No Content（本文なし）で OpenAPI に載ることを確かめる
-// （docs/api/v1/admin.md では未定）。
+// TestOpenAPI_NoContent は、resolve・delete の成功が 204 No Content（本文なし）で OpenAPI に載ることを確かめる
+// （docs/api/v1/admin.md）。
 func TestOpenAPI_NoContent(t *testing.T) {
 	paths := newTestAPI(t).OpenAPI().Paths
 	for name, op := range map[string]*huma.Operation{

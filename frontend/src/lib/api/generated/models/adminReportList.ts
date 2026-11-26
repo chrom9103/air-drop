@@ -9,6 +9,6 @@ import type { AdminReportItem } from "./adminReportItem";
 export interface AdminReportList {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** 通報 */
+  /** 通報。通報された時刻の新しい順 */
   items: AdminReportItem[];
 }

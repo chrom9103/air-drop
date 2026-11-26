@@ -7,6 +7,6 @@
 import type { ListReportsStatus } from "./listReportsStatus";
 
 export type ListReportsParams = {
-  /** 通報の状態で絞る（open：未対応、dismissed：問題なし、actioned：非表示にした） */
+  /** 通報の状態で絞る（open：未対応、dismissed：問題なし、actioned：非表示にした）。省略したら、すべての状態を返す */
   status?: ListReportsStatus;
 };

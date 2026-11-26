@@ -55,7 +55,7 @@ type adminDrop struct {
 	ImageURL    *string `json:"image_url" doc:"画像の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない"`
 	AudioURL    *string `json:"audio_url" doc:"音声の読み取り用の署名付き URL。ないときは null。秘密情報なので、ログに出さない"`
 	Status      string  `json:"status" enum:"active,hidden" doc:"Drop の状態（active：表示中、hidden：非表示）"`
-	ReportCount int32   `json:"report_count" doc:"この Drop への通報の数"`
+	ReportCount int32   `json:"report_count" doc:"この Drop への未対応（open）の通報の数"`
 }
 
 // adminReportItem は、通報の一覧の項目。型名は OpenAPI のスキーマ名（AdminReportItem）になる。
@@ -69,11 +69,11 @@ type adminReportItem struct {
 }
 
 type adminReportList struct {
-	Items []adminReportItem `json:"items" nullable:"false" doc:"通報"`
+	Items []adminReportItem `json:"items" nullable:"false" doc:"通報。通報された時刻の新しい順"`
 }
 
 type listReportsInput struct {
-	Status string `query:"status" enum:"open,dismissed,actioned" doc:"通報の状態で絞る（open：未対応、dismissed：問題なし、actioned：非表示にした）"`
+	Status string `query:"status" enum:"open,dismissed,actioned" doc:"通報の状態で絞る（open：未対応、dismissed：問題なし、actioned：非表示にした）。省略したら、すべての状態を返す"`
 }
 
 type listReportsOutput struct {
@@ -87,7 +87,8 @@ func (h *Handler) registerListReports(api huma.API) {
 		Path:        "/v1/admin/reports",
 		Summary:     "通報の一覧",
 		Description: "管理者だけが使える（管理者でなければ 403 forbidden）。" +
-			"通報と、通報された Drop（投稿者の ID と正確な位置は含まない）を返す。status で通報の状態を絞れる。",
+			"通報と、通報された Drop（投稿者の ID と正確な位置は含まない）を、通報された時刻の新しい順に返す。" +
+			"status で通報の状態を絞れる（省略したらすべて）。件数の上限はない。report_count は、その Drop への未対応の通報の数。",
 		Tags: []string{"admin"},
 	}, auth.Admin), h.listReports)
 }
@@ -95,8 +96,8 @@ func (h *Handler) registerListReports(api huma.API) {
 // listReports は、通報の一覧を返す（API-09-1 で書く）。
 //
 // TODO(API-09-1)：
-//   - status を省略したときの扱い（すべての状態を返すと推定）、並び順、件数の上限を決める
-//   - report_count の数え方（その Drop への通報のすべてか、未対応だけか）を決める
+//   - status を省略したら、すべての状態を返す。並びは created_at の新しい順。件数の上限は設けない（#179）
+//   - report_count は、その Drop への未対応（open）の通報の数（自動で非表示にするしきい値と同じ数え方。#179）
 //   - 画像・音声の署名付き URL は、DB のトランザクションの外でまとめて発行する（h.signer.SignReadMany。drop パッケージの view と同じ）
 //   - 通報がなければ items は空の配列（null にしない）
 func (h *Handler) listReports(_ context.Context, _ *listReportsInput) (*listReportsOutput, error) {
@@ -118,8 +119,7 @@ type resolveReportInput struct {
 }
 
 func (h *Handler) registerResolveReport(api huma.API) {
-	// 成功時のレスポンスは未定（docs/api/v1/admin.md）なので、仮で 204 No Content（本文なし）にする。
-	// 存在しない通報は 404 not_found（推定。acceptance/provisional_test.go の presumedAdminMissingCode）。
+	// 成功は 204 No Content（本文なし）。存在しない通報は 404 not_found、対応済みの通報は 409 already_resolved（docs/api/v1/admin.md）。
 	huma.Register(api, auth.Require(huma.Operation{
 		OperationID:   "resolve-report",
 		Method:        http.MethodPost,
@@ -127,11 +127,13 @@ func (h *Handler) registerResolveReport(api huma.API) {
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "通報に対応する",
 		Description: "管理者だけが使える（管理者でなければ 403 forbidden）。" +
-			"hide なら Drop を非表示にし、同じ Drop への未対応の通報をまとめて actioned にする。dismiss なら、その通報を問題なしにする。" +
-			"対応した管理者と時刻を記録する。存在しない通報は 404 not_found。" +
-			"成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
+			"hide なら Drop を非表示にし（すでに非表示でも受け付ける）、同じ Drop への未対応の通報をまとめて actioned にする。" +
+			"dismiss なら、その通報を問題なしにする。Drop が非表示（通報で自動で非表示になったもの）なら、同じ Drop への未対応の通報も" +
+			"まとめて問題なしにし、寿命が残っていれば Drop を表示に戻す。" +
+			"対応した管理者と時刻を記録する。存在しない通報は 404 not_found、対応済みの通報は 409 already_resolved。" +
+			"成功は 204 No Content（本文なし）。",
 		Tags:   []string{"admin"},
-		Errors: []int{http.StatusNotFound},
+		Errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, auth.Admin), h.resolveReport)
 }
 
@@ -139,11 +141,13 @@ func (h *Handler) registerResolveReport(api huma.API) {
 //
 // TODO(API-09-2)：
 //   - 管理者の利用者 ID を auth.UserID で取り出し、reviewed_by に入れる。reviewed_at は h.now() を Go から渡す
+//   - 存在しない通報は 404 not_found。対応済み（dismissed・actioned）の通報は 409 already_resolved で、何も変えない
 //   - hide：Drop を非表示（status = hidden、hidden_at）にし、同じ Drop への未対応の通報をまとめて actioned にする。
-//     地図の光の粒は DB のトリガーが消す
-//   - dismiss：その通報を dismissed にする。Drop は表示したまま
-//   - 存在しない通報は 404 not_found（推定）
-//   - 対応済みの通報にもう一度対応したとき、Drop がすでに非表示・削除済みのときの扱いを決める（仕様書に書かれていない）
+//     すでに非表示なら hidden_at は最初の時刻のまま残し、通報だけを actioned にする。地図の光の粒は DB のトリガーが消す
+//   - dismiss：その通報を dismissed にする。Drop が表示中なら、Drop は表示したまま
+//   - dismiss で Drop が非表示なら（通報で自動で非表示になったもの）、同じ Drop への未対応の通報もまとめて dismissed にし、
+//     寿命が残っていれば status = active・hidden_at = null に戻す。寿命は延ばさない。過ぎていれば戻さない（定期の削除で消える）。
+//     光の粒は DB のトリガーが作り直す（DB-13）
 func (h *Handler) resolveReport(_ context.Context, _ *resolveReportInput) (*struct{}, error) {
 	return nil, huma.Error501NotImplemented("not implemented")
 }
@@ -156,8 +160,7 @@ type deleteDropInput struct {
 }
 
 func (h *Handler) registerDeleteDrop(api huma.API) {
-	// 成功時のレスポンスは未定（docs/api/v1/admin.md）なので、仮で 204 No Content（本文なし）にする（DELETE /v1/drops/{id} と同じ）。
-	// 存在しない Drop は 404 not_found（推定。acceptance/provisional_test.go の presumedAdminMissingCode）。
+	// 成功は 204 No Content（本文なし。DELETE /v1/drops/{id} と同じ）。存在しない Drop は 404 not_found（docs/api/v1/admin.md）。
 	huma.Register(api, auth.Require(huma.Operation{
 		OperationID:   "delete-drop-as-admin",
 		Method:        http.MethodDelete,
@@ -165,8 +168,8 @@ func (h *Handler) registerDeleteDrop(api huma.API) {
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Drop を削除する（管理者）",
 		Description: "管理者だけが使える（管理者でなければ 403 forbidden）。" +
-			"通報がなくても Drop を削除する。存在しない Drop は 404 not_found。" +
-			"成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
+			"通報がなくても Drop を削除する。寿命が尽きて定期の削除を待っているもの・非表示のものも削除する。" +
+			"存在しない Drop は 404 not_found。成功は 204 No Content（本文なし）。",
 		Tags:   []string{"admin"},
 		Errors: []int{http.StatusNotFound},
 	}, auth.Admin), h.deleteDrop)
@@ -175,9 +178,9 @@ func (h *Handler) registerDeleteDrop(api huma.API) {
 // deleteDrop は、管理者として Drop を削除する（API-09-3 で書く）。
 //
 // TODO(API-09-3)：
-//   - drops の行を消す。拾った記録・O2・通報は連鎖で消え、画像・音声のパスは DB のトリガー
+//   - drops の行を、状態（非表示）や寿命にかかわらず消す（#181）。拾った記録・O2・通報は連鎖で消え、画像・音声のパスは DB のトリガー
 //     （drops_enqueue_cleanup、DB-09）が storage_cleanup に入れるので、ここで Storage を呼ばなくてよい
-//   - 存在しない Drop は 404 not_found（推定）
+//   - 行がなければ 404 not_found
 func (h *Handler) deleteDrop(_ context.Context, _ *deleteDropInput) (*struct{}, error) {
 	return nil, huma.Error501NotImplemented("not implemented")
 }

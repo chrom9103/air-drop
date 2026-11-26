@@ -26,7 +26,7 @@ export interface AdminDrop {
    * @nullable
    */
   image_url: string | null;
-  /** この Drop への通報の数 */
+  /** この Drop への未対応（open）の通報の数 */
   report_count: number;
   /** Drop の状態（active：表示中、hidden：非表示） */
   status: AdminDropStatus;

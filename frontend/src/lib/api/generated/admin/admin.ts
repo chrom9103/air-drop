@@ -98,7 +98,7 @@ export const getDeleteDropAsAdminUrl = (id: string) => {
 };
 
 /**
- * 管理者だけが使える（管理者でなければ 403 forbidden）。通報がなくても Drop を削除する。存在しない Drop は 404 not_found。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * 管理者だけが使える（管理者でなければ 403 forbidden）。通報がなくても Drop を削除する。寿命が尽きて定期の削除を待っているもの・非表示のものも削除する。存在しない Drop は 404 not_found。成功は 204 No Content（本文なし）。
  * @summary Drop を削除する（管理者）
  */
 export const deleteDropAsAdmin = async (
@@ -174,7 +174,7 @@ export const getListReportsUrl = (params?: ListReportsParams) => {
 };
 
 /**
- * 管理者だけが使える（管理者でなければ 403 forbidden）。通報と、通報された Drop（投稿者の ID と正確な位置は含まない）を返す。status で通報の状態を絞れる。
+ * 管理者だけが使える（管理者でなければ 403 forbidden）。通報と、通報された Drop（投稿者の ID と正確な位置は含まない）を、通報された時刻の新しい順に返す。status で通報の状態を絞れる（省略したらすべて）。件数の上限はない。report_count は、その Drop への未対応の通報の数。
  * @summary 通報の一覧
  */
 export const listReports = async (
@@ -212,6 +212,11 @@ export type resolveReportResponse404 = {
   status: 404;
 };
 
+export type resolveReportResponse409 = {
+  data: ApiError;
+  status: 409;
+};
+
 export type resolveReportResponse429 = {
   data: ApiError;
   status: 429;
@@ -230,6 +235,7 @@ export type resolveReportResponseError = (
   | resolveReportResponse401
   | resolveReportResponse403
   | resolveReportResponse404
+  | resolveReportResponse409
   | resolveReportResponse429
   | resolveReportResponse500
 ) & {
@@ -244,7 +250,7 @@ export const getResolveReportUrl = (id: number) => {
 };
 
 /**
- * 管理者だけが使える（管理者でなければ 403 forbidden）。hide なら Drop を非表示にし、同じ Drop への未対応の通報をまとめて actioned にする。dismiss なら、その通報を問題なしにする。対応した管理者と時刻を記録する。存在しない通報は 404 not_found。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * 管理者だけが使える（管理者でなければ 403 forbidden）。hide なら Drop を非表示にし（すでに非表示でも受け付ける）、同じ Drop への未対応の通報をまとめて actioned にする。dismiss なら、その通報を問題なしにする。Drop が非表示（通報で自動で非表示になったもの）なら、同じ Drop への未対応の通報もまとめて問題なしにし、寿命が残っていれば Drop を表示に戻す。対応した管理者と時刻を記録する。存在しない通報は 404 not_found、対応済みの通報は 409 already_resolved。成功は 204 No Content（本文なし）。
  * @summary 通報に対応する
  */
 export const resolveReport = async (
