@@ -161,12 +161,13 @@ Goは1.27.3を使います（`go.mod` で指定）。手元のGoが古くても�
 | :--- | :--- |
 | 起動 | `go run ./cmd/api`（死活監視は `GET /health`）。frontend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
 | 静的検査 | `go vet ./...` |
+| Lint | `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run`（設定は `.golangci.yaml`。CIと同じ版を使う） |
 | テスト | `go test ./...` |
 | ビルド | `go build ./...` |
 | コンテナのビルド | `docker build -t airdrop-api .` |
 | sqlcの生成 | リポジトリ直下で `docker run --rm -v "${PWD}:/src" -w /src/backend sqlc/sqlc:1.30.0 generate`（CIは `.github/workflows/sqlc.yaml`） |
 
-CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、テスト、ビルドを行います。Goの版は `go.mod` から読みます。
+CI（`.github/workflows/backend.yaml`）でも、`backend/` かワークフロー自身を変えたPRとmainへのpushで、`go vet`、golangci-lint、テスト、ビルドを行います。Goの版は `go.mod` から読みます。
 
 ### 統合テスト
 

@@ -1,0 +1,15 @@
+# golangci-lint の設定（CI は .github/workflows/backend.yaml で実行する）。
+# 有効にするのは標準の組み合わせ（errcheck・govet・ineffassign・staticcheck・unused）だけにする。
+version: "2"
+
+run:
+  # 受け入れテスト（backend/acceptance）も検査の対象にする
+  build-tags:
+    - acceptance
+
+linters:
+  default: standard
+  exclusions:
+    # sqlc が生成したコードは検査しない
+    paths:
+      - internal/database/sqlcgen
