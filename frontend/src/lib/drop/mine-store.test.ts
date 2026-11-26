@@ -186,6 +186,16 @@ describe("remove", () => {
     expect(deps.deleteDrop).toHaveBeenCalledTimes(1);
   });
 
+  it("一覧にない行は送らない（もう消した行をもう一度消そうとしたときなど）", async () => {
+    const { store, deps, deletes } = await loaded();
+    const done = store.remove(ID_A);
+    deletes[0].resolve({ ok: true });
+    await done;
+    await store.remove(ID_A);
+    await store.remove("00000000-0000-4000-8000-00000000000c");
+    expect(deps.deleteDrop).toHaveBeenCalledTimes(1);
+  });
+
   it("403 forbidden・404 は行を消して知らせる", async () => {
     const { store, deps, deletes } = await loaded();
     const done = store.remove(ID_A);

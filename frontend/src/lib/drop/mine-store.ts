@@ -147,6 +147,8 @@ export function createMyDropsStore(deps: MyDropsDeps): MyDropsStore {
       }
     },
     async remove(id) {
+      // 一覧にない行（もう消した・寿命が尽きた）は送らない。削除している途中も送らない。
+      if (!state.items?.some((item) => item.id === id)) return;
       if (state.rows.get(id)?.kind === "deleting") return;
       setRow(id, { kind: "deleting" });
       const started = generation;

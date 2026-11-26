@@ -29,6 +29,8 @@ import { SortMenu } from "./sort-menu";
 type Props = {
   // ?sheet=mine を開いているか。
   open: boolean;
+  // 上に B4（?drop=<id>）が重なっているか。
+  covered: boolean;
   // 削除の確かめ（?confirm=delete）を開いているか。
   confirmOpen: boolean;
   onClose: () => void;
@@ -52,6 +54,7 @@ type Props = {
 // 非表示の Drop は API が返さないので、出さない（#225）。表示名は出さない（すべて自分のため）。
 export function MineSheet({
   open,
+  covered,
   confirmOpen,
   onClose,
   onSelectTab,
@@ -77,6 +80,7 @@ export function MineSheet({
   const [notice, showNotice] = useTimedMessage(LIST_NOTICE_MS);
   const drops = useMyDrops({
     open,
+    covered,
     position,
     online,
     onLoginRequired,
@@ -92,7 +96,15 @@ export function MineSheet({
   const items = sorting.items;
 
   // 削除を確かめている行。リロードではモーダルを開き直さないので（use-overlay.ts）、メモリにだけ持つ。
+  // 閉じたら消す。閉じると履歴を戻るので、進むボタンで ?confirm=delete がまた開くことがあるため。
+  // 今の一覧にない行（削除した・寿命が尽きた）の確かめは出さない。
   const [target, setTarget] = useState<DropListItem | null>(null);
+  const confirmTarget =
+    target && items?.some((item) => item.id === target.id) ? target : null;
+  function closeConfirm() {
+    setTarget(null);
+    onCloseConfirm();
+  }
 
   const sortMenu = (disabled: boolean) => (
     <SortMenu
@@ -169,12 +181,12 @@ export function MineSheet({
         )}
       </ListSheet>
       <DeleteConfirm
-        open={open && confirmOpen && target !== null}
-        target={target}
-        onCancel={onCloseConfirm}
+        open={open && confirmOpen && confirmTarget !== null}
+        target={confirmTarget}
+        onCancel={closeConfirm}
         onDelete={() => {
-          onCloseConfirm();
-          if (target) drops.remove(target.id);
+          closeConfirm();
+          if (confirmTarget) drops.remove(confirmTarget.id);
         }}
       />
       <ListToast message={notice} />

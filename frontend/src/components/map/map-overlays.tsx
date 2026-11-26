@@ -196,6 +196,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
       {/* 一覧から開いた B4 が上に出るよう、Drop のシートより先に置く。 */}
       <MineSheet
         open={mineOpen}
+        covered={overlay.dropId !== null}
         confirmOpen={overlay.confirm === "delete"}
         onClose={() => overlay.close("sheet")}
         onSelectTab={(sheet) => overlay.returnToSheet(sheet)}
