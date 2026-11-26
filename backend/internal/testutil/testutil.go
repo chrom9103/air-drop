@@ -106,3 +106,28 @@ func CreateUser(t testing.TB, tx pgx.Tx) pgtype.UUID {
 	}
 	return id
 }
+
+// Pool は、パッケージのテストで共有する接続プールを返す。
+// ふつうの統合テストは NewTx を使い、データをコミットしない。Pool は、同時に動く2つのトランザクションを
+// 確かめるテスト（行ロックなど）のように、コミットしないと再現できないものだけが使う。
+// コミットしたデータは、CleanupUsers で必ず消す。開発用 Supabase は共有で、drop_markers は Realtime で配信されるので、
+// テストの Drop がしばらく地図に出ることがある。
+func Pool(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	return sharedPool(t)
+}
+
+// CleanupUsers は、テストの終わりに、auth.users から利用者 ids を消す。
+// profiles と、そこにつながる行（drops・drop_markers・catches・o2_events・user_last_positions など）も cascade で消える。
+// コミットする前に呼んでおけば、テストが途中で失敗しても消える。
+func CleanupUsers(t testing.TB, ids ...pgtype.UUID) {
+	t.Helper()
+	p := sharedPool(t)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+		defer cancel()
+		if _, err := p.Exec(ctx, `delete from auth.users where id = any($1)`, ids); err != nil {
+			t.Errorf("testutil: delete committed users: %v", err)
+		}
+	})
+}
