@@ -54,9 +54,9 @@ export type deleteMeResponse401 = {
   status: 401;
 };
 
-export type deleteMeResponse403 = {
+export type deleteMeResponse404 = {
   data: ApiError;
-  status: 403;
+  status: 404;
 };
 
 export type deleteMeResponse429 = {
@@ -74,7 +74,7 @@ export type deleteMeResponseSuccess = deleteMeResponse204 & {
 };
 export type deleteMeResponseError = (
   | deleteMeResponse401
-  | deleteMeResponse403
+  | deleteMeResponse404
   | deleteMeResponse429
   | deleteMeResponse500
 ) & {
@@ -88,7 +88,7 @@ export const getDeleteMeUrl = () => {
 };
 
 /**
- * ガイドラインに同意してから使える（未同意なら 403 guidelines_required。未同意で使えるようにするかは未決）。Supabase の管理 API で利用者を削除し、連鎖削除でその人のデータをすべて消す。画像・音声のファイルは、削除待ちに入れて後で消す。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * ログインしていれば使える（ガイドラインに未同意でもよい）。Supabase の管理 API で利用者を削除し、連鎖削除でその人のデータをすべて消す。画像・音声のファイルは、削除待ちに入れて後で消す。すでに利用者が消えていれば 404 not_found（別の端末から同時に退会したときなど）。成功は 204 No Content（本文なし）。
  * @summary アカウントを削除する
  */
 export const deleteMe = async (

@@ -5,7 +5,7 @@ package acceptance
 // API-10: アカウント削除（docs/api/v1/me.md の DELETE /v1/me）
 //   DELETE /v1/me
 //
-// ガイドラインに未同意の利用者に使わせるかは未決なので、未同意のときの 403 は確かめない。
+// ガイドラインに未同意の利用者も退会できる（#183 で決めた）。
 // Supabase の管理 API による利用者の削除は、偽の Supabase（fakeSupabase）が受け、テストのトランザクションで
 // auth.users の行を消す（連鎖削除でその人のデータが消える）。
 
@@ -87,4 +87,22 @@ func (h *harness) storageCleanupHas(path string) bool {
 		return false
 	}
 	return h.count(`select count(*) from public.storage_cleanup where path = $1`, path) > 0
+}
+
+// ガイドラインに未同意の利用者も退会できる（#183）。
+func TestAPI10_DeleteAccountUnagreed(t *testing.T) {
+	h := newHarness(t)
+	me := h.newUser()
+
+	expect2xx(t, h.as(me, http.MethodDelete, "/v1/me", nil))
+
+	if !slices.Contains(h.fake.DeletedUsers(), me.ID) {
+		t.Fatal("Supabase の管理 API で利用者を削除していません")
+	}
+	if n := h.count(`select count(*) from auth.users where id = $1::uuid`, me.ID); n != 0 {
+		t.Error("auth.users の行が残っています")
+	}
+	if n := h.count(`select count(*) from public.profiles where id = $1::uuid`, me.ID); n != 0 {
+		t.Error("profiles の行が残っています")
+	}
 }
