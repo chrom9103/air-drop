@@ -2,21 +2,27 @@ package drop
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
+	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/location"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
 )
 
 // 自分の Drop（API-06。docs/api/v1/me.md の GET /v1/me/drops、docs/api/v1/drops.md の DELETE /v1/drops/{id}）。
 // SQL は backend/queries/drop_mine.sql に書く。
 //
 // API-06-0 で骨組み（入出力の型、登録）を作り、処理は子Issueごとに書く。
-//   - API-06-1（#172）：listMyDrops（まだ 501 を返す）
+//   - API-06-1（#172）：listMyDrops
 //   - API-06-2（#173）：deleteDrop（まだ 501 を返す）
-// 一覧の項目（dropListItem）とクエリの位置（positionQuery）は view.go にあり、GET /v1/me/catches（API-07）と共通にする。
+// 一覧の項目（DropListItem、行からの変換 listItem）とクエリの位置（positionQuery）は view.go にあり、
+// GET /v1/me/catches（API-07）と共通にする。
 
 // myDropsInput は、GET /v1/me/drops のクエリ。GET /v1/me/catches（catchesInput）と同じで、位置は任意、渡すなら3つとも渡す。
 // 共通の構造体に埋め込むと Huma がタグを検証しないので、ここに直接書く（catches.go の catchesInput と同じ）。
@@ -36,18 +42,11 @@ func (in *myDropsInput) Resolve(ctx huma.Context) []error {
 	return errs
 }
 
-// myDropItem は、自分の Drop の一覧の1件。型名は OpenAPI のスキーマ名（MyDropItem）になる。
-// GET /v1/me/catches の項目（dropListItem）に、status を足した形（docs/api/v1/me.md）。
-// レスポンスの型は埋め込んでも Huma がスキーマに平らに展開する（入力のタグの検証とは違う）。
-type myDropItem struct {
-	DropListItem
-	Status string `json:"status" enum:"active,hidden" doc:"active（表示中）か hidden（通報などで非表示）"`
-}
-
 // myDropList は、GET /v1/me/drops のレスポンス。型名は OpenAPI のスキーマ名（MyDropList）になる。
-// items は catchList と同じく null を許さない配列にする。空のときも、ハンドラーは空のスライス（[]myDropItem{}）を入れる。
+// 項目は GET /v1/me/catches と同じ DropListItem。非表示の Drop は返さないので、status は持たない（docs/api/v1/me.md）。
+// items は catchList と同じく null を許さない配列にする。空のときも、ハンドラーは空のスライス（[]DropListItem{}）を入れる。
 type myDropList struct {
-	Items []myDropItem `json:"items" nullable:"false" doc:"自分の Drop。寿命が残っているものだけを、残り寿命が短い順に並べる。非表示のものも含む"`
+	Items []DropListItem `json:"items" nullable:"false" doc:"自分の Drop。表示中で寿命が残っているものだけを、残り寿命が短い順に並べる。非表示のものは含まない"`
 }
 
 type myDropsOutput struct {
@@ -66,7 +65,7 @@ func (h *Handler) registerMine(api huma.API) {
 		Path:        "/v1/me/drops",
 		Summary:     "自分の Drop の一覧を返す",
 		Description: "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。" +
-			"寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものも含み、status で区別する。" +
+			"表示中で寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものは返さない。" +
 			"クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。" +
 			"この位置は判定にだけ使い、位置の確認は通さず、記録もしない。",
 		Tags: []string{"me"},
@@ -89,19 +88,45 @@ func (h *Handler) registerMine(api huma.API) {
 	}, auth.Agreed), h.deleteDrop)
 }
 
-// listMyDrops は、自分の Drop の一覧を返す（API-06-1、#172 で書く）。
+// listMyDrops は、自分の Drop の一覧を返す（API-06-1。docs/api/v1/me.md）。
 //
-// TODO(API-06-1)：
-//   - 自分が置いた（author_id が自分の）Drop のうち、寿命が残っているものを、expires_at の早い順に返す。
-//     非表示（status = 'hidden'）のものも含め、status に入れる。時刻は h.now() を Go から渡す
-//   - 非表示の自分の Drop の中身（preview）を本人に見せるかは未決（docs/api/v1/drops.md の未決事項）。決まるまでの扱いを PR に書く
-//   - 置いた Drop がなければ、items は空の配列（null にしない）。nil のスライスのままだと null になる（myDropList の説明）
-//   - in.position があれば、正確な位置（location）との距離が 25m ＋ 誤差 以内かを in_range に入れる。なければ nil
-//   - in_range の判定は位置の確認（h.location.Verify）を通さず、user_last_positions も更新しない
-//   - display_position はぼかした位置（display_location）。投稿者の ID と正確な位置は返さない
-//   - トランザクションは要らない（読むだけ）。期限は dbTimeout
-func (h *Handler) listMyDrops(_ context.Context, _ *myDropsInput) (*myDropsOutput, error) {
-	return nil, huma.Error501NotImplemented("not implemented")
+//   - 自分が置いた（author_id が自分の）Drop のうち、表示中で寿命が残っているものを、残り寿命が短い順に返す。
+//     非表示（status = 'hidden'）のものは返さない（D1 に出さないため。#225）
+//   - in.position があれば、正確な位置との距離が 25m ＋ 誤差 以内かを in_range に入れる。なければ null
+//   - この位置は判定にだけ使う。位置の確認（h.location.Verify）は通さず、user_last_positions も更新しない
+//   - 読むだけなので、トランザクションは張らない（listCatches と同じ）
+func (h *Handler) listMyDrops(ctx context.Context, in *myDropsInput) (*myDropsOutput, error) {
+	userID, ok := auth.UserID(ctx)
+	if !ok {
+		// Require を付けているので、ここには来ない（ミドルウェアの付け忘れ）
+		return nil, problem.OrInternal(errors.New("drop: user id is not in context"))
+	}
+
+	// 位置を渡さなかったときも、SQL の引数には 0 を渡す（in_range の結果は使わない）
+	var pos location.Position
+	if in.position != nil {
+		pos = *in.position
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	rows, err := sqlcgen.New(h.db).ListMyDrops(ctx, sqlcgen.ListMyDropsParams{
+		UserID:    database.UUID(userID),
+		Lng:       pos.Lng,
+		Lat:       pos.Lat,
+		AccuracyM: pos.AccuracyM,
+		Now:       pgtype.Timestamptz{Time: h.now(), Valid: true},
+	})
+	if err != nil {
+		return nil, problem.OrInternal(err)
+	}
+
+	// 空のときも null にしない（myDropList の説明）
+	items := make([]DropListItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, listItem(listRow(row), in.position != nil))
+	}
+	return &myDropsOutput{Body: myDropList{Items: items}}, nil
 }
 
 // deleteDrop は、自分の Drop を削除する（API-06-2、#173 で書く）。

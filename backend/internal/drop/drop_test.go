@@ -201,24 +201,19 @@ func TestOpenAPI_ReportRequest(t *testing.T) {
 	}
 }
 
-// TestOpenAPI_MyDropItem は、自分の Drop の一覧の項目が、拾った一覧の項目（DropListItem）に status を足した形で載ることを確かめる。
-// 埋め込んだ DropListItem を Huma が展開しないと（公開されていない型にするなど）、status だけの型になる。
-func TestOpenAPI_MyDropItem(t *testing.T) {
+// TestOpenAPI_MyDropList は、自分の Drop の一覧の項目が、拾った一覧と同じ DropListItem として載ることを確かめる。
+// 非表示の Drop を返さないので status は持たない（#225）。MyDropItem のような別の型に戻すと、フロントの型が変わる。
+func TestOpenAPI_MyDropList(t *testing.T) {
 	schemas := newTestAPI(t, nil, nil).OpenAPI().Components.Schemas.Map()
-	item, list := schemas["MyDropItem"], schemas["DropListItem"]
-	if item == nil || list == nil {
-		t.Fatal("OpenAPI has no MyDropItem or DropListItem")
+	list := schemas["MyDropList"]
+	if list == nil {
+		t.Fatal("OpenAPI has no MyDropList")
 	}
-	for name := range list.Properties {
-		if _, ok := item.Properties[name]; !ok {
-			t.Errorf("MyDropItem has no %s", name)
-		}
+	items := list.Properties["items"]
+	if items == nil || items.Items == nil || items.Items.Ref != "#/components/schemas/DropListItem" {
+		t.Errorf("MyDropList.items は DropListItem の配列にしてください")
 	}
-	status := item.Properties["status"]
-	if status == nil || len(status.Enum) != 2 || status.Enum[0] != "active" || status.Enum[1] != "hidden" {
-		t.Errorf("MyDropItem.status は active・hidden の enum にしてください")
-	}
-	if len(item.Properties) != len(list.Properties)+1 {
-		t.Errorf("MyDropItem の項目は DropListItem と status だけにしてください（%d 個）", len(item.Properties))
+	if _, ok := schemas["MyDropItem"]; ok {
+		t.Error("MyDropItem は使わないでください（項目は DropListItem と同じ形）")
 	}
 }

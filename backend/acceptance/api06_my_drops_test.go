@@ -98,19 +98,23 @@ func TestAPI06_ListMyDrops(t *testing.T) {
 	expectStatus(t, r, http.StatusOK)
 	assertNoLeak(t, r, campusCenter, campusCenter.north(50))
 	items := listItems(t, r)
-	// 寿命が残っているものだけを、残り寿命が短い順に返す。
-	assertIDs(t, itemIDs(items), oneHourHidden, twoHours, fiveHoursImage)
+	// 表示中で寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものは返さない（D1 に出さない。#225）。
+	assertIDs(t, itemIDs(items), twoHours, fiveHoursImage)
 
 	m := byID(items)
+	if _, ok := m[oneHourHidden]; ok {
+		t.Error("非表示の Drop を返しています")
+	}
 	for _, it := range items {
-		assertKeysPresent(t, it, append(listItemKeys, "status")...)
+		assertKeysPresent(t, it, listItemKeys...)
+		// 非表示の Drop を返さないので、status は持たない。
+		if _, ok := it["status"]; ok {
+			t.Error("項目に status が含まれています")
+		}
 		// 位置を渡さなければ in_range は null。
 		if it["in_range"] != nil {
 			t.Errorf("位置を渡していないのに in_range = %v", it["in_range"])
 		}
-	}
-	if m[oneHourHidden]["status"] != "hidden" || m[twoHours]["status"] != "active" {
-		t.Error("status が active・hidden と合いません")
 	}
 	preview, _ := m[twoHours]["preview"].(map[string]any)
 	if preview["text"] != "受け入れテストの二時間" || preview["has_image"] != false || preview["has_audio"] != false {

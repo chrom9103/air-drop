@@ -376,7 +376,7 @@ export const getListMyDropsUrl = (params?: ListMyDropsParams) => {
 };
 
 /**
- * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものも含み、status で区別する。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。表示中で寿命が残っているものだけを、残り寿命が短い順に返す。非表示のものは返さない。クエリで位置（lat・lng・accuracy_m。渡すなら3つとも）を渡すと、in_range に 25m ＋ 誤差 以内かを入れる（渡さなければ null）。この位置は判定にだけ使い、位置の確認は通さず、記録もしない。
  * @summary 自分の Drop の一覧を返す
  */
 export const listMyDrops = async (
