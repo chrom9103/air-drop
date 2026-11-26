@@ -138,8 +138,9 @@ Dropを通報します（B4）。
 | `reason` | string | ○ | 理由の選択肢：`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`（DEC-07） |
 | `detail` | string | × | 任意の補足。500字以内 |
 
-* **レスポンス**: 未定
-* 同じ人が同じDropを何度も通報することはできない（`reports` の一意制約）。
+* **レスポンス**: 未定（仮で `204 No Content`。本文なし。API-08-0）
+* 拾ったDropだけを通報できる。拾っていない・存在しない・寿命が尽きた・非表示のDropは404 `not_found`（区別しない。推定）。
+* 同じ人が同じDropを何度も通報することはできない（`reports` の一意制約）。2回目は409 `already_reported`。
 * 異なる利用者からの未対応（`status = 'open'`）の通報が3件に達したDropは、自動で非表示（`status = 'hidden'`）にする（DEC-07）。
 
 ---

@@ -129,7 +129,7 @@ erDiagram
 | `id` | bigint | PK（identity） |
 | `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
 | `reporter_id` | uuid | `profiles(id)` を参照。連鎖削除 |
-| `reason` | text | 理由の選択肢：`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`（DEC-07。DBの `check` 制約はAPI-08でGo側の検証と合わせて追加する） |
+| `reason` | text | 理由の選択肢：`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`（DEC-07。`check` 制約 `reports_reason_valid` で限る。API-08-0。Go側の検証と合わせる） |
 | `detail` | text | 任意の補足。500字以内 |
 | `status` | text | `open`、`dismissed`（問題なし）、`actioned`（非表示にした）。既定値 `open` |
 | `reviewed_by` | uuid | 対応した運営メンバー。`profiles(id)` を参照 |

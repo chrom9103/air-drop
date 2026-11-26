@@ -2,6 +2,7 @@ package drop
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func newTestAPIWith(t *testing.T, db database.DB, signer ReadSigner, change func
 }
 
 // TestOpenAPI_DeclaredErrors は、このエンドポイントに固有のエラー（置く：422、拾う：404・422、読む：404、O2：404・409・422、
-// 削除：403・404）が OpenAPI に載ることを確かめる。
+// 削除：403・404、通報：404・409）が OpenAPI に載ることを確かめる。
 func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	paths := newTestAPI(t, nil, nil).OpenAPI().Paths
 	tests := []struct {
@@ -63,6 +64,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 		{"GET /v1/drops/{id}", paths["/v1/drops/{id}"].Get, []int{http.StatusNotFound}},
 		{"POST /v1/drops/{id}/o2", paths["/v1/drops/{id}/o2"].Post, []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity}},
 		{"DELETE /v1/drops/{id}", paths["/v1/drops/{id}"].Delete, []int{http.StatusForbidden, http.StatusNotFound}},
+		{"POST /v1/drops/{id}/reports", paths["/v1/drops/{id}/reports"].Post, []int{http.StatusNotFound, http.StatusConflict}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -76,7 +78,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 }
 
 // TestInputValidation は、骨組みで決めた入力の形（UUID の ID、置く・拾う・O2 を送るときの position は必須、
-// 置くときの本文の 140 字と音声の長さ（1ms〜15 秒）、一覧の位置の範囲と3つ揃えること）を、
+// 置くときの本文の 140 字と音声の長さ（1ms〜15 秒）、一覧の位置の範囲と3つ揃えること、通報の理由の選択肢と補足の 500 字）を、
 // ハンドラーに届く前に Huma の検証が 400 invalid_request で断ることを確かめる（docs/api/README.md §5）。
 func TestInputValidation(t *testing.T) {
 	const id = "0b7e3f5a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -114,6 +116,14 @@ func TestInputValidation(t *testing.T) {
 		{"自分の一覧：誤差が負", testutil.Request{Method: http.MethodGet, Path: "/v1/me/drops?lat=35.5667&lng=139.4025&accuracy_m=-1"}},
 		{"自分の一覧：位置の一部だけ", testutil.Request{Method: http.MethodGet, Path: "/v1/me/drops?accuracy_m=10"}},
 		{"削除：ID が UUID でない", testutil.Request{Method: http.MethodDelete, Path: "/v1/drops/not-a-uuid"}},
+		{"通報：ID が UUID でない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/not-a-uuid/reports",
+			Body: `{"reason":"targets_person"}`}},
+		{"通報：reason がない", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/reports", Body: `{"detail":"補足"}`}},
+		{"通報：reason が空", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/reports", Body: `{"reason":""}`}},
+		{"通報：選択肢にない reason", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/reports",
+			Body: `{"reason":"dislike"}`}},
+		{"通報：補足が 501 字", testutil.Request{Method: http.MethodPost, Path: "/v1/drops/" + id + "/reports",
+			Body: `{"reason":"targets_person","detail":"` + strings.Repeat("あ", 501) + `"}`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,6 +164,40 @@ func TestOpenAPI_DeleteNoContent(t *testing.T) {
 	op := newTestAPI(t, nil, nil).OpenAPI().Paths["/v1/drops/{id}"].Delete
 	if _, ok := op.Responses[strconv.Itoa(http.StatusNoContent)]; !ok {
 		t.Errorf("responses has no %d", http.StatusNoContent)
+	}
+}
+
+// TestOpenAPI_ReportNoContent は、通報の成功のステータスが 204（仮。docs/api/v1/drops.md）として OpenAPI に載ることを確かめる。
+func TestOpenAPI_ReportNoContent(t *testing.T) {
+	op := newTestAPI(t, nil, nil).OpenAPI().Paths["/v1/drops/{id}/reports"].Post
+	if _, ok := op.Responses[strconv.Itoa(http.StatusNoContent)]; !ok {
+		t.Errorf("responses has no %d", http.StatusNoContent)
+	}
+}
+
+// TestOpenAPI_ReportRequest は、通報の理由が DEC-07 の6種類の enum として OpenAPI に載り、補足が任意で 500 字までであることを確かめる。
+// フロントの型（ReportRequestReason）はここから生成するので、選択肢の書き間違いや抜けを見つけられる。
+func TestOpenAPI_ReportRequest(t *testing.T) {
+	s := newTestAPI(t, nil, nil).OpenAPI().Components.Schemas.Map()["ReportRequest"]
+	if s == nil {
+		t.Fatal("OpenAPI has no ReportRequest")
+	}
+	want := []string{"targets_person", "personal_info", "inappropriate_content", "copyright_violation", "spam", "other"}
+	reason := s.Properties["reason"]
+	if reason == nil || len(reason.Enum) != len(want) {
+		t.Fatalf("ReportRequest.reason は %d 種類の enum にしてください", len(want))
+	}
+	for i, w := range want {
+		if reason.Enum[i] != w {
+			t.Errorf("reason.Enum[%d] = %v, want %s", i, reason.Enum[i], w)
+		}
+	}
+	if !slices.Equal(s.Required, []string{"reason"}) {
+		t.Errorf("ReportRequest.required = %v, want [reason]", s.Required)
+	}
+	detail := s.Properties["detail"]
+	if detail == nil || detail.MaxLength == nil || *detail.MaxLength != 500 {
+		t.Error("ReportRequest.detail は maxLength 500 にしてください")
 	}
 }
 

@@ -640,6 +640,41 @@
         ],
         "type": "object"
       },
+      "ReportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ReportRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "detail": {
+            "description": "任意の補足。500字以内",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "reason": {
+            "description": "通報の理由（DEC-07）",
+            "enum": [
+              "targets_person",
+              "personal_info",
+              "inappropriate_content",
+              "copyright_violation",
+              "spam",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "UploadRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1291,6 +1326,119 @@
           }
         ],
         "summary": "Drop に O2 を送り、寿命を延ばす",
+        "tags": [
+          "drops"
+        ]
+      }
+    },
+    "/v1/drops/{id}/reports": {
+      "post": {
+        "description": "ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。拾った Drop だけを通報できる。拾っていない・寿命が尽きた・非表示・存在しない Drop は 404 not_found（区別しない）。同じ Drop をすでに通報していれば 409 already_reported。異なる利用者からの未対応の通報が 3 件に達した Drop は、自動で非表示になる。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。",
+        "operationId": "report-drop",
+        "parameters": [
+          {
+            "description": "Drop の ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Drop の ID",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drop を通報する",
         "tags": [
           "drops"
         ]

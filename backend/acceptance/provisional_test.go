@@ -32,7 +32,8 @@ const (
 	// provisionalSignedURLTTL は、署名付き URL の有効期限（docs/api/README.md §3.4、案：10分）。
 	provisionalSignedURLTTL = 10 * time.Minute
 
-	// provisionalReportReason は、通報の理由の値（docs/api/v1/drops.md の例。選択肢は DEC-07 で決める）。
+	// provisionalReportReason は、通報の理由の値（docs/api/v1/drops.md の例）。DEC-07 で確定した6種類の1つで、仮の値ではない。
+	// テストの期待値を変えないよう、名前と置き場所はそのままにしている。
 	provisionalReportReason = "targets_person"
 )
 

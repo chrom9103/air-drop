@@ -12,6 +12,7 @@ import type {
   O2Result,
   PlaceRequest,
   PlaceResult,
+  ReportRequest,
 } from "../models";
 
 import { customFetch } from "../../client";
@@ -487,5 +488,108 @@ export const sendO2 = async (
       ...getHeaders(options?.headers),
     },
     body: JSON.stringify(o2Request),
+  });
+};
+
+export type reportDropResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type reportDropResponse400 = {
+  data: ApiError;
+  status: 400;
+};
+
+export type reportDropResponse401 = {
+  data: ApiError;
+  status: 401;
+};
+
+export type reportDropResponse403 = {
+  data: ApiError;
+  status: 403;
+};
+
+export type reportDropResponse404 = {
+  data: ApiError;
+  status: 404;
+};
+
+export type reportDropResponse409 = {
+  data: ApiError;
+  status: 409;
+};
+
+export type reportDropResponse429 = {
+  data: ApiError;
+  status: 429;
+};
+
+export type reportDropResponse500 = {
+  data: ApiError;
+  status: 500;
+};
+
+export type reportDropResponseSuccess = reportDropResponse204 & {
+  headers: Headers;
+};
+export type reportDropResponseError = (
+  | reportDropResponse400
+  | reportDropResponse401
+  | reportDropResponse403
+  | reportDropResponse404
+  | reportDropResponse409
+  | reportDropResponse429
+  | reportDropResponse500
+) & {
+  headers: Headers;
+};
+
+export type reportDropResponse =
+  reportDropResponseSuccess | reportDropResponseError;
+
+export const getReportDropUrl = (id: string) => {
+  return `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/v1/drops/${id}/reports`;
+};
+
+/**
+ * ガイドラインに同意してから使える（未同意なら 403 guidelines_required）。拾った Drop だけを通報できる。拾っていない・寿命が尽きた・非表示・存在しない Drop は 404 not_found（区別しない）。同じ Drop をすでに通報していれば 409 already_reported。異なる利用者からの未対応の通報が 3 件に達した Drop は、自動で非表示になる。成功時のレスポンスは未定で、仮で 204 No Content（本文なし）を返す。
+ * @summary Drop を通報する
+ */
+export const reportDrop = async (
+  id: string,
+  reportRequest: NonReadonly<ReportRequest>,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<reportDropResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<reportDropResponse>(getReportDropUrl(id), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(reportRequest),
   });
 };
