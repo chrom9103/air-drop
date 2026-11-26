@@ -141,7 +141,7 @@ GoのAPIは18本です（管理用と内部用を含む）。
 | GET | `/v1/me` | 自分の状態（タンク、ガイドライン同意、権限） | Authenticated | — | 起動時、B1 |
 | POST | `/v1/me/guidelines-agreement` | ガイドラインに同意する | Authenticated | — | A4 |
 | PATCH | `/v1/me` | ニックネームを設定・変更する | Agreed | — | A4、D3 |
-| DELETE | `/v1/me` | アカウントを削除する | Agreed | — | D3 |
+| DELETE | `/v1/me` | アカウントを削除する | Authenticated | — | D3 |
 | POST | `/v1/uploads` | 画像・音声のアップロード用の署名付きURLを発行する | Agreed | — | C1 |
 | POST | `/v1/drops` | Dropを置く | Poster、Active | 必須 | C1→C2 |
 | POST | `/v1/drops/{id}/catch` | Dropを拾う。成功すると中身を返す | Agreed | 必須 | B3→B4 |
@@ -206,5 +206,5 @@ GoのAPIは18本です（管理用と内部用を含む）。
 - [x] 通報理由の選択肢（`reason` の値。6種類に確定。DEC-07。[v1/drops.md](./v1/drops.md#post-v1dropsidreports)）
 - [x] 自分のDropが非表示になったとき、`GET /v1/drops/{id}` で投稿者本人には中身を見せるか（見せない。本人にも404。[v1/drops.md](./v1/drops.md#未決事項)）
 - [ ] OpenAPIの仕様書を公開するか（公開環境では非公開にし、CIで型を生成するときだけ使う案）
-- [ ] ガイドラインに未同意の利用者が、`DELETE /v1/me`（アカウント削除）を使えるようにするか（今の規則では403 `guidelines_required` になる）
+- [x] ガイドラインに未同意の利用者が、`DELETE /v1/me`（アカウント削除）を使えるようにするか（使える。認可レベルは Authenticated。API-10-1。[v1/me.md](./v1/me.md#delete-v1me)）
 - [ ] 各エンドポイントの成功時のステータスコード（`POST /v1/drops` の201以外は未定）と、本書で「未定」としたリクエスト・レスポンスの形
