@@ -17,6 +17,7 @@ const (
 	Forbidden          Code = "forbidden"
 	NotFound           Code = "not_found"
 	TankNotFull        Code = "tank_not_full"
+	AlreadyReported    Code = "already_reported"
 	LowAccuracy        Code = "low_accuracy"
 	OutOfCampus        Code = "out_of_campus"
 	OutOfRange         Code = "out_of_range"
@@ -35,6 +36,7 @@ var statuses = map[Code]int{
 	Forbidden:          http.StatusForbidden,
 	NotFound:           http.StatusNotFound,
 	TankNotFull:        http.StatusConflict,
+	AlreadyReported:    http.StatusConflict,
 	LowAccuracy:        http.StatusUnprocessableEntity,
 	OutOfCampus:        http.StatusUnprocessableEntity,
 	OutOfRange:         http.StatusUnprocessableEntity,
