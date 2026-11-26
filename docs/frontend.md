@@ -1,12 +1,10 @@
 # Frontend 要件定義・開発ガイド
 
 ## 1. 概要
-
 Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・運営向けのWebフロントエンドです（`frontend/`）。
 スマホのブラウザで使うことを前提にし、地図を常に表示して、それ以外の画面は地図の上に重ねるシートやモーダルで出します。
 
 > [!TIP]
->
 > - 各画面の個別仕様: [docs/pages/README.md](./pages/README.md)
 > - API 仕様: [docs/api/README.md](./api/README.md)
 > - 全体のルールと技術スタックの選定理由: [docs/requirements.md](./requirements.md)
@@ -80,7 +78,6 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 ---
 
 ## 3. 非機能要件・守るべき決まり
-
 - **Next.jsのAPIルート（`/api/...`）は作らない**。Next.jsのサーバーでGoへの通信を中継しない（リクエストが倍になり、無料枠を早く使い切るため）。
 - **Dropの中身をsupabase-jsで読まない**。supabase-jsで読むのは `drop_markers`・`campus`・自分の `profiles` だけ。
 - **戻るボタン**：シートを開くときにクエリを変え、Androidの戻るボタンやスワイプでシートだけを閉じられるようにする。
@@ -95,12 +92,12 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 
 環境変数の名前は次のとおりです（OPS-05）。環境ごとの設定先と GitHub に登録するものは [environment-variables.md](./environment-variables.md)、ローカル用の例はリポジトリ直下の `.env.example` にあります。
 
-| 設定                                                         | 説明                                                                                    |
-| :----------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
-| SupabaseのプロジェクトURL（`NEXT_PUBLIC_SUPABASE_URL`）      | supabase-js・`@supabase/ssr` の接続先                                                   |
-| Supabaseの公開キー（`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`） | クライアントから使うキー（publishable key、`sb_publishable_…`）                         |
-| APIのURL（`NEXT_PUBLIC_API_URL`）                            | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL                                  |
-| サイトのURL（`NEXT_PUBLIC_SITE_URL`）                        | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
+| 設定 | 説明 |
+| :--- | :--- |
+| SupabaseのプロジェクトURL（`NEXT_PUBLIC_SUPABASE_URL`） | supabase-js・`@supabase/ssr` の接続先 |
+| Supabaseの公開キー（`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`） | クライアントから使うキー（publishable key、`sb_publishable_…`） |
+| APIのURL（`NEXT_PUBLIC_API_URL`） | Cloud Runの標準URL（`*.run.app`）。ローカルではGoのURL |
+| サイトのURL（`NEXT_PUBLIC_SITE_URL`） | フロントの標準URL（`*.workers.dev`）。OAuthの戻り先（`/auth/callback`）の組み立てに使う |
 
 `NEXT_PUBLIC_` で始まる値はビルド時に埋め込まれるので、公開環境ではビルド時に渡します。未設定時の `http://localhost:8080` はローカル用の既定値です。公開環境ではCloud RunのURLを必ずビルド時に設定します。開発環境と本番環境は分けないので、公開環境は1つです。URLをコードに書かず、必ず環境変数から読みます（[api/README.md](./api/README.md#1-urlの方針)）。
 
@@ -110,16 +107,16 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
 
 Node.jsは24を使います。コマンドは `frontend/` で実行します。
 
-| 目的                           | コマンド                                                                                                    |
-| :----------------------------- | :---------------------------------------------------------------------------------------------------------- |
-| 依存のインストール             | `npm ci`                                                                                                    |
-| APIの型・Fetch関数の生成       | `npm run generate:api`（先に `backend/` でOpenAPIを生成）                                                   |
-| 地図のスタイルの生成           | `npm run generate:map-style`（OpenFreeMap から取得する）                                                    |
-| 起動                           | `npm run dev`。backend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
-| 型チェック                     | `npm run typecheck`                                                                                         |
-| Lint                           | `npm run lint`                                                                                              |
-| 整形チェック                   | `npm run format:check`                                                                                      |
-| ビルド                         | `npm run build`                                                                                             |
-| Workers ランタイムでの preview | `npm run preview`                                                                                           |
+| 目的 | コマンド |
+| :--- | :--- |
+| 依存のインストール | `npm ci` |
+| APIの型・Fetch関数の生成 | `npm run generate:api`（先に `backend/` でOpenAPIを生成） |
+| 地図のスタイルの生成 | `npm run generate:map-style`（OpenFreeMap から取得する） |
+| 起動 | `npm run dev`。backend とまとめて起動するときは、リポジトリ直下で `docker compose up --build`（README参照） |
+| 型チェック | `npm run typecheck` |
+| Lint | `npm run lint` |
+| 整形チェック | `npm run format:check` |
+| ビルド | `npm run build` |
+| Workers ランタイムでの preview | `npm run preview` |
 
 Node.js は24系を使います。`frontend/package.json`、開発用 [`Dockerfile.dev`](../frontend/Dockerfile.dev)、`.github/workflows/frontend.yaml` で同じメジャー版に揃えます。CIでは `frontend/` かワークフロー自身を変えたPRとmainへのpushで、型チェック、Lint、整形チェック、ビルドを行います。デプロイは別のワークフロー（`frontend-deploy.yaml`）で、mainへのpushのときだけ行います。
