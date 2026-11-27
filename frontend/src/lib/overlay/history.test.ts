@@ -325,6 +325,64 @@ describe("returnTo", () => {
   });
 });
 
+describe("closeThenOpen", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("シートを閉じて戻り終えてから Drop を開く。戻るボタンで地図に戻る", () => {
+    const fake = fakeBrowser();
+    const nav = createOverlayNavigator(fake.browser);
+    nav.open({ layer: "sheet", value: "picked" });
+
+    nav.closeThenOpen("sheet", { layer: "drop", value: ID });
+    // 戻り終える前は、まだ開かない。
+    expect(fake.location.search).toBe("?sheet=picked");
+    fake.flush();
+    expect(fake.location.search).toBe(`?drop=${ID}`);
+    expect(fake.entries).toHaveLength(2);
+
+    fake.pressBack();
+    expect(fake.location.search).toBe("");
+    expect(fake.index()).toBe(0);
+  });
+
+  it("直接開いたシートは、戻らずに置き換えてから Drop を開く（アプリの外に出ない）", () => {
+    const fake = fakeBrowser("?sheet=picked");
+    const nav = createOverlayNavigator(fake.browser);
+
+    nav.closeThenOpen("sheet", { layer: "drop", value: ID });
+    expect(fake.location.search).toBe(`?drop=${ID}`);
+    expect(fake.goCalls()).toBe(0);
+
+    nav.close("drop");
+    fake.flush();
+    expect(fake.location.search).toBe("");
+    expect(fake.index()).toBe(0);
+  });
+
+  it("シートが開いていなければ、そのまま開く", () => {
+    const fake = fakeBrowser();
+    const nav = createOverlayNavigator(fake.browser);
+    nav.closeThenOpen("sheet", { layer: "drop", value: ID });
+    expect(fake.location.search).toBe(`?drop=${ID}`);
+  });
+
+  it("戻れなかったとき（popstate が来ない）は開かない", () => {
+    const fake = fakeBrowser();
+    const nav = createOverlayNavigator(fake.browser);
+    nav.open({ layer: "sheet", value: "picked" });
+
+    nav.closeThenOpen("sheet", { layer: "drop", value: ID });
+    fake.discard();
+    vi.advanceTimersByTime(POP_TIMEOUT_MS);
+    expect(fake.location.search).toBe("?sheet=picked");
+  });
+});
+
 describe("dismissInPlace", () => {
   it("戻らずにいまの履歴からモーダルを取り除き、下の履歴の記録は残す", () => {
     const fake = fakeBrowser();
