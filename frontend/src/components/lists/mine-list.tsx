@@ -25,6 +25,8 @@ type Props = {
   onCloseConfirm: () => void;
   onLoginRequired: () => void;
   onOnboardingRequired: () => void;
+  // 見られなくなった Drop の行を消した。message を知らせる。
+  onGone: (message: string) => void;
 };
 
 // 自分の Drop（D1、docs/pages/lists.md、デザインキャンバス「D1 自分のDrop」と「D1・D2 の正常系以外」）の中身。
@@ -40,11 +42,13 @@ export function MineList({
   onCloseConfirm,
   onLoginRequired,
   onOnboardingRequired,
+  onGone,
 }: Props) {
   const view = useListView(myDropsSource, {
     covered,
     onLoginRequired,
     onOnboardingRequired,
+    onGone,
   });
   const { drops, items, online, position, block } = view;
 

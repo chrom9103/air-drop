@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { useClearDropListsOnLeave } from "@/hooks/use-drop-list";
+import { useTimedMessage } from "@/hooks/use-timed-message";
+import { LIST_NOTICE_MS } from "@/lib/drop/list-config";
 import type { SheetName } from "@/lib/overlay/query";
+import { ListToast } from "./list-parts";
 import { LIST_TABS, ListSheet } from "./list-sheet";
 import { MineList } from "./mine-list";
 import { PickedList } from "./picked-list";
@@ -35,6 +38,7 @@ type Props = {
 // 一覧（D1・D2）のシート。地図の上に常に付けておき、シートの枠は 1 つにして、中身だけをタブで差し替える
 // （タブを切り替えるたびに、シートが閉じて開き直さないように）。中身の部品はタブを開いている間だけ付く。
 // 外れたら（ログインや A4 に移ったら）、D1・D2 の一覧をメモリから消す。
+// 知らせ（「このDropは空気に溶けました」）はシートの外に出す（閉じても 3 秒は残し、シートより前に重ねる）。
 export function ListsSheet({
   sheet,
   covered,
@@ -50,6 +54,7 @@ export function ListsSheet({
   onOnboardingRequired,
 }: Props) {
   useClearDropListsOnLeave();
+  const [notice, showNotice] = useTimedMessage(LIST_NOTICE_MS);
   const current = isListName(sheet) ? sheet : null;
   // 閉じていく途中（シートが下へ動いている間）も、最後に開いていたタブの中身を出す。
   const [last, setLast] = useState<ListName>(current ?? LIST_TABS[0].sheet);
@@ -57,34 +62,39 @@ export function ListsSheet({
   const shown = current ?? last;
 
   return (
-    <ListSheet
-      open={current !== null}
-      current={shown}
-      onSelect={onSelectTab}
-      onClose={onClose}
-    >
-      {shown === "picked" && (
-        <PickedList
-          covered={covered}
-          onOpenDrop={onOpenDrop}
-          onShowOnMap={onShowOnMap}
-          onClose={onClose}
-          onLoginRequired={onLoginRequired}
-          onOnboardingRequired={onOnboardingRequired}
-        />
-      )}
-      {shown === "mine" && (
-        <MineList
-          covered={covered}
-          confirmOpen={confirmOpen}
-          onOpenDrop={onOpenDrop}
-          onPost={onPost}
-          onOpenConfirm={onOpenConfirm}
-          onCloseConfirm={onCloseConfirm}
-          onLoginRequired={onLoginRequired}
-          onOnboardingRequired={onOnboardingRequired}
-        />
-      )}
-    </ListSheet>
+    <>
+      <ListSheet
+        open={current !== null}
+        current={shown}
+        onSelect={onSelectTab}
+        onClose={onClose}
+      >
+        {shown === "picked" && (
+          <PickedList
+            covered={covered}
+            onOpenDrop={onOpenDrop}
+            onShowOnMap={onShowOnMap}
+            onClose={onClose}
+            onLoginRequired={onLoginRequired}
+            onOnboardingRequired={onOnboardingRequired}
+            onGone={showNotice}
+          />
+        )}
+        {shown === "mine" && (
+          <MineList
+            covered={covered}
+            confirmOpen={confirmOpen}
+            onOpenDrop={onOpenDrop}
+            onPost={onPost}
+            onOpenConfirm={onOpenConfirm}
+            onCloseConfirm={onCloseConfirm}
+            onLoginRequired={onLoginRequired}
+            onOnboardingRequired={onOnboardingRequired}
+            onGone={showNotice}
+          />
+        )}
+      </ListSheet>
+      <ListToast message={notice} />
+    </>
   );
 }

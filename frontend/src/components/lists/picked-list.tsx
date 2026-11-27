@@ -24,6 +24,8 @@ type Props = {
   onClose: () => void;
   onLoginRequired: () => void;
   onOnboardingRequired: () => void;
+  // 見られなくなった Drop の行を消した。message を知らせる。
+  onGone: (message: string) => void;
 };
 
 // 拾った Drop（D2、docs/pages/lists.md、デザインキャンバス「D2 拾ったDrop」と「D1・D2 の正常系以外」）の中身。
@@ -38,11 +40,13 @@ export function PickedList({
   onClose,
   onLoginRequired,
   onOnboardingRequired,
+  onGone,
 }: Props) {
   const view = useListView(pickedDropsSource, {
     covered,
     onLoginRequired,
     onOnboardingRequired,
+    onGone,
   });
   const { drops, online, position, block } = view;
   const { map, markers } = useMapContext();
