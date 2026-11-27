@@ -5,6 +5,7 @@ import { useClearDropListsOnLeave } from "@/hooks/use-drop-list";
 import type { SheetName } from "@/lib/overlay/query";
 import { LIST_TABS, ListSheet } from "./list-sheet";
 import { MineList } from "./mine-list";
+import { PickedList } from "./picked-list";
 
 type ListName = (typeof LIST_TABS)[number]["sheet"];
 
@@ -22,6 +23,8 @@ type Props = {
   onClose: () => void;
   onSelectTab: (sheet: SheetName) => void;
   onOpenDrop: (id: string) => void;
+  // D2 の「地図で見る」。一覧を閉じてから B4 を開く。
+  onShowOnMap: (id: string) => void;
   onPost: () => void;
   onOpenConfirm: () => void;
   onCloseConfirm: () => void;
@@ -39,6 +42,7 @@ export function ListsSheet({
   onClose,
   onSelectTab,
   onOpenDrop,
+  onShowOnMap,
   onPost,
   onOpenConfirm,
   onCloseConfirm,
@@ -59,6 +63,16 @@ export function ListsSheet({
       onSelect={onSelectTab}
       onClose={onClose}
     >
+      {shown === "picked" && (
+        <PickedList
+          covered={covered}
+          onOpenDrop={onOpenDrop}
+          onShowOnMap={onShowOnMap}
+          onClose={onClose}
+          onLoginRequired={onLoginRequired}
+          onOnboardingRequired={onOnboardingRequired}
+        />
+      )}
       {shown === "mine" && (
         <MineList
           covered={covered}

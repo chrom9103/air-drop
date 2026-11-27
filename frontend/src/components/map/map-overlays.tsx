@@ -49,8 +49,8 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   const inputOpen = overlay.sheet === "post";
   const previewOpen = overlay.sheet === "post-preview";
   const posting = inputOpen || previewOpen;
-  // 一覧（D1）。地図の上 56px だけを残すので、上部の導線・状態の帯・タンク・投稿ボタンを隠す。
-  const mineOpen = overlay.sheet === "mine";
+  // 一覧（D1・D2）。地図の上 56px だけを残すので、上部の導線・状態の帯・タンク・投稿ボタンを隠す。
+  const listOpen = overlay.sheet === "mine" || overlay.sheet === "picked";
   const nickname = useNickname(posting, onLoginRequired);
   const geo = useGeolocation(posting);
   const tank = useO2Tank(onLoginRequired);
@@ -181,12 +181,15 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
     <>
       {/* 状態の帯・札（FE-18）。P2 と Drop のシートは、それぞれの画面で理由を出すので隠す。 */}
       {/* 一覧は、一覧の上の帯で理由を出すので隠す。 */}
-      {!previewOpen && !mineOpen && overlay.dropId === null && (
+      {!previewOpen && !listOpen && overlay.dropId === null && (
         <MapStatusView posting={inputOpen} />
       )}
       {/* 上部の導線（B1）。P2 は地図を全画面で見せるので、一覧は導線の位置までシートが来るので隠す。 */}
-      {!previewOpen && !mineOpen && (
-        <MapMenu onOpenMine={() => overlay.openSheet("mine")} />
+      {!previewOpen && !listOpen && (
+        <MapMenu
+          onOpenPicked={() => overlay.openSheet("picked")}
+          onOpenMine={() => overlay.openSheet("mine")}
+        />
       )}
       <DropTap
         enabled={!posting}
@@ -201,6 +204,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
         onClose={() => overlay.close("sheet")}
         onSelectTab={(sheet) => overlay.returnToSheet(sheet)}
         onOpenDrop={(id) => overlay.openDrop(id)}
+        onShowOnMap={(id) => overlay.closeSheetAndOpenDrop(id)}
         onPost={() => overlay.openSheet("post")}
         onOpenConfirm={() => overlay.openConfirm("delete")}
         onCloseConfirm={() => overlay.close("confirm")}
@@ -215,14 +219,14 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
       />
       {/* O2 タンク（visual-design.md §4）。左下、端から 16px。投稿ボタンと同じく、投稿の入力画面とプレビューを開いている間は隠す。
           読み込めるまで（読めないときも）は出さない。 */}
-      {!posting && !mineOpen && tank && (
+      {!posting && !listOpen && tank && (
         <O2TankGauge
           tank={tank}
           className="fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-4"
         />
       )}
       {/* 投稿ボタン（visual-design.md 2.5）。右下、端から 16px。C1 を開いている間は隠す。 */}
-      {!posting && !mineOpen && (
+      {!posting && !listOpen && (
         <Fab
           aria-label="Dropを置く"
           onClick={() => overlay.openSheet("post")}
