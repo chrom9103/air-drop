@@ -244,6 +244,15 @@ export function DocumentIcon(props: IconProps) {
   );
 }
 
+// ログアウト（デザインキャンバス「D3 設定」）。
+export function LogoutIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={1.8} {...props}>
+      <path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" />
+    </Svg>
+  );
+}
+
 // 別の画面へ移る行の右端の印。
 export function ChevronRightIcon(props: IconProps) {
   return (

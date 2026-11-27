@@ -5,6 +5,7 @@ import {
   ChevronRightIcon,
   DiscordIcon,
   DocumentIcon,
+  LogoutIcon,
   PencilIcon,
 } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/notice";
@@ -32,11 +33,13 @@ type Props = {
   onCloseConfirm: () => void;
   onLoginRequired: () => void;
   onOnboardingRequired: () => void;
+  // ログアウトを押した。確かめは出さない（すぐにログインし直せて、データは消えないため）。
+  onSignOut: () => void;
 };
 
 // 設定（D3。デザインキャンバス「D3 設定（案B 名前のカード）」）。docs/pages/lists.md。
 // 上に名前のカード（ニックネーム・Discord でログインしていること・「ニックネームを変える」）、
-// その下にガイドラインの行を置く。
+// その下にガイドライン・ログアウトの行を置く。
 // 一覧（D1・D2）と同じく、地図の上 56px だけを残して高さを固定する。
 // 「ニックネームを変えました」の知らせはシートの外に出す（閉じても残し、シートより前に重ねる）。
 export function SettingsSheet({
@@ -47,6 +50,7 @@ export function SettingsSheet({
   onCloseConfirm,
   onLoginRequired,
   onOnboardingRequired,
+  onSignOut,
 }: Props) {
   const settings = useSettings(open, onLoginRequired);
   const [notice, showNotice] = useTimedMessage(SETTINGS_NOTICE_MS);
@@ -73,6 +77,14 @@ export function SettingsSheet({
             <span>ガイドライン</span>
             <ChevronRightIcon className="text-ink-sub" />
           </a>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className={`${ROW_CLASS} cursor-pointer grid-cols-[24px_minmax(0,1fr)] bg-transparent p-0 text-left`}
+          >
+            <LogoutIcon className="text-ink-sub" />
+            ログアウト
+          </button>
         </nav>
       </Sheet>
       <NicknameDialog

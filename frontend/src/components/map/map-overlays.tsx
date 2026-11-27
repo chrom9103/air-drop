@@ -33,6 +33,8 @@ type Props = {
   // 403 nickname_required・guidelines_required が返ったら呼ぶ（A4 を出す）。
   // A4 が終わると地図に戻り、クエリ（?sheet=post-preview）が残っているので P2 が開き直る。
   onOnboardingRequired: () => void;
+  // 設定（D3）でログアウトを押した（A2 のログインへ戻す）。
+  onSignOut: () => void;
 };
 
 // 地図の上に重ねる部品。開閉はクエリと履歴で扱う（useOverlay）。
@@ -44,7 +46,11 @@ type Props = {
 // 送信の状態はここで持つ。送っている途中でシートが閉じられても、通信は最後まで待つ
 // （中断しても、サーバーで置かれているかもしれないため）。そのときは演出を出さない。
 // 送っている間は、Realtime で届いた新しい粒を地図に出さない（着地より先に粒が出ないように。lib/map/marker-hold.ts）。
-export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
+export function MapOverlays({
+  onLoginRequired,
+  onOnboardingRequired,
+  onSignOut,
+}: Props) {
   const overlay = useOverlay();
   const draft = usePostDraft();
   const inputOpen = overlay.sheet === "post";
@@ -224,6 +230,7 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
         onCloseConfirm={() => overlay.close("confirm")}
         onLoginRequired={onLoginRequired}
         onOnboardingRequired={onOnboardingRequired}
+        onSignOut={onSignOut}
       />
       <DropSheet
         id={overlay.dropId}
