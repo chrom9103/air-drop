@@ -15,6 +15,7 @@ import { type SettingsState, useSettings } from "@/hooks/use-settings";
 import { useTimedMessage } from "@/hooks/use-timed-message";
 import { type ConfirmName, parseOverlay } from "@/lib/overlay/query";
 import { SETTINGS_NOTICE_MS } from "@/lib/settings/config";
+import { DeleteAccountDialog } from "./delete-account-dialog";
 import { NicknameDialog } from "./nickname-dialog";
 
 // 設定のカードは地図に 1 つだけなので、固定の ID にする。
@@ -35,11 +36,13 @@ type Props = {
   onOnboardingRequired: () => void;
   // ログアウトを押した。確かめは出さない（すぐにログインし直せて、データは消えないため）。
   onSignOut: () => void;
+  // アカウントを削除できた。
+  onAccountDeleted: () => void;
 };
 
 // 設定（D3。デザインキャンバス「D3 設定（案B 名前のカード）」）。docs/pages/lists.md。
 // 上に名前のカード（ニックネーム・Discord でログインしていること・「ニックネームを変える」）、
-// その下にガイドライン・ログアウトの行を置く。
+// その下にガイドライン・ログアウトの行、アカウント削除は下に離して置く。
 // 一覧（D1・D2）と同じく、地図の上 56px だけを残して高さを固定する。
 // 「ニックネームを変えました」の知らせはシートの外に出す（閉じても残し、シートより前に重ねる）。
 export function SettingsSheet({
@@ -51,6 +54,7 @@ export function SettingsSheet({
   onLoginRequired,
   onOnboardingRequired,
   onSignOut,
+  onAccountDeleted,
 }: Props) {
   const settings = useSettings(open, onLoginRequired);
   const [notice, showNotice] = useTimedMessage(SETTINGS_NOTICE_MS);
@@ -86,6 +90,15 @@ export function SettingsSheet({
             ログアウト
           </button>
         </nav>
+        {/* 読み込むまでは、確かめに使うニックネームが分からないので押せない。 */}
+        <button
+          type="button"
+          disabled={ready === null}
+          onClick={() => onOpenConfirm("delete-account")}
+          className="mt-auto h-11 cursor-pointer self-center bg-transparent px-4 text-sm font-bold text-error focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:opacity-40"
+        >
+          アカウントを削除
+        </button>
       </Sheet>
       <NicknameDialog
         open={open && confirm === "nickname" && ready !== null}
@@ -101,6 +114,13 @@ export function SettingsSheet({
         }}
         onLoginRequired={onLoginRequired}
         onOnboardingRequired={onOnboardingRequired}
+      />
+      <DeleteAccountDialog
+        open={open && confirm === "delete-account" && ready !== null}
+        nickname={ready?.nickname ?? null}
+        onCancel={onCloseConfirm}
+        onDeleted={onAccountDeleted}
+        onLoginRequired={onLoginRequired}
       />
       <Toast message={notice} />
     </>

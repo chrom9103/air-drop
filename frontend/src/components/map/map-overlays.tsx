@@ -35,6 +35,8 @@ type Props = {
   onOnboardingRequired: () => void;
   // 設定（D3）でログアウトを押した（A2 のログインへ戻す）。
   onSignOut: () => void;
+  // 設定（D3）でアカウントを削除できた（A1 のようこそへ戻す）。
+  onAccountDeleted: () => void;
 };
 
 // 地図の上に重ねる部品。開閉はクエリと履歴で扱う（useOverlay）。
@@ -50,6 +52,7 @@ export function MapOverlays({
   onLoginRequired,
   onOnboardingRequired,
   onSignOut,
+  onAccountDeleted,
 }: Props) {
   const overlay = useOverlay();
   const draft = usePostDraft();
@@ -231,6 +234,7 @@ export function MapOverlays({
         onLoginRequired={onLoginRequired}
         onOnboardingRequired={onOnboardingRequired}
         onSignOut={onSignOut}
+        onAccountDeleted={onAccountDeleted}
       />
       <DropSheet
         id={overlay.dropId}

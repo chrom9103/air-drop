@@ -1,10 +1,11 @@
-// 自分の状態・同意・ニックネーム（API-01、docs/api/v1/me.md）の通信。
+// 自分の状態・同意・ニックネーム（API-01）と、アカウント削除（API-10）の通信（docs/api/v1/me.md）。
 // Orval が生成した関数を呼び、画面で扱いやすい形（成功なら me、失敗なら code）にそろえる。
 // 失敗の詳細（detail・本文・例外の内容）は返さない。画面に出せるのは code だけ（lib/api/client.ts）。
 import { ApiClientError } from "../api/client";
 import {
   agreeGuidelines,
   type agreeGuidelinesResponse,
+  deleteMe,
   getMe,
   type getMeResponse,
   updateMe,
@@ -53,4 +54,23 @@ export function agreeToGuidelines(): Promise<MeResult> {
 // 前後の空白はサーバーでも除く。
 export function updateNickname(nickname: string): Promise<MeResult> {
   return toResult(() => updateMe({ nickname }));
+}
+
+export type DeleteAccountResult = { ok: true } | MeError;
+
+// DELETE /v1/me。成功は 204（本文なし）。404 not_found（すでに消えている）は失敗として code を返し、
+// 消えたものとして扱うかは呼び出し側（lib/settings/account.ts）で決める。例外は投げない。
+export async function deleteAccount(): Promise<DeleteAccountResult> {
+  try {
+    const res = await deleteMe();
+    if (res.status === 204) {
+      return { ok: true };
+    }
+    return { ok: false, code: res.data.code };
+  } catch (e) {
+    return {
+      ok: false,
+      code: e instanceof ApiClientError ? e.code : undefined,
+    };
+  }
 }

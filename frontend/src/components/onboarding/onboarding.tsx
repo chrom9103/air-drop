@@ -25,7 +25,7 @@ type Screen = OnboardingScreen | "checking" | "login" | "map";
 // 初回の画面（A1〜A4）を順番に出す。
 // A4 の次は B1（地図）を出す。
 // 判定に失敗したら未ログインとして A1 から始める。
-// 設定（D3）でログアウトしたら A2 に戻し、戻った先に知らせを出す。
+// 設定（D3）でログアウトしたら A2、アカウントを削除したら A1 に戻し、戻った先に知らせを出す。
 export function Onboarding() {
   const [screen, setScreen] = useState<Screen>("checking");
   const [notice, showNotice] = useTimedMessage(SETTINGS_NOTICE_MS);
@@ -71,13 +71,13 @@ export function Onboarding() {
 
   // 設定（D3）から離れる。この端末のセッションを消し（終わるのは待たない。lib/supabase/auth.ts）、
   // 投稿の下書きと O2 タンクの状態も消す（401 のときと同じく、同じ端末で次にログインした人に見せないため）。
-  // ログアウトはこの端末だけ（scope: local）にする。
-  function signOutFromSettings() {
+  // ログアウトはこの端末だけ（scope: local）にする。アカウントを削除したときは、サーバーで利用者が消えている。
+  function leaveFromSettings(to: "login" | "slides", message: string) {
     postDraft.clear();
     o2Tank.clear();
     void signOutLocally();
-    setScreen("login");
-    showNotice("ログアウトしました");
+    setScreen(to);
+    showNotice(message);
   }
 
   return (
@@ -107,7 +107,10 @@ export function Onboarding() {
           <MapScreen
             onLoginRequired={goToLogin}
             onOnboardingRequired={goToGuidelines}
-            onSignOut={signOutFromSettings}
+            onSignOut={() => leaveFromSettings("login", "ログアウトしました")}
+            onAccountDeleted={() =>
+              leaveFromSettings("slides", "アカウントを削除しました")
+            }
           />
         );
     }

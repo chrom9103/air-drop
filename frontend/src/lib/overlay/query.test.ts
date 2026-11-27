@@ -51,6 +51,11 @@ describe("parseOverlay", () => {
       dropId: null,
       confirm: "nickname",
     });
+    expect(parseOverlay("?sheet=settings&confirm=delete-account")).toEqual({
+      sheet: "settings",
+      dropId: null,
+      confirm: "delete-account",
+    });
   });
 
   it("ID の大文字は小文字にそろえる", () => {
