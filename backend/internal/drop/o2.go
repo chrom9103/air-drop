@@ -74,7 +74,7 @@ func (h *Handler) registerO2(api huma.API) {
 // エラーの文言。Drop の ID や位置の値は含めない（docs/logging-and-errors.md）。
 const msgTankNotFull = "o2 tank is not full"
 
-// sendO2 は、Drop に O2 を送り、延びた後の寿命とタンクの状態を返す（API-05-1。docs/api/v1/drops.md、docs/db.md §4.3）。
+// sendO2 は、Drop に O2 を送り、延びた後の寿命とタンクの状態を返す（docs/api/v1/drops.md、docs/db.md §4.3）。
 //
 //   - 位置の確認からO2の記録までを、1つのトランザクションで行う（sendO2Tx）
 //   - 送れるのは拾った他人の Drop と自分の Drop だけ。ほかは 404 not_found（GET /v1/drops/{id} と同じく区別しない）

@@ -18,10 +18,6 @@ import (
 )
 
 // 拾う・読む（API-04。docs/api/v1/drops.md、docs/db.md §4.2）。SQL は backend/queries/drop_read.sql。
-//
-// API-04-0 で骨組み（入出力の型、登録）を作り、処理は子Issueごとに書く。
-//   - API-04-1（#167）：catchDrop（書いた）
-//   - API-04-2（#168）：getDrop（書いた）
 // レスポンス（dropView）を作る部分は view.go にある。
 
 // catchRequest は、POST /v1/drops/{id}/catch のリクエストボディ。型名は OpenAPI のスキーマ名（CatchRequest）になる。
@@ -75,7 +71,7 @@ const (
 	msgDropOutOfRange = "drop is out of range"
 )
 
-// catchDrop は、Drop を拾い、中身を返す（API-04-1。docs/api/v1/drops.md、docs/db.md §4.2）。
+// catchDrop は、Drop を拾い、中身を返す（docs/api/v1/drops.md、docs/db.md §4.2）。
 //
 //   - 位置の確認から拾った記録までを、1つのトランザクションで行う（catch）
 //   - 寿命が尽きた・非表示・存在しない Drop は 404 not_found（区別しない）。遠ければ 422 out_of_range
@@ -163,7 +159,7 @@ func (h *Handler) catch(ctx context.Context, tx pgx.Tx, userID, dropID uuid.UUID
 	}, nil
 }
 
-// getDrop は、拾った Drop か自分の Drop の中身を返す（API-04-2。docs/api/v1/drops.md）。
+// getDrop は、拾った Drop か自分の Drop の中身を返す（docs/api/v1/drops.md）。
 //
 //   - 位置は使わない。一度拾えば、離れていても読める
 //   - 拾っていない他人の Drop、寿命が尽きた・非表示・存在しない Drop は 404 not_found（区別しない）

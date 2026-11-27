@@ -18,10 +18,6 @@ import (
 
 // 自分の Drop（API-06。docs/api/v1/me.md の GET /v1/me/drops、docs/api/v1/drops.md の DELETE /v1/drops/{id}）。
 // SQL は backend/queries/drop_mine.sql に書く。
-//
-// API-06-0 で骨組み（入出力の型、登録）を作り、処理は子Issueごとに書く。
-//   - API-06-1（#172）：listMyDrops
-//   - API-06-2（#173）：deleteDrop
 // 一覧の項目（DropListItem、行からの変換 listItem）とクエリの位置（positionQuery）は view.go にあり、
 // GET /v1/me/catches（API-07）と共通にする。
 
@@ -90,7 +86,7 @@ func (h *Handler) registerMine(api huma.API) {
 	}, auth.Agreed), h.deleteDrop)
 }
 
-// listMyDrops は、自分の Drop の一覧を返す（API-06-1。docs/api/v1/me.md）。
+// listMyDrops は、自分の Drop の一覧を返す（docs/api/v1/me.md）。
 //
 //   - 自分が置いた（author_id が自分の）Drop のうち、表示中で寿命が残っているものを、残り寿命が短い順に返す。
 //     非表示（status = 'hidden'）のものは返さない（D1 に出さないため。#225）
@@ -136,7 +132,7 @@ const (
 	msgDropNotDeletable = "drop is not deletable"
 )
 
-// deleteDrop は、自分の Drop を削除する（API-06-2。docs/api/v1/drops.md）。
+// deleteDrop は、自分の Drop を削除する（docs/api/v1/drops.md）。
 //
 //   - 消せるのは、表示中で寿命が残っている自分の Drop だけ。他人の Drop、非表示になった自分の Drop、
 //     寿命が尽きた（まだ消えていない）自分の Drop は 403 forbidden。存在しない Drop は 404 not_found

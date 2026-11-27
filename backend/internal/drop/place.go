@@ -22,9 +22,6 @@ import (
 )
 
 // Drop を置く（API-03。docs/api/v1/drops.md、docs/db.md §4.6）。SQL は backend/queries/drop_place.sql に書く。
-//
-// API-03-0 で骨組み（入出力の型、登録、ぼかしの依存）を作り、処理は子Issueで書く。
-//   - API-03-1（#165）：placeDrop（書いた）
 
 // placeRequest は、POST /v1/drops のリクエストボディ。型名は OpenAPI のスキーマ名（PlaceRequest）になる。
 //
@@ -98,7 +95,7 @@ type placeContent struct {
 	audioDurationMS *int32
 }
 
-// placeDrop は、Drop を置く（API-03-1。docs/api/v1/drops.md の POST /v1/drops、docs/db.md §4.6）。
+// placeDrop は、Drop を置く（docs/api/v1/drops.md の POST /v1/drops、docs/db.md §4.6）。
 //
 //   - ボディを確かめてから（形の誤りは 400 invalid_request）、位置の確認から Drop の作成までを、
 //     1つのトランザクション（database.InTx、期限は dbTimeout）で行う（place）

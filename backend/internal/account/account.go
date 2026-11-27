@@ -59,7 +59,7 @@ func (h *Handler) Register(api huma.API) {
 // エラーの detail（利用者には見せない。docs/api/README.md §5）。
 const msgUserNotFound = "user not found"
 
-// deleteMe は、自分のアカウントを削除する（API-10-1。docs/api/v1/me.md）。
+// deleteMe は、自分のアカウントを削除する（docs/api/v1/me.md）。
 //
 //   - 自分の利用者 ID で、Supabase Auth の管理 API（h.users.DeleteUser）から利用者を消す。auth.users の行が消えると、
 //     profiles → drops・catches・o2_events・reports・user_last_positions が連鎖で消える（reports.reviewed_by は null になる）

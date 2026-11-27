@@ -18,9 +18,6 @@ import (
 )
 
 // 通報（API-08。docs/api/v1/drops.md の POST /v1/drops/{id}/reports）。SQL は backend/queries/reports.sql に書く。
-//
-// API-08-0 で骨組み（入出力の型、登録）を作り、処理は子Issueで書く。
-//   - API-08-1（#177）：reportDrop
 
 // reportRequest は、POST /v1/drops/{id}/reports のリクエストボディ。型名は OpenAPI のスキーマ名（ReportRequest）になる。
 // 理由の選択肢は DEC-07 で決めた6種類。DB の check 制約（reports_reason_valid）と、
@@ -64,7 +61,7 @@ const reportHideThreshold = 3
 // エラーの detail（利用者には見せない。docs/api/README.md §5）。
 const msgAlreadyReported = "drop is already reported"
 
-// reportDrop は、Drop を通報する（API-08-1。docs/api/v1/drops.md）。
+// reportDrop は、Drop を通報する（docs/api/v1/drops.md）。
 //
 //   - 1つのトランザクション（database.InTx、期限は dbTimeout）で、Drop の行のロック → 通報の行 → 数える → 非表示 の順に行う
 //   - 通報できるのは、拾った（catches に行がある）表示中で寿命が残る Drop だけ。拾っていない・存在しない・寿命が尽きた・

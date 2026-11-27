@@ -13,8 +13,6 @@
 //	mine.go     API-06  GET /v1/me/drops、DELETE /v1/drops/{id}（queries/drop_mine.sql）
 //	catches.go  API-07  GET /v1/me/catches（queries/drop_catches.sql）
 //	report.go   API-08  POST /v1/drops/{id}/reports（queries/reports.sql）
-//
-// 上の表のファイルは、すべて各タスクの骨組み（API-xx-0）で作ってある。
 package drop
 
 import (
@@ -58,7 +56,7 @@ func New(db database.DB, loc *location.Checker, blurrer *location.Blurrer, signe
 const dbTimeout = 5 * time.Second
 
 // Register は、このパッケージのエンドポイントを api に登録する。
-// 各ファイルの registerXxx を呼ぶだけにする（骨組みのタスクでは、ここに1行足す）。
+// 各ファイルの registerXxx を呼ぶだけにする。
 func (h *Handler) Register(api huma.API) {
 	h.registerPlace(api)
 	h.registerRead(api)

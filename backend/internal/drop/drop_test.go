@@ -77,7 +77,7 @@ func TestOpenAPI_DeclaredErrors(t *testing.T) {
 	}
 }
 
-// TestInputValidation は、骨組みで決めた入力の形（UUID の ID、置く・拾う・O2 を送るときの position は必須、
+// TestInputValidation は、入力の形（UUID の ID、置く・拾う・O2 を送るときの position は必須、
 // 置くときの本文の 140 字と音声の長さ（1ms〜15 秒）、一覧の位置の範囲と3つ揃えること、通報の理由の選択肢と補足の 500 字）を、
 // ハンドラーに届く前に Huma の検証が 400 invalid_request で断ることを確かめる（docs/api/README.md §5）。
 func TestInputValidation(t *testing.T) {
