@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type KeyboardEvent,
   type ReactNode,
   type SyntheticEvent,
   useEffect,
@@ -46,12 +47,19 @@ export function Modal({
     onClose();
   }
 
+  // Esc のキーを、モーダルを置いた部品（シートなど）に伝えない。伝えると、モーダルと一緒に下のシートまで閉じる。
+  // 既定の動きは止めないので、cancel は届き、handleCancel で閉じる。
+  function handleKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
+    if (e.key === "Escape") e.stopPropagation();
+  }
+
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={handleCancel}
+      onKeyDown={handleKeyDown}
       className="fixed inset-x-0 top-auto bottom-[max(16px,env(safe-area-inset-bottom))] m-0 mx-auto w-[calc(100%-32px)] max-w-md rounded-panel bg-white p-6 text-ink shadow-modal backdrop:bg-scrim"
     >
       {open && (
