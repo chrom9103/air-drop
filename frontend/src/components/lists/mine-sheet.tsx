@@ -6,7 +6,7 @@ import { useMapContext } from "@/components/map/map-context";
 import { Button } from "@/components/ui/button";
 import { useGeolocation } from "@/hooks/use-geolocation";
 import { useListSort } from "@/hooks/use-list-sort";
-import { useMyDrops } from "@/hooks/use-my-drops";
+import { myDropsSource, useDropList } from "@/hooks/use-drop-list";
 import { useNow } from "@/hooks/use-now";
 import { useOnline } from "@/hooks/use-online";
 import { useTimedMessage } from "@/hooks/use-timed-message";
@@ -14,7 +14,7 @@ import { getErrorMessage } from "@/lib/api/error-messages";
 import { listBand } from "@/lib/drop/list-band";
 import { LIST_NOTICE_MS, LIST_TICK_MS } from "@/lib/drop/list-config";
 import { rowDistanceLabel } from "@/lib/drop/list-sort";
-import { type DropListItem, visibleItems } from "@/lib/drop/mine";
+import { type DropListItem, visibleItems } from "@/lib/drop/list";
 import { actionBlock } from "@/lib/location/action-block";
 import { MAX_ACCURACY_M } from "@/lib/location/config";
 import { displayedPosition } from "@/lib/map/location";
@@ -47,7 +47,7 @@ type Props = {
 
 // 自分の Drop（D1、docs/pages/lists.md、デザインキャンバス「D1 自分のDrop」と「D1・D2 の正常系以外」）。
 // ここでは、いまの状態からどの部品を出すかだけを決める。
-// - いつ読むか・削除：useMyDrops（状態は lib/drop/mine-store.ts）
+// - いつ読むか・削除：useDropList（状態は lib/drop/list-store.ts）
 // - 並び替え：useListSort（並べ方は lib/drop/list-sort.ts）
 // - どの帯を出すか：listBand（lib/drop/list-band.ts）
 // - 行：MineRow、削除の確かめ：DeleteConfirm
@@ -78,7 +78,7 @@ export function MineSheet({
   });
 
   const [notice, showNotice] = useTimedMessage(LIST_NOTICE_MS);
-  const drops = useMyDrops({
+  const drops = useDropList(myDropsSource, {
     open,
     covered,
     position,

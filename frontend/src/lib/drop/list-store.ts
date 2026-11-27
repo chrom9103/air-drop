@@ -1,21 +1,20 @@
-// 自分の Drop（D1、FE-15）の一覧の状態と、その移り変わり。
-// 読み直し・削除・O2 が重なるので、React の外のストアにして useSyncExternalStore で読む（lib/drop/session.ts と同じ）。
+// 一覧（D1 自分の Drop・D2 拾った Drop）の状態と、その移り変わり。D1 と D2 で別々に作る。
+// 読み直し・削除（D1 だけ）・O2 が重なるので、React の外のストアにして useSyncExternalStore で読む（lib/drop/session.ts と同じ）。
 // 通信の関数は引数で受けるので、node のテストで確かめられる。
 // 中身の見出し・位置は個人情報なので、console に出さない（docs/logging-and-errors.md）。
 
-import type { GeoPosition } from "@/lib/geolocation/state";
 import type { LatLng } from "@/lib/map/geo";
 import {
-  type DeleteOutcome,
   type DropListItem,
-  deleteFailure,
   extendItem,
-  type ListOutcome,
+  type FetchList,
+  type ListPosition,
   listFailure,
   shouldReloadForPosition,
-} from "./mine";
+} from "./list";
+import { type DeleteOutcome, deleteFailure } from "./mine";
 
-type Position = Pick<GeoPosition, "lat" | "lng" | "accuracyM">;
+type Position = ListPosition;
 
 export type RowStatus =
   // 削除している途中。行を薄くし、操作を止める。
@@ -23,7 +22,7 @@ export type RowStatus =
   // 削除できなかった。行の下に文言を出す。
   | { kind: "failed"; message: string };
 
-export type MyDropsState = {
+export type DropListState = {
   // 最後に読めた一覧。一度も読めていなければ null。
   items: DropListItem[] | null;
   // 最後に読めた時刻（端末の時計、ミリ秒）。
@@ -34,12 +33,10 @@ export type MyDropsState = {
   rows: ReadonlyMap<string, RowStatus>;
 };
 
-export type MyDropsDeps = {
-  fetchList: (
-    position: Position | null,
-    signal: AbortSignal,
-  ) => Promise<ListOutcome>;
-  deleteDrop: (id: string) => Promise<DeleteOutcome>;
+export type DropListDeps = {
+  fetchList: FetchList;
+  // 削除（D1 だけ）。渡さなければ remove は何もしない。
+  deleteDrop?: (id: string) => Promise<DeleteOutcome>;
   now: () => number;
   onLoginRequired: () => void;
   onOnboardingRequired: () => void;
@@ -47,14 +44,14 @@ export type MyDropsDeps = {
   onGone: (message: string) => void;
 };
 
-export type MyDropsStore = {
-  getSnapshot: () => MyDropsState;
+export type DropListStore = {
+  getSnapshot: () => DropListState;
   subscribe: (listener: () => void) => () => void;
   // 読み込む（開いたとき・つながったとき・表に戻ったとき・「もう一度読み込む」）。読んでいる途中なら、前を中断する。
   load: (position: Position | null) => void;
   // 前に読もうとした位置から thresholdM 以上動いた（または位置が分かった）ら読み直す。読んでいる途中なら何もしない。
   reloadIfMoved: (position: Position | null, thresholdM: number) => void;
-  // 削除する（確かめた後）。
+  // 削除する（確かめた後。D1 だけ）。
   remove: (id: string) => Promise<void>;
   // O2 を送れて寿命が延びた。
   extend: (id: string, expiresAt: string) => void;
@@ -66,7 +63,7 @@ export type MyDropsStore = {
   reset: () => void;
 };
 
-const INITIAL: MyDropsState = {
+const INITIAL: DropListState = {
   items: null,
   loadedAt: null,
   loading: false,
@@ -74,8 +71,8 @@ const INITIAL: MyDropsState = {
   rows: new Map(),
 };
 
-export function createMyDropsStore(deps: MyDropsDeps): MyDropsStore {
-  let state: MyDropsState = INITIAL;
+export function createDropListStore(deps: DropListDeps): DropListStore {
+  let state: DropListState = INITIAL;
   let controller: AbortController | null = null;
   // 最後に読もうとした位置。位置なしで読んだら null。まだ読んでいなければ undefined。
   // 読めた位置ではなく読もうとした位置と比べる（失敗が続いたときに、読み直しを繰り返さないため）。
@@ -84,7 +81,7 @@ export function createMyDropsStore(deps: MyDropsDeps): MyDropsStore {
   let generation = 0;
   const listeners = new Set<() => void>();
 
-  function set(patch: Partial<MyDropsState>) {
+  function set(patch: Partial<DropListState>) {
     state = { ...state, ...patch };
     for (const listener of listeners) listener();
   }
@@ -147,12 +144,14 @@ export function createMyDropsStore(deps: MyDropsDeps): MyDropsStore {
       }
     },
     async remove(id) {
+      const deleteDrop = deps.deleteDrop;
+      if (!deleteDrop) return;
       // 一覧にない行（もう消した・寿命が尽きた）は送らない。削除している途中も送らない。
       if (!state.items?.some((item) => item.id === id)) return;
       if (state.rows.get(id)?.kind === "deleting") return;
       setRow(id, { kind: "deleting" });
       const started = generation;
-      const outcome = await deps.deleteDrop(id);
+      const outcome = await deleteDrop(id);
       if (started !== generation) return;
       if (outcome.ok) {
         const rows = new Map(state.rows);

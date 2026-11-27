@@ -2,28 +2,60 @@
 
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { IN_RANGE_RELOAD_M } from "@/lib/drop/list-config";
+import {
+  createDropListStore,
+  type DropListDeps,
+  type DropListState,
+  type DropListStore,
+} from "@/lib/drop/list-store";
 import { deleteMyDrop, fetchMyDrops } from "@/lib/drop/mine";
-import { createMyDropsStore, type MyDropsState } from "@/lib/drop/mine-store";
+import { fetchMyCatches } from "@/lib/drop/picked";
 import type { GeoPosition } from "@/lib/geolocation/state";
 
-// 401・403・見られなくなったときの呼び出し先。フックを使う部品が付くたびに、最新のものに差し替える。
-const handlers = {
-  onLoginRequired: () => {},
-  onOnboardingRequired: () => {},
-  onGone: (message: string) => {
-    void message;
-  },
+type Handlers = {
+  onLoginRequired: () => void;
+  onOnboardingRequired: () => void;
+  onGone: (message: string) => void;
 };
 
-// ページ全体で 1 つだけ持つ（lib/drop/mine-store.ts）。
-const store = createMyDropsStore({
+// 一覧のストアと、401・403・見られなくなったときの呼び出し先を差し替える関数の組。
+// 呼び出し先は、フックを使う部品が付くたびに、最新のものに差し替える。
+export type DropListSource = {
+  store: DropListStore;
+  setHandlers: (next: Handlers) => void;
+};
+
+function createSource(
+  deps: Pick<DropListDeps, "fetchList" | "deleteDrop">,
+): DropListSource {
+  let handlers: Handlers = {
+    onLoginRequired: () => {},
+    onOnboardingRequired: () => {},
+    onGone: () => {},
+  };
+  const store = createDropListStore({
+    ...deps,
+    now: () => Date.now(),
+    onLoginRequired: () => handlers.onLoginRequired(),
+    onOnboardingRequired: () => handlers.onOnboardingRequired(),
+    onGone: (message) => handlers.onGone(message),
+  });
+  return {
+    store,
+    setHandlers: (next) => {
+      handlers = next;
+    },
+  };
+}
+
+// それぞれページ全体で 1 つだけ持つ（lib/drop/list-store.ts）。
+// 自分の Drop（D1）：GET /v1/me/drops、削除は DELETE /v1/drops/{id}。
+export const myDropsSource = createSource({
   fetchList: fetchMyDrops,
   deleteDrop: deleteMyDrop,
-  now: () => Date.now(),
-  onLoginRequired: () => handlers.onLoginRequired(),
-  onOnboardingRequired: () => handlers.onOnboardingRequired(),
-  onGone: (message) => handlers.onGone(message),
 });
+// 拾った Drop（D2）：GET /v1/me/catches。削除はない。
+export const pickedDropsSource = createSource({ fetchList: fetchMyCatches });
 
 type Options = {
   // 一覧を開いているか。開いている間だけ読む。
@@ -40,37 +72,39 @@ type Options = {
   onGone: (message: string) => void;
 };
 
-export type MyDrops = {
-  state: MyDropsState;
+export type DropList = {
+  state: DropListState;
   // 「もう一度読み込む」。
   reload: () => void;
+  // 削除する（D1 だけ。D2 のストアでは何もしない）。
   remove: (id: string) => void;
   extend: (id: string, expiresAt: string) => void;
   drop: (id: string, message: string) => void;
 };
 
-// 自分の Drop の一覧（GET /v1/me/drops）を、いつ読むかを決めて読む（D1、FE-15）。
+// 一覧（D1・D2）を、いつ読むかを決めて読む。
 // 開いたとき・B4 から戻ったとき・つながったとき・画面が表に戻ったとき・10m 動いたとき（仮。IN_RANGE_RELOAD_M）に読む。
 // B4 が重なっている間は読まない。
 // オフラインのうちは読まない（前に読めた一覧を出す）。閉じたら読んでいる途中のものを中断する。
 // 一覧は、フックを使う部品が外れるまで（ログインや A4 に移るまで）メモリに残す。
 // 外れたら消す。消さないと、ログインに戻ったときに前の人の一覧（中身の見出し）がメモリに残るため。
-export function useMyDrops({
-  open,
-  covered,
-  position,
-  online,
-  onLoginRequired,
-  onOnboardingRequired,
-  onGone,
-}: Options): MyDrops {
+export function useDropList(
+  { store, setHandlers }: DropListSource,
+  {
+    open,
+    covered,
+    position,
+    online,
+    onLoginRequired,
+    onOnboardingRequired,
+    onGone,
+  }: Options,
+): DropList {
   useEffect(() => {
-    handlers.onLoginRequired = onLoginRequired;
-    handlers.onOnboardingRequired = onOnboardingRequired;
-    handlers.onGone = onGone;
-  }, [onLoginRequired, onOnboardingRequired, onGone]);
+    setHandlers({ onLoginRequired, onOnboardingRequired, onGone });
+  }, [setHandlers, onLoginRequired, onOnboardingRequired, onGone]);
 
-  useEffect(() => () => store.reset(), []);
+  useEffect(() => () => store.reset(), [store]);
 
   const state = useSyncExternalStore(
     store.subscribe,
@@ -88,7 +122,7 @@ export function useMyDrops({
     if (!active) return;
     if (online) loadNow();
     return () => store.stop();
-  }, [active, online]);
+  }, [active, online, store]);
 
   // 画面が表に戻ったら読み直す（寿命・in_range が変わっているかもしれないため）。
   useEffect(() => {
@@ -106,7 +140,7 @@ export function useMyDrops({
   // 歩いて近づいたときに O2 のボタンを出すため、動いたら読み直す。
   useEffect(() => {
     if (active && online) store.reloadIfMoved(position, IN_RANGE_RELOAD_M);
-  }, [active, online, position]);
+  }, [active, online, position, store]);
 
   return {
     state,

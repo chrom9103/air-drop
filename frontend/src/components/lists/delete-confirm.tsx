@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { type DropListItem, previewLabel } from "@/lib/drop/mine";
+import { type DropListItem, previewLabel } from "@/lib/drop/list";
 
 type Props = {
   open: boolean;

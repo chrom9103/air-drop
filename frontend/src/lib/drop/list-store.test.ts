@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DeleteOutcome, DropListItem, ListOutcome } from "./mine";
-import { createMyDropsStore, type MyDropsDeps } from "./mine-store";
+import type { DropListItem, ListOutcome } from "./list";
+import type { DeleteOutcome } from "./mine";
+import { createDropListStore, type DropListDeps } from "./list-store";
 
 // 座標・ID・中身はダミー値だけを使う。
 const ID_A = "00000000-0000-4000-8000-00000000000a";
@@ -39,8 +40,8 @@ function setup() {
     onLoginRequired: vi.fn(),
     onOnboardingRequired: vi.fn(),
     onGone: vi.fn(),
-  } satisfies MyDropsDeps;
-  const store = createMyDropsStore(deps);
+  } satisfies DropListDeps;
+  const store = createDropListStore(deps);
   return { store, deps, lists, deletes };
 }
 
@@ -276,5 +277,24 @@ describe("reset", () => {
     store.reset();
     store.reloadIfMoved(MOVED, 10);
     expect(deps.fetchList).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("削除を渡さないストア（D2）", () => {
+  it("remove は何もしない", async () => {
+    const lists: ((value: ListOutcome) => void)[] = [];
+    const store = createDropListStore({
+      fetchList: () => new Promise((resolve) => lists.push(resolve)),
+      now: () => NOW,
+      onLoginRequired: vi.fn(),
+      onOnboardingRequired: vi.fn(),
+      onGone: vi.fn(),
+    });
+    store.load(null);
+    lists[0]({ ok: true, items: [item(ID_A)] });
+    await flush();
+    await store.remove(ID_A);
+    expect(store.getSnapshot().items).toHaveLength(1);
+    expect(store.getSnapshot().rows.size).toBe(0);
   });
 });
