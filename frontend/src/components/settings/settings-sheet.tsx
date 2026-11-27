@@ -1,0 +1,133 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import {
+  ChevronRightIcon,
+  DiscordIcon,
+  DocumentIcon,
+} from "@/components/ui/icons";
+import { Notice } from "@/components/ui/notice";
+import { Sheet } from "@/components/ui/sheet";
+import { type SettingsState, useSettings } from "@/hooks/use-settings";
+
+// 設定のカードは地図に 1 つだけなので、固定の ID にする。
+const LOGO_GRADIENT_ID = "settings-logo";
+
+const ROW_CLASS =
+  "grid min-h-14 items-center gap-3 border-b border-divider text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
+type Props = {
+  // 設定（?sheet=settings）を開いているか。
+  open: boolean;
+  onClose: () => void;
+  onLoginRequired: () => void;
+};
+
+// 設定（D3。デザインキャンバス「D3 設定（案B 名前のカード）」）。docs/pages/lists.md。
+// 上に名前のカード（ニックネーム・Discord でログインしていること）、その下にガイドラインの行を置く。
+// 一覧（D1・D2）と同じく、地図の上 56px だけを残して高さを固定する。
+export function SettingsSheet({ open, onClose, onLoginRequired }: Props) {
+  const settings = useSettings(open, onLoginRequired);
+
+  return (
+    <Sheet open={open} onClose={onClose} title="設定" tall>
+      <NameCard state={settings.state} onReload={settings.reload} />
+      <nav
+        aria-label="その他"
+        className="flex flex-col border-t border-divider"
+      >
+        {/* 同じタブで移る。<Link> は history.state を作り直すので使わない（use-overlay.ts）。 */}
+        <a
+          href="/guidelines"
+          className={`${ROW_CLASS} grid-cols-[24px_minmax(0,1fr)_16px] no-underline`}
+        >
+          <DocumentIcon className="text-ink-sub" />
+          <span>ガイドライン</span>
+          <ChevronRightIcon className="text-ink-sub" />
+        </a>
+      </nav>
+    </Sheet>
+  );
+}
+
+type NameCardProps = {
+  state: SettingsState;
+  onReload: () => void;
+};
+
+// 名前のカード。読み込み中は同じ高さの面を出し、読み込めなければ「もう一度試す」を出す。
+function NameCard({ state, onReload }: NameCardProps) {
+  if (state.phase === "loading") {
+    return (
+      <div className="h-[152px] rounded-2xl bg-placeholder">
+        <span className="sr-only">読み込んでいます</span>
+      </div>
+    );
+  }
+
+  if (state.phase === "error") {
+    return (
+      <div className="flex flex-col gap-3">
+        <Notice kind="error" title="ニックネームを読み込めませんでした">
+          {state.message}
+        </Notice>
+        <Button variant="secondary" className="w-full" onClick={onReload}>
+          もう一度試す
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-3.5 rounded-2xl border border-card-line bg-card p-4">
+        <div
+          aria-hidden="true"
+          className="flex size-14 items-center justify-center rounded-full border border-line bg-white"
+        >
+          <svg width="26" height="30" viewBox="0 0 120 120">
+            <defs>
+              <linearGradient
+                id={LOGO_GRADIENT_ID}
+                x1="0.2"
+                y1="0"
+                x2="0.8"
+                y2="1"
+              >
+                <stop offset="0" stopColor="var(--color-drop)" />
+                <stop offset="1" stopColor="var(--color-accent)" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M60 10 C60 10 30 46 30 68 A30 30 0 0 0 90 68 C90 46 60 10 60 10 Z"
+              fill="none"
+              stroke={`url(#${LOGO_GRADIENT_ID})`}
+              strokeWidth="10"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-xs text-ink-sub">ニックネーム</span>
+          <strong className="truncate text-xl leading-[1.4]">
+            {state.nickname ?? "未設定"}
+          </strong>
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-sub">
+            <DiscordIcon size={14} className="flex-none text-discord" />
+            {state.discordName === null ? (
+              <span>Discordでログイン中</span>
+            ) : (
+              <span className="truncate">
+                <span className="sr-only">Discordでログイン中：</span>
+                {state.discordName}
+              </span>
+            )}
+          </span>
+        </div>
+      </div>
+      <p className="m-0 text-xs leading-[1.6] text-ink-sub">
+        変えても、置いたDropの表示名は変わりません
+      </p>
+    </div>
+  );
+}
