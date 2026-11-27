@@ -20,7 +20,7 @@
 | :--- | :--- | :--- |
 | `sheet` | `post`・`post-preview`・`mine`・`picked`・`settings` | C1（入力）・C1（プレビュー）・D1・D2・D3 |
 | `drop` | DropのID（uuid） | B2〜B4（Dropのプレビュー・拾う・中身） |
-| `confirm` | `delete`・`place` | 削除の確認（D1）・置く前の確かめ（C1。長押しの代わり）のモーダル |
+| `confirm` | `delete`・`place`・`nickname`・`delete-account` | 削除の確認（D1）・置く前の確かめ（C1。長押しの代わり）・ニックネームの変更（D3）・アカウント削除の確かめ（D3）のモーダル |
 
 | 例 | 表示 |
 | :--- | :--- |

@@ -5,7 +5,7 @@ import { useClearDropListsOnLeave } from "@/hooks/use-drop-list";
 import { useTimedMessage } from "@/hooks/use-timed-message";
 import { LIST_NOTICE_MS } from "@/lib/drop/list-config";
 import type { SheetName } from "@/lib/overlay/query";
-import { ListToast } from "./list-parts";
+import { Toast } from "@/components/ui/toast";
 import { LIST_TABS, ListSheet } from "./list-sheet";
 import { MineList } from "./mine-list";
 import { PickedList } from "./picked-list";
@@ -94,7 +94,7 @@ export function ListsSheet({
           />
         )}
       </ListSheet>
-      <ListToast message={notice} />
+      <Toast message={notice} />
     </>
   );
 }

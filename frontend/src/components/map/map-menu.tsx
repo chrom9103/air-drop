@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsIcon } from "@/components/ui/icons";
 import { MAP_MENU_TOP_PX } from "@/lib/map/config";
 
 // 導線は地図に 1 つだけなので、固定の ID にする。
@@ -8,12 +9,13 @@ const LOGO_GRADIENT_ID = "map-menu-logo";
 type Props = {
   onOpenPicked: () => void;
   onOpenMine: () => void;
+  onOpenSettings: () => void;
 };
 
 // 地図（B1）の上部の導線（デザインキャンバス「B1 地図（メイン）」。並びは仮）。
 // 左にロゴ、右に一覧などへのボタンを白い札にまとめる。上端から 16px、高さ 44px。
-// 押した方のタブで一覧を開く。設定（D3）は FE-17 で、「自分のDrop」の右に足す。
-export function MapMenu({ onOpenPicked, onOpenMine }: Props) {
+// 押した方のタブで一覧を開く。「自分のDrop」の右の歯車で、設定（D3）を開く。
+export function MapMenu({ onOpenPicked, onOpenMine, onOpenSettings }: Props) {
   return (
     <nav
       aria-label="メニュー"
@@ -58,6 +60,14 @@ export function MapMenu({ onOpenPicked, onOpenMine }: Props) {
           className="h-11 cursor-pointer bg-transparent px-3 text-[13px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           自分のDrop
+        </button>
+        <button
+          type="button"
+          aria-label="設定"
+          onClick={onOpenSettings}
+          className="flex size-11 cursor-pointer items-center justify-center bg-transparent text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <SettingsIcon />
         </button>
       </div>
     </nav>

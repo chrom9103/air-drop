@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "../supabase/client";
-import { agreeToGuidelines, fetchMe, updateNickname } from "./api";
+import {
+  agreeToGuidelines,
+  deleteAccount,
+  fetchMe,
+  updateNickname,
+} from "./api";
 
 vi.mock("../supabase/client", () => ({
   createClient: vi.fn(),
@@ -118,6 +123,37 @@ describe("API-01（/v1/me）の通信", () => {
     mockFetch(new TypeError("Failed to fetch"));
 
     await expect(fetchMe()).resolves.toEqual({
+      ok: false,
+      code: "network_error",
+    });
+  });
+
+  it("deleteAccount は DELETE /v1/me を呼び、204 なら成功を返す", async () => {
+    const fetchMock = mockFetch(new Response(null, { status: 204 }));
+
+    await expect(deleteAccount()).resolves.toEqual({ ok: true });
+
+    const { url, init, headers } = firstCall(fetchMock);
+    expect(url).toBe(`${API_URL}/v1/me`);
+    expect(init.method).toBe("DELETE");
+    expect(headers.get("Authorization")).toBe("Bearer test-access-token");
+  });
+
+  it("deleteAccount は、404 のとき code だけを返す", async () => {
+    mockFetch(
+      jsonResponse({ status: 404, code: "not_found", detail: "secret" }, 404),
+    );
+
+    await expect(deleteAccount()).resolves.toEqual({
+      ok: false,
+      code: "not_found",
+    });
+  });
+
+  it("deleteAccount は、通信の失敗でも例外を投げずに network_error を返す", async () => {
+    mockFetch(new TypeError("Failed to fetch"));
+
+    await expect(deleteAccount()).resolves.toEqual({
       ok: false,
       code: "network_error",
     });

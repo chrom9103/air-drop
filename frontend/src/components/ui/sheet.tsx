@@ -131,7 +131,13 @@ function SheetPanel({
         </div>
         <CloseButton onClick={onClose} className="-mr-2" />
       </div>
-      <div className="flex flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[max(24px,env(safe-area-inset-bottom))]">
+      {/* 高さを固定したシートでは、中身を下端まで広げる（D3 のアカウント削除を下に離して置くため）。 */}
+      <div
+        className={joinClassNames(
+          "flex flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[max(24px,env(safe-area-inset-bottom))]",
+          tall && "flex-1",
+        )}
+      >
         {children}
       </div>
     </motion.section>

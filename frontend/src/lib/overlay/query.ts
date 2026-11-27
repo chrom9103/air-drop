@@ -15,7 +15,13 @@ export const SHEETS = [
 export type SheetName = (typeof SHEETS)[number];
 
 // delete：削除の確認（D1）。place：長押しの代わりに、Drop を置く前に確かめる（C1）。
-export const CONFIRMS = ["delete", "place"] as const;
+// nickname：ニックネームを変える（D3）。delete-account：アカウント削除の確かめ（D3）。
+export const CONFIRMS = [
+  "delete",
+  "place",
+  "nickname",
+  "delete-account",
+] as const;
 export type ConfirmName = (typeof CONFIRMS)[number];
 
 // 下から上の順。上の層は下の層より手前に出る。

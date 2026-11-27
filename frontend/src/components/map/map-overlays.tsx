@@ -5,6 +5,7 @@ import { PostPreview, type PlaceStatus } from "@/components/post/post-preview";
 import { PostSheet } from "@/components/post/post-sheet";
 import { DropSheet } from "@/components/drop/drop-sheet";
 import { ListsSheet } from "@/components/lists/lists-sheet";
+import { SettingsSheet } from "@/components/settings/settings-sheet";
 import { DropTap } from "./drop-tap";
 import { MapMenu } from "./map-menu";
 import { O2TankGauge } from "./o2-tank";
@@ -32,6 +33,10 @@ type Props = {
   // 403 nickname_required・guidelines_required が返ったら呼ぶ（A4 を出す）。
   // A4 が終わると地図に戻り、クエリ（?sheet=post-preview）が残っているので P2 が開き直る。
   onOnboardingRequired: () => void;
+  // 設定（D3）でログアウトを押した（A2 のログインへ戻す）。
+  onSignOut: () => void;
+  // 設定（D3）でアカウントを削除できた（A1 のようこそへ戻す）。
+  onAccountDeleted: () => void;
 };
 
 // 地図の上に重ねる部品。開閉はクエリと履歴で扱う（useOverlay）。
@@ -43,7 +48,12 @@ type Props = {
 // 送信の状態はここで持つ。送っている途中でシートが閉じられても、通信は最後まで待つ
 // （中断しても、サーバーで置かれているかもしれないため）。そのときは演出を出さない。
 // 送っている間は、Realtime で届いた新しい粒を地図に出さない（着地より先に粒が出ないように。lib/map/marker-hold.ts）。
-export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
+export function MapOverlays({
+  onLoginRequired,
+  onOnboardingRequired,
+  onSignOut,
+  onAccountDeleted,
+}: Props) {
   const overlay = useOverlay();
   const draft = usePostDraft();
   const inputOpen = overlay.sheet === "post";
@@ -51,6 +61,9 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   const posting = inputOpen || previewOpen;
   // 一覧（D1・D2）。地図の上 56px だけを残すので、上部の導線・状態の帯・タンク・投稿ボタンを隠す。
   const listOpen = overlay.sheet === "mine" || overlay.sheet === "picked";
+  // 設定（D3）も、一覧と同じく地図の上 56px だけを残す。
+  const settingsOpen = overlay.sheet === "settings";
+  const tallOpen = listOpen || settingsOpen;
   const nickname = useNickname(posting, onLoginRequired);
   const geo = useGeolocation(posting);
   const tank = useO2Tank(onLoginRequired);
@@ -180,15 +193,16 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
   return (
     <>
       {/* 状態の帯・札（FE-18）。P2 と Drop のシートは、それぞれの画面で理由を出すので隠す。 */}
-      {/* 一覧は、一覧の上の帯で理由を出すので隠す。 */}
-      {!previewOpen && !listOpen && overlay.dropId === null && (
+      {/* 一覧は、一覧の上の帯で理由を出すので隠す。設定は、地図の上 56px だけを残すので隠す。 */}
+      {!previewOpen && !tallOpen && overlay.dropId === null && (
         <MapStatusView posting={inputOpen} />
       )}
-      {/* 上部の導線（B1）。P2 は地図を全画面で見せるので、一覧は導線の位置までシートが来るので隠す。 */}
-      {!previewOpen && !listOpen && (
+      {/* 上部の導線（B1）。P2 は地図を全画面で見せるので、一覧と設定は導線の位置までシートが来るので隠す。 */}
+      {!previewOpen && !tallOpen && (
         <MapMenu
           onOpenPicked={() => overlay.openSheet("picked")}
           onOpenMine={() => overlay.openSheet("mine")}
+          onOpenSettings={() => overlay.openSheet("settings")}
         />
       )}
       <DropTap
@@ -211,6 +225,17 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
         onLoginRequired={onLoginRequired}
         onOnboardingRequired={onOnboardingRequired}
       />
+      <SettingsSheet
+        open={settingsOpen}
+        confirm={overlay.confirm}
+        onClose={() => overlay.close("sheet")}
+        onOpenConfirm={(name) => overlay.openConfirm(name)}
+        onCloseConfirm={() => overlay.close("confirm")}
+        onLoginRequired={onLoginRequired}
+        onOnboardingRequired={onOnboardingRequired}
+        onSignOut={onSignOut}
+        onAccountDeleted={onAccountDeleted}
+      />
       <DropSheet
         id={overlay.dropId}
         onClose={() => overlay.close("drop")}
@@ -219,14 +244,14 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
       />
       {/* O2 タンク（visual-design.md §4）。左下、端から 16px。投稿ボタンと同じく、投稿の入力画面とプレビューを開いている間は隠す。
           読み込めるまで（読めないときも）は出さない。 */}
-      {!posting && !listOpen && tank && (
+      {!posting && !tallOpen && tank && (
         <O2TankGauge
           tank={tank}
           className="fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-4"
         />
       )}
       {/* 投稿ボタン（visual-design.md 2.5）。右下、端から 16px。C1 を開いている間は隠す。 */}
-      {!posting && !listOpen && (
+      {!posting && !tallOpen && (
         <Fab
           aria-label="Dropを置く"
           onClick={() => overlay.openSheet("post")}
