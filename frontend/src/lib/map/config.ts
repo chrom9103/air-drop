@@ -37,3 +37,11 @@ export const MAP_MENU_TOP_PX = 16;
 // 上部の導線（高さ 44px）の下に 12px あけて出す（デザインキャンバス「FE-18 状態の一覧」）。
 // ノッチのある端末では、導線と同じだけ下げる（map-status-view.tsx）。
 export const MAP_STATUS_TOP_PX = 72;
+
+// D2 の「地図で見る」で粒へ移るときの、いちばん小さい拡大率（仮の値。現在地へ移るときと同じ）。
+// いまの拡大率のほうが大きければ、そのままにする。
+export const VIEW_ON_MAP_MIN_ZOOM = LOCATE_ZOOM;
+
+// D2 の「地図で見る」で、粒を置く高さ（画面の上端から、画面の高さに対する割合。仮の値）。
+// 上部の導線と、下から開く B4 のシートの間に入るようにする。
+export const VIEW_ON_MAP_TOP_RATIO = 0.25;

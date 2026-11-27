@@ -8,10 +8,12 @@ import type { SheetName } from "@/lib/overlay/query";
 export type ListTab = { sheet: SheetName; label: string };
 
 // 一覧のタブ（デザインキャンバス「D1 自分のDrop」）。D1 と D2 は 1 つのシートのタブで切り替える。
-// 拾ったDrop（D2、?sheet=picked）は FE-16 で先頭に足す。タブが 1 つのうちは、タブを出さずに見出しにする。
-export const LIST_TABS: readonly ListTab[] = [
+// 並びはデザインどおり「拾ったDrop」（D2、?sheet=picked）「自分のDrop」（D1、?sheet=mine）。
+// タブが 1 つだけのときは、タブを出さずに見出しにする。
+export const LIST_TABS = [
+  { sheet: "picked", label: "拾ったDrop" },
   { sheet: "mine", label: "自分のDrop" },
-];
+] as const satisfies readonly ListTab[];
 
 type Props = {
   open: boolean;

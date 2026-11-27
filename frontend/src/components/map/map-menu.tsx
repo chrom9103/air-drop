@@ -6,13 +6,14 @@ import { MAP_MENU_TOP_PX } from "@/lib/map/config";
 const LOGO_GRADIENT_ID = "map-menu-logo";
 
 type Props = {
+  onOpenPicked: () => void;
   onOpenMine: () => void;
 };
 
 // 地図（B1）の上部の導線（デザインキャンバス「B1 地図（メイン）」。並びは仮）。
 // 左にロゴ、右に一覧などへのボタンを白い札にまとめる。上端から 16px、高さ 44px。
-// 「拾ったDrop」（D2）は FE-16、設定（D3）は FE-17 で、「自分のDrop」の並びに足す。
-export function MapMenu({ onOpenMine }: Props) {
+// 押した方のタブで一覧を開く。設定（D3）は FE-17 で、「自分のDrop」の右に足す。
+export function MapMenu({ onOpenPicked, onOpenMine }: Props) {
   return (
     <nav
       aria-label="メニュー"
@@ -44,6 +45,13 @@ export function MapMenu({ onOpenMine }: Props) {
         </svg>
       </div>
       <div className="pointer-events-auto flex h-11 items-center gap-1 rounded-full border border-line bg-white px-1 shadow-float">
+        <button
+          type="button"
+          onClick={onOpenPicked}
+          className="h-11 cursor-pointer bg-transparent px-3 text-[13px] font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          拾ったDrop
+        </button>
         <button
           type="button"
           onClick={onOpenMine}

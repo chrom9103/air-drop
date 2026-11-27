@@ -89,12 +89,17 @@ export function createOverlayNavigator(browser: BrowserLike) {
     history.pushState(overlayState(previous), "", urlWith(location, next));
   }
 
-  function close(layer: Layer) {
+  // その層（と、それより上）を閉じる。閉じ終えたら（戻り終えたら）then を呼ぶ。
+  // 戻れなかったとき（popstate が来なかったとき）は then も呼ばない。
+  function close(layer: Layer, then?: () => void) {
     if (traversing) return;
     const plan = planClose(location.search, readPrevious(history.state), layer);
-    if (plan.kind === "none") return;
+    if (plan.kind === "none") {
+      then?.();
+      return;
+    }
     if (plan.kind === "back") {
-      back(plan.steps);
+      back(plan.steps, then);
       return;
     }
 
@@ -108,12 +113,20 @@ export function createOverlayNavigator(browser: BrowserLike) {
     };
     if (plan.steps === 0) {
       replace();
+      then?.();
     } else {
       back(plan.steps, () => {
         // 利用者が自分で戻ったなどで、いちばん古い履歴に着いていなければ書き換えない。
         if (readPrevious(history.state).length === 0) replace();
+        then?.();
       });
     }
+  }
+
+  // layer を閉じてから change を開く。D2 の「地図で見る」で、一覧を閉じて B4 を開くのに使う
+  // （戻るボタンで一覧ではなく地図に戻るように）。閉じている途中は開けないので、戻り終えてから開く。
+  function closeThenOpen(layer: Layer, change: OpenChange) {
+    close(layer, () => open(change));
   }
 
   // 1 つ前の画面（change を開いた画面）に戻る。C1 のプレビューから入力に戻る「直す」などに使う。
@@ -147,7 +160,7 @@ export function createOverlayNavigator(browser: BrowserLike) {
     );
   }
 
-  return { open, close, returnTo, dismissInPlace };
+  return { open, close, closeThenOpen, returnTo, dismissInPlace };
 }
 
 export type OverlayNavigator = ReturnType<typeof createOverlayNavigator>;

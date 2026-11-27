@@ -16,8 +16,8 @@ import {
   isExpiringSoon,
   listRemainingLabel,
   previewLabel,
-} from "@/lib/drop/mine";
-import type { RowStatus } from "@/lib/drop/mine-store";
+} from "@/lib/drop/list";
+import type { RowStatus } from "@/lib/drop/list-store";
 import { markerStage } from "@/lib/map/markers";
 import { ListRowMeta, ListRowTitle, RowAlert, StageIcon } from "./list-parts";
 

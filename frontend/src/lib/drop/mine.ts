@@ -1,53 +1,17 @@
-// 自分の Drop（D1、FE-15、docs/pages/lists.md）の通信と、一覧に出すものの決め方。
-// 一覧は GET /v1/me/drops、削除は DELETE /v1/drops/{id}（docs/api/v1/me.md、drops.md）。
+// 自分の Drop（D1、FE-15、docs/pages/lists.md）の通信。一覧は GET /v1/me/drops、削除は DELETE /v1/drops/{id}
+// （docs/api/v1/me.md、drops.md）。一覧で共通の形と決め方は lib/drop/list.ts。
 // React やブラウザに依存しないので、node のテストで確かめる。
-// 中身の見出し・位置は個人情報なので、console に出さない（docs/logging-and-errors.md）。
 // 失敗の詳細（detail・本文・例外の内容）は返さない。画面に出せるのは code だけ（lib/api/client.ts）。
 
-import { ApiClientError } from "@/lib/api/client";
 import { getErrorMessage } from "@/lib/api/error-messages";
 import { deleteDrop } from "@/lib/api/generated/drops/drops";
 import { listMyDrops } from "@/lib/api/generated/me/me";
-import type { DropListItem, DropPreview } from "@/lib/api/generated/models";
-import type { GeoPosition } from "@/lib/geolocation/state";
-import { distanceM, type LatLng } from "@/lib/map/geo";
 import { isDropId } from "@/lib/overlay/query";
+import { codeOf, type FetchList, positionQuery, toListOutcome } from "./list";
 
-export type { DropListItem };
-
-export type ListOutcome =
-  | { ok: true; items: DropListItem[] }
-  // code は docs/api/README.md §5 のエラーコード（通信の失敗は network_error）。分からなければ undefined。
-  | { ok: false; code: string | undefined };
-
-function codeOf(e: unknown): string | undefined {
-  return e instanceof ApiClientError ? e.code : undefined;
-}
-
-// GET /v1/me/drops。位置を渡すと、25m（＋誤差）以内か（in_range）が付く。渡さなければ null。
-// この位置は判定にだけ使われ、サーバーで記録されない（docs/api/v1/me.md）。
-// 例外も失敗として返し、投げない。中断したときも失敗として返るので、呼び出し側は signal を見て結果を捨てる。
-export async function fetchMyDrops(
-  position: Pick<GeoPosition, "lat" | "lng" | "accuracyM"> | null,
-  signal: AbortSignal,
-): Promise<ListOutcome> {
-  try {
-    const res = await listMyDrops(
-      position
-        ? {
-            lat: position.lat,
-            lng: position.lng,
-            accuracy_m: position.accuracyM,
-          }
-        : undefined,
-      { signal },
-    );
-    if (res.status === 200) return { ok: true, items: res.data.items };
-    return { ok: false, code: res.data.code };
-  } catch (e) {
-    return { ok: false, code: codeOf(e) };
-  }
-}
+// GET /v1/me/drops。表示中で寿命が残っている自分の Drop を返す（非表示のものは返さない。#225）。
+export const fetchMyDrops: FetchList = (position, signal) =>
+  toListOutcome(() => listMyDrops(positionQuery(position), { signal }));
 
 export type DeleteOutcome =
   { ok: true } | { ok: false; code: string | undefined };
@@ -62,27 +26,6 @@ export async function deleteMyDrop(id: string): Promise<DeleteOutcome> {
     return { ok: false, code: res.data.code };
   } catch (e) {
     return { ok: false, code: codeOf(e) };
-  }
-}
-
-export type ListFailure =
-  // ログイン（A2）へ戻す。
-  | { kind: "login" }
-  // 同意とニックネームの画面（A4）を出す。
-  | { kind: "onboarding" }
-  // そのほか（429・500・通信の失敗など）。エラーの帯と「もう一度読み込む」を出す。
-  | { kind: "retry" };
-
-// 一覧を読めなかったときの行き先（docs/api/README.md §5）。
-export function listFailure(code: string | undefined): ListFailure {
-  switch (code) {
-    case "unauthorized":
-      return { kind: "login" };
-    case "guidelines_required":
-    case "nickname_required":
-      return { kind: "onboarding" };
-    default:
-      return { kind: "retry" };
   }
 }
 
@@ -112,93 +55,4 @@ export function deleteFailure(code: string | undefined): DeleteFailure {
     default:
       return { kind: "retry", message: DELETE_FAILED_MESSAGE };
   }
-}
-
-// 行の見出し。本文がなければ、何が入っているかを補助の文字色で出す（デザインキャンバス「D1・D2 の共通の部品」）。
-export function previewLabel(preview: DropPreview): {
-  text: string;
-  // 本文ではなく、補った文言か。
-  placeholder: boolean;
-} {
-  const text = preview.text?.trim();
-  if (text) return { text, placeholder: false };
-  if (preview.has_image && preview.has_audio) {
-    return { text: "写真と音声のDrop", placeholder: true };
-  }
-  if (preview.has_image) return { text: "写真のDrop", placeholder: true };
-  if (preview.has_audio) return { text: "音声のDrop", placeholder: true };
-  return { text: "Drop", placeholder: true };
-}
-
-const MINUTE_MS = 60 * 1000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
-
-// 一覧の行の残り寿命（案。デザインキャンバス「D1・D2 の共通の部品」）。期限を過ぎていれば null。
-// B4 の見出し（lib/drop/remaining.ts）より短くし、段階の境目（3 日）で単位を変える。
-// - 3 日以上：「残り 5日」
-// - 1 日以上：「残り 1日 4時間」（時間が 0 なら「残り 1日」）
-// - 1 時間以上：「残り 9時間」
-// - 1 分以上：「残り 40分」
-// - 1 分未満：「まもなく溶けます」
-// 端数は切り捨てる（残りを長く見せないため）。
-export function listRemainingLabel(
-  expiresAt: number,
-  now: number,
-): string | null {
-  const remaining = expiresAt - now;
-  if (remaining <= 0) return null;
-  if (remaining < MINUTE_MS) return "まもなく溶けます";
-  const days = Math.floor(remaining / DAY_MS);
-  if (days >= 3) return `残り ${days}日`;
-  const hours = Math.floor((remaining % DAY_MS) / HOUR_MS);
-  if (days > 0) {
-    return hours > 0 ? `残り ${days}日 ${hours}時間` : `残り ${days}日`;
-  }
-  if (hours > 0) return `残り ${hours}時間`;
-  return `残り ${Math.floor(remaining / MINUTE_MS)}分`;
-}
-
-// 残り寿命を警告の文字色で出すか（3 時間未満。光の粒のいちばん小さい段階と同じ境目。案）。
-export function isExpiringSoon(expiresAt: number, now: number): boolean {
-  return expiresAt - now < 3 * HOUR_MS;
-}
-
-// 画面に出す行。寿命が尽きたものを除き、残り寿命が短い順に並べる（API と同じ順。O2 で延びたものも並べ直す）。
-// 同じ期限なら ID の順にして、並びが揺れないようにする。
-export function visibleItems(
-  items: readonly DropListItem[],
-  now: number,
-): DropListItem[] {
-  return items
-    .filter((item) => Date.parse(item.expires_at) > now)
-    .sort(
-      (a, b) =>
-        Date.parse(a.expires_at) - Date.parse(b.expires_at) ||
-        a.id.localeCompare(b.id),
-    );
-}
-
-// O2 を送れて寿命が延びた行を書き換える（もとの一覧は変えない）。
-export function extendItem(
-  items: readonly DropListItem[],
-  id: string,
-  expiresAt: string,
-): DropListItem[] {
-  return items.map((item) =>
-    item.id === id ? { ...item, expires_at: expiresAt } : item,
-  );
-}
-
-// 25m 以内か（in_range）を判定し直すために、一覧を読み直すか。
-// 前に位置なしで読んでいて位置が分かった、または前に読んだ位置から thresholdM 以上動いたら読み直す。
-// 位置がなくなったときは読み直さない（前の判定を残す。O2 を送るかはボタンが位置の問題で止める）。
-export function shouldReloadForPosition(
-  loadedAt: LatLng | null,
-  current: LatLng | null,
-  thresholdM: number,
-): boolean {
-  if (!current) return false;
-  if (!loadedAt) return true;
-  return distanceM(loadedAt, current) >= thresholdM;
 }

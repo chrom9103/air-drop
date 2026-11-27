@@ -43,6 +43,8 @@ export type OverlayControls = Overlay & {
   returnToSheet: (name: SheetName) => void;
   // すべて閉じて地図に戻る。
   closeAll: () => void;
+  // シートを閉じてから、Drop（?drop=<id>）を開く。戻るボタンで地図に戻る（D2 の「地図で見る」）。
+  closeSheetAndOpenDrop: (id: string) => void;
 };
 
 // 地図の上に重ねるシート・モーダルの開閉を、クエリと履歴で扱う（docs/pages/index.md）。
@@ -79,5 +81,7 @@ export function useOverlay(): OverlayControls {
     returnToSheet: (name) =>
       navigator().returnTo({ layer: "sheet", value: name }),
     closeAll: () => navigator().close("sheet"),
+    closeSheetAndOpenDrop: (id) =>
+      navigator().closeThenOpen("sheet", { layer: "drop", value: id }),
   };
 }

@@ -204,3 +204,13 @@ export function CheckIcon(props: IconProps) {
     </Svg>
   );
 }
+
+// 地図で見る（地図のピンの形。デザインキャンバス「D2 拾ったDrop」）。
+export function MapPinIcon(props: IconProps) {
+  return (
+    <Svg size={22} strokeWidth={1.8} {...props}>
+      <path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" />
+      <circle cx="12" cy="9" r="2.5" />
+    </Svg>
+  );
+}

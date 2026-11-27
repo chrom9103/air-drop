@@ -146,6 +146,8 @@ export function ListHeader({
 }
 
 type MetaProps = {
+  // 表示名（D2。ハンドルネーム、なければニックネーム）。いつも先頭に出す。D1 では渡さない（すべて自分のため）。
+  name?: string;
   // 残り寿命の文言。
   remaining: string;
   // 3 時間未満で、警告の文字色にするか。
@@ -160,7 +162,9 @@ type MetaProps = {
 };
 
 // 行の見出しの下の 1 行。寿命が短い順は「残り 9時間・約 60m」、近い順は「約 60m・残り 9時間」。
+// 表示名があれば先頭に付ける（「昼寝したい人・残り 9時間・約 60m」）。
 export function ListRowMeta({
+  name,
   remaining,
   expiringSoon,
   distance,
@@ -186,6 +190,12 @@ export function ListRowMeta({
 
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-sub">
+      {name && (
+        <>
+          <span className="max-w-[12em] truncate">{name}</span>
+          <span aria-hidden="true">・</span>
+        </>
+      )}
       {first}
       {first && second && <span aria-hidden="true">・</span>}
       {second}
