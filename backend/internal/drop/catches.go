@@ -63,7 +63,7 @@ func (h *Handler) registerCatches(api huma.API) {
 	}, auth.Agreed), h.listCatches)
 }
 
-// listCatches は、拾った Drop の一覧を返す（API-07-1。docs/api/v1/me.md）。
+// listCatches は、拾った Drop の一覧を返す（docs/api/v1/me.md）。
 //
 //   - 自分が拾った（catches）Drop のうち、表示中で寿命が残っているものを、残り寿命が短い順に返す
 //   - in.position があれば、正確な位置との距離が 25m ＋ 誤差 以内かを in_range に入れる。なければ null
