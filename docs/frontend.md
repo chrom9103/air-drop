@@ -75,10 +75,10 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - 音声があれば、本文がなくても置ける。アップロードは写真、音声の順に 1 つずつ行い、`content_type` は録音した形式（`audio/webm` か `audio/mp4`）で申告する。
    - 音声の再生（P2 のカードと B4 の中身）は `src/components/ui/audio-player.tsx` で、再生ボタン・進み具合のバー・長さを並べる。長さは `<audio>` の `duration` ではなく `audio_duration_ms`（P2 では録音したときに測った値）を使う（Chrome で録音した WebM は `duration` が `Infinity` になることがあるため）。B4 の署名付きURLは、押されるまで読み込まない。
    - 署名付きURLへ直接アップロードする。
-   - 上部の導線（`src/components/map/map-menu.tsx`）は、上端から 16px（`MAP_MENU_TOP_PX`）・高さ 44px で、左にロゴ、右に「拾ったDrop」「自分のDrop」を白い札にまとめる。押した方のタブで一覧を開く。設定（D3）は FE-17 で足す（並びは仮）。P2 と一覧を開いている間は隠す。
+   - 上部の導線（`src/components/map/map-menu.tsx`）は、上端から 16px（`MAP_MENU_TOP_PX`）・高さ 44px で、左にロゴ、右に「拾ったDrop」「自分のDrop」と設定の歯車（44px、読み上げは「設定」）を白い札にまとめる（並びは仮）。押した方のタブで一覧を、歯車で設定（D3）を開く。P2・一覧・設定を開いている間は隠す。
 6. **一覧（D1・D2）**:
-   - 拾った Drop（D2、`?sheet=picked`）と自分の Drop（D1、`?sheet=mine`）は、地図の上 56px だけを残す高さ固定のシート（`Sheet` の `tall`）で開き、1 つのシートのタブで切り替える（`src/components/lists/list-sheet.tsx` の `LIST_TABS`。並びは「拾ったDrop」「自分のDrop」。タブを押したら `returnToSheet` で履歴を積まずに切り替える）。シートの枠は地図の上に常に付けておく `ListsSheet`（`src/components/lists/lists-sheet.tsx`）が 1 つだけ持ち、開いているタブの中身（`MineList`・`PickedList`）だけを付ける（タブを切り替えるたびに、シートが閉じて開き直さないように）。D1・D2 で共通の部品（残り寿命の印・行の見出しと残り寿命・距離の行・行のエラー・読み込み中・空のとき・知らせ）は `src/components/lists/list-parts.tsx`、一覧の上の帯は `src/components/lists/list-band.tsx`。
-   - 責務の分け方：中身の部品（`mine-list.tsx`・`picked-list.tsx`）は、いまの状態からどの部品を出すかだけを決める。位置・時刻・一覧・並び替え・帯は `src/hooks/use-list-view.ts` にまとめ、いつ読むか・削除は `src/hooks/use-drop-list.ts`、並び替えの状態は `src/hooks/use-list-sort.ts`。中身の並び（帯・読み込み中・空・件数と並び替え・行）は `src/components/lists/list-body.tsx`。知らせ（「このDropは空気に溶けました」）は、閉じても残してシートより前に出すため、`ListsSheet` がシートの外に出す、行は `mine-row.tsx`・`picked-row.tsx`、削除の確かめは `delete-confirm.tsx`。React に依存しない判断（一覧で共通の形と行の文言は `src/lib/drop/list.ts`、D1 の通信と削除の失敗の行き先は `mine.ts`、D2 の通信は `picked.ts`、並べ方と距離の文言は `list-sort.ts`、どの帯を出すかは `list-band.ts`）は node のテストで確かめる。値は `src/lib/drop/list-config.ts`（仮の値）。
+   - 拾った Drop（D2、`?sheet=picked`）と自分の Drop（D1、`?sheet=mine`）は、地図の上 56px だけを残す高さ固定のシート（`Sheet` の `tall`）で開き、1 つのシートのタブで切り替える（`src/components/lists/list-sheet.tsx` の `LIST_TABS`。並びは「拾ったDrop」「自分のDrop」。タブを押したら `returnToSheet` で履歴を積まずに切り替える）。シートの枠は地図の上に常に付けておく `ListsSheet`（`src/components/lists/lists-sheet.tsx`）が 1 つだけ持ち、開いているタブの中身（`MineList`・`PickedList`）だけを付ける（タブを切り替えるたびに、シートが閉じて開き直さないように）。D1・D2 で共通の部品（残り寿命の印・行の見出しと残り寿命・距離の行・行のエラー・読み込み中・空のとき）は `src/components/lists/list-parts.tsx`、一覧の上の帯は `src/components/lists/list-band.tsx`。
+   - 責務の分け方：中身の部品（`mine-list.tsx`・`picked-list.tsx`）は、いまの状態からどの部品を出すかだけを決める。位置・時刻・一覧・並び替え・帯は `src/hooks/use-list-view.ts` にまとめ、いつ読むか・削除は `src/hooks/use-drop-list.ts`、並び替えの状態は `src/hooks/use-list-sort.ts`。中身の並び（帯・読み込み中・空・件数と並び替え・行）は `src/components/lists/list-body.tsx`。知らせ（「このDropは空気に溶けました」）は、閉じても残してシートより前に出すため、`ListsSheet` がシートの外に出す（`src/components/ui/toast.tsx`）、行は `mine-row.tsx`・`picked-row.tsx`、削除の確かめは `delete-confirm.tsx`。React に依存しない判断（一覧で共通の形と行の文言は `src/lib/drop/list.ts`、D1 の通信と削除の失敗の行き先は `mine.ts`、D2 の通信は `picked.ts`、並べ方と距離の文言は `list-sort.ts`、どの帯を出すかは `list-band.ts`）は node のテストで確かめる。値は `src/lib/drop/list-config.ts`（仮の値）。
    - 一覧の状態は React の外のストア（`src/lib/drop/list-store.ts`）に持ち、D1・D2 でそれぞれページ全体で 1 つだけ作る（`use-drop-list.ts` の `myDropsSource`・`pickedDropsSource`。削除は D1 だけ）。閉じてもタブを切り替えても残し（開き直したとき・オフラインのときに出す）、`ListsSheet` が外れたら（ログインや A4 に移ったら）消す（`useClearDropListsOnLeave`）。
    - 開いたとき・B4 から一覧に戻ったとき・端末がつながったとき・画面が表に戻ったときに、D1 は `GET /v1/me/drops`、D2 は `GET /v1/me/catches` を読む。B4 が上に重なっている間は読まない（B4 で O2 を送って寿命が延びた・404 になったことを、戻ったときに一覧に映す）。地図に出している位置を渡して、25m（＋誤差）以内か（`in_range`）を判定してもらう。前に読もうとした位置から 10m（仮の値。`IN_RANGE_RELOAD_M`）動いたら、または位置なしで読んだあとに位置が分かったら、読み直す。オフラインのうちは読まない。
    - 非表示の Drop は API が返さないので、フロントで除かない（#225）。D2 も、拾った後に非表示になった・投稿者が消した Drop は返らない。D1 は表示名を出さない（すべて自分のため）。O2 の数は出さない。
@@ -91,10 +91,20 @@ Next.js（App Router / TypeScript / Tailwind v4）を採用した、利用者・
    - D2 の「地図で見る」（行の右端のピン、44px）は、地図を粒へ動かす（拡大率はいまと 18 の大きいほう、粒は画面の上から 25%。どちらも仮の値で `VIEW_ON_MAP_MIN_ZOOM`・`VIEW_ON_MAP_TOP_RATIO`、カメラは `src/lib/map/view-on-map.ts`）。粒が地図にあれば、一覧を閉じてから `?drop=<id>` を開く（粒に輪が付き、B4 が出る。`useOverlay` の `closeSheetAndOpenDrop`。閉じるのは履歴を戻る処理なので、戻り終えてから開く。戻るボタンで地図に戻る）。粒が地図になければ（寿命が尽きた・読めていないなど）、地図を動かして一覧を閉じるだけにする。
    - 並び替え（`src/components/lists/sort-menu.tsx`、並べ方は `src/lib/drop/list-sort.ts`。D1・D2 で共通）は、件数の右の 3 本線のアイコン（44px）から、「寿命が短い順」「近い順」のメニューを開く。選んでいる方にチェックを付け、選ぶと閉じる。外を押す・もう一度アイコンを押す・Esc でも閉じる。読み込み中は押せず、空のときは出さない。開くたびに（タブを切り替えたときも）寿命が短い順から始める（選んだ順を覚えておくかは未決）。
    - 近い順は、`display_position`（ぼかした位置）と地図に出している位置の距離で、フロントで並べる。25m 以内（`in_range` が `true`）の物を先頭にする。選んだときの並びを保ち、開いている間は並べ直さない（押す前に行が動かないように）。選び直したら並べ直し、読み直して増えた行は後ろに付ける。現在地が分からないときは近い順を選べなくし（「現在地が分からないため選べません」）、近い順なら寿命が短い順に戻す。
-7. **ガイドライン（`/guidelines`）**:
+7. **設定（D3）**:
+   - `?sheet=settings` で、一覧と同じく地図の上 56px だけを残す高さ固定のシート（`Sheet` の `tall`）で開く（`src/components/settings/settings-sheet.tsx`）。開いている間は、上部の導線・状態の帯・O2 タンク・投稿ボタンを隠す。上に名前のカード、その下にガイドライン・ログアウトの行、アカウント削除は下に離して置く（デザインキャンバス「D3 設定（案B 名前のカード）」）。
+   - 開くたびに `GET /v1/me` でニックネームを読み、この端末のセッション（`getClaims()` の `user_metadata`）から Discord の名前を読む（`src/hooks/use-settings.ts`）。読み直している間は前の値を出したままにし、一度も読めていなければカードと同じ高さの面を出す。読めなければエラーの知らせと「もう一度試す」、401 はログインへ戻す。
+   - カードには、ニックネームと、Discord のロゴと Discord の名前を出す（メールアドレスは出さない）。名前は表示名（`custom_claims.global_name`）を優先し、なければユーザー名（`full_name`）、どちらもなければ「Discordでログイン中」とだけ出す（`src/lib/settings/discord.ts`。どのキーに入るかは Supabase Auth の Discord の実装からの推定）。
+   - ニックネームの変更は、下に浮かぶモーダル（`?confirm=nickname`、`src/components/settings/nickname-dialog.tsx`）で行う。欄にはいまのニックネームを入れておき、右に字数（「n/16」）を出す。範囲外（空欄・空白だけ・17字以上）は欄を赤くして欄の下に理由を出し、保存を押せなくする（`src/lib/settings/nickname-form.ts`）。`PATCH /v1/me` が通ったらモーダルを閉じ、カードの名前を新しくして「ニックネームを変えました」を出す（3 秒。仮の値で `src/lib/settings/config.ts`）。400 は欄を赤く、通信の失敗・429・500 は欄の下に「保存できませんでした。少し待ってから試してください」を出して入力を残す。C1 のプレースホルダーは開くたびに `GET /v1/me` を読むので、何もしなくても新しい名前になる。
+   - ガイドラインは、同じタブで `/guidelines` へ移るリンク（`<a>`）にする。`<Link>` は使わない（`useOverlay` の注意と同じ）。
+   - ログアウトは確かめを出さない。この端末のセッションだけを消し（`signOutLocally`。終わるのは待たない）、投稿の下書きと O2 タンクの状態も消して A2 に戻し、「ログアウトしました」を出す（`src/components/onboarding/onboarding.tsx`）。
+   - アカウント削除は、確かめのモーダル（`?confirm=delete-account`、`src/components/settings/delete-account-dialog.tsx`）で行う。消えるものを並べ、いまのニックネーム（なければ「削除」）を前後の空白を除いて入力すると押せる（`src/lib/settings/account.ts`）。削除している途中はボタンを「削除しています…」にし、Esc と「やめる」で閉じられなくする（Android の戻るボタンで閉じられても、通信は最後まで待つ）。`DELETE /v1/me` が 204・404 なら、ログアウトと同じように消して A1 に戻し、「アカウントを削除しました」を出す。401 はログインへ、通信の失敗・429・500 はモーダルの中に「削除できませんでした。少し待ってから試してください」を出す。「拾った人の一覧からも消えます」は、D1 と同じく lists.md の未決事項が決まるまで書かない。
+   - 利用停止中の帯（第2段階）と、運営向けの「管理画面」の行（FE-20）は、それぞれのタスクで足す。
+   - ログアウト・削除のあとの知らせは、戻った先の画面の外に出す（`src/components/ui/toast.tsx`。一覧の知らせと共通）。
+8. **ガイドライン（`/guidelines`）**:
    - `src/app/guidelines/page.tsx`。通信をしないサーバーコンポーネントで、静的に書き出す。ログインしていなくても読める（`src/proxy.ts` はセッションを更新するだけで、ログインへ送り返さない）。
    - 文面は A4 と共通の部品（`src/components/guidelines/guidelines-content.tsx`）で、`src/lib/guidelines/index.ts`（CON-01）から出す。見た目は A4 と同じ枠（`src/components/onboarding/onboarding-frame.tsx`）を使い、下に `/` へのリンク「AirDrop を開く」を置く。
-8. **管理画面（`/admin`）**:
+9. **管理画面（`/admin`）**:
    - middlewareで丸ごと保護し、一般利用者向けのコードと分ける。
 
 ---
