@@ -45,6 +45,14 @@ describe("parseOverlay", () => {
     });
   });
 
+  it("設定（D3）と、その上のモーダルを読む", () => {
+    expect(parseOverlay("?sheet=settings&confirm=nickname")).toEqual({
+      sheet: "settings",
+      dropId: null,
+      confirm: "nickname",
+    });
+  });
+
   it("ID の大文字は小文字にそろえる", () => {
     expect(parseOverlay(`?drop=${ID.toUpperCase()}`).dropId).toBe(ID);
   });

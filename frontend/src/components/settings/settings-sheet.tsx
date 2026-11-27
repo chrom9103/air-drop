@@ -5,10 +5,16 @@ import {
   ChevronRightIcon,
   DiscordIcon,
   DocumentIcon,
+  PencilIcon,
 } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
+import { Toast } from "@/components/ui/toast";
 import { type SettingsState, useSettings } from "@/hooks/use-settings";
+import { useTimedMessage } from "@/hooks/use-timed-message";
+import { type ConfirmName, parseOverlay } from "@/lib/overlay/query";
+import { SETTINGS_NOTICE_MS } from "@/lib/settings/config";
+import { NicknameDialog } from "./nickname-dialog";
 
 // 設定のカードは地図に 1 つだけなので、固定の ID にする。
 const LOGO_GRADIENT_ID = "settings-logo";
@@ -19,44 +25,84 @@ const ROW_CLASS =
 type Props = {
   // 設定（?sheet=settings）を開いているか。
   open: boolean;
+  // いちばん上のモーダル（?confirm=...）。
+  confirm: ConfirmName | null;
   onClose: () => void;
+  onOpenConfirm: (name: ConfirmName) => void;
+  onCloseConfirm: () => void;
   onLoginRequired: () => void;
+  onOnboardingRequired: () => void;
 };
 
 // 設定（D3。デザインキャンバス「D3 設定（案B 名前のカード）」）。docs/pages/lists.md。
-// 上に名前のカード（ニックネーム・Discord でログインしていること）、その下にガイドラインの行を置く。
+// 上に名前のカード（ニックネーム・Discord でログインしていること・「ニックネームを変える」）、
+// その下にガイドラインの行を置く。
 // 一覧（D1・D2）と同じく、地図の上 56px だけを残して高さを固定する。
-export function SettingsSheet({ open, onClose, onLoginRequired }: Props) {
+// 「ニックネームを変えました」の知らせはシートの外に出す（閉じても残し、シートより前に重ねる）。
+export function SettingsSheet({
+  open,
+  confirm,
+  onClose,
+  onOpenConfirm,
+  onCloseConfirm,
+  onLoginRequired,
+  onOnboardingRequired,
+}: Props) {
   const settings = useSettings(open, onLoginRequired);
+  const [notice, showNotice] = useTimedMessage(SETTINGS_NOTICE_MS);
+  const ready = settings.state.phase === "ready" ? settings.state : null;
 
   return (
-    <Sheet open={open} onClose={onClose} title="設定" tall>
-      <NameCard state={settings.state} onReload={settings.reload} />
-      <nav
-        aria-label="その他"
-        className="flex flex-col border-t border-divider"
-      >
-        {/* 同じタブで移る。<Link> は history.state を作り直すので使わない（use-overlay.ts）。 */}
-        <a
-          href="/guidelines"
-          className={`${ROW_CLASS} grid-cols-[24px_minmax(0,1fr)_16px] no-underline`}
+    <>
+      <Sheet open={open} onClose={onClose} title="設定" tall>
+        <NameCard
+          state={settings.state}
+          onReload={settings.reload}
+          onEdit={() => onOpenConfirm("nickname")}
+        />
+        <nav
+          aria-label="その他"
+          className="flex flex-col border-t border-divider"
         >
-          <DocumentIcon className="text-ink-sub" />
-          <span>ガイドライン</span>
-          <ChevronRightIcon className="text-ink-sub" />
-        </a>
-      </nav>
-    </Sheet>
+          {/* 同じタブで移る。<Link> は history.state を作り直すので使わない（use-overlay.ts）。 */}
+          <a
+            href="/guidelines"
+            className={`${ROW_CLASS} grid-cols-[24px_minmax(0,1fr)_16px] no-underline`}
+          >
+            <DocumentIcon className="text-ink-sub" />
+            <span>ガイドライン</span>
+            <ChevronRightIcon className="text-ink-sub" />
+          </a>
+        </nav>
+      </Sheet>
+      <NicknameDialog
+        open={open && confirm === "nickname" && ready !== null}
+        nickname={ready?.nickname ?? null}
+        onCancel={onCloseConfirm}
+        onSaved={(nickname) => {
+          settings.setNickname(nickname);
+          // 保存している間に戻るボタンで閉じていたら、閉じ直さない（下のシートまで閉じないように）。
+          if (parseOverlay(window.location.search).confirm === "nickname") {
+            onCloseConfirm();
+          }
+          showNotice("ニックネームを変えました");
+        }}
+        onLoginRequired={onLoginRequired}
+        onOnboardingRequired={onOnboardingRequired}
+      />
+      <Toast message={notice} />
+    </>
   );
 }
 
 type NameCardProps = {
   state: SettingsState;
   onReload: () => void;
+  onEdit: () => void;
 };
 
 // 名前のカード。読み込み中は同じ高さの面を出し、読み込めなければ「もう一度試す」を出す。
-function NameCard({ state, onReload }: NameCardProps) {
+function NameCard({ state, onReload, onEdit }: NameCardProps) {
   if (state.phase === "loading") {
     return (
       <div className="h-[152px] rounded-2xl bg-placeholder">
@@ -124,6 +170,14 @@ function NameCard({ state, onReload }: NameCardProps) {
             )}
           </span>
         </div>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="col-span-full flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line bg-white text-sm font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <PencilIcon />
+          ニックネームを変える
+        </button>
       </div>
       <p className="m-0 text-xs leading-[1.6] text-ink-sub">
         変えても、置いたDropの表示名は変わりません

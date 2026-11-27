@@ -225,6 +225,15 @@ export function SettingsIcon(props: IconProps) {
   );
 }
 
+// 書き換える（えんぴつの形。デザインキャンバス「D3 設定」）。
+export function PencilIcon(props: IconProps) {
+  return (
+    <Svg size={16} {...props}>
+      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+    </Svg>
+  );
+}
+
 // 文書（ガイドライン。デザインキャンバス「D3 設定」）。
 export function DocumentIcon(props: IconProps) {
   return (

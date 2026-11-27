@@ -218,8 +218,12 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
       />
       <SettingsSheet
         open={settingsOpen}
+        confirm={overlay.confirm}
         onClose={() => overlay.close("sheet")}
+        onOpenConfirm={(name) => overlay.openConfirm(name)}
+        onCloseConfirm={() => overlay.close("confirm")}
         onLoginRequired={onLoginRequired}
+        onOnboardingRequired={onOnboardingRequired}
       />
       <DropSheet
         id={overlay.dropId}
