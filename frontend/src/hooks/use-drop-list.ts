@@ -58,8 +58,6 @@ export const myDropsSource = createSource({
 export const pickedDropsSource = createSource({ fetchList: fetchMyCatches });
 
 type Options = {
-  // 一覧を開いているか。開いている間だけ読む。
-  open: boolean;
   // 一覧の上に B4（?drop=<id>）が重なっているか。閉じて一覧に戻ったときに読み直す
   // （B4 で O2 を送って寿命が延びた・404 で見られなくなったことを、一覧に映すため）。
   covered: boolean;
@@ -82,16 +80,14 @@ export type DropList = {
   drop: (id: string, message: string) => void;
 };
 
-// 一覧（D1・D2）を、いつ読むかを決めて読む。
-// 開いたとき・B4 から戻ったとき・つながったとき・画面が表に戻ったとき・10m 動いたとき（仮。IN_RANGE_RELOAD_M）に読む。
+// 一覧（D1・D2）を、いつ読むかを決めて読む。一覧の中身の部品（開いているタブ）で使う。
+// 開いたとき（部品が付いたとき）・B4 から戻ったとき・つながったとき・画面が表に戻ったとき・10m 動いたとき（仮。IN_RANGE_RELOAD_M）に読む。
 // B4 が重なっている間は読まない。
 // オフラインのうちは読まない（前に読めた一覧を出す）。閉じたら読んでいる途中のものを中断する。
-// 一覧は、フックを使う部品が外れるまで（ログインや A4 に移るまで）メモリに残す。
-// 外れたら消す。消さないと、ログインに戻ったときに前の人の一覧（中身の見出し）がメモリに残るため。
+// 一覧は閉じてもタブを切り替えても残す（開き直したとき・オフラインのときに出す）。消すのは useClearDropListsOnLeave。
 export function useDropList(
   { store, setHandlers }: DropListSource,
   {
-    open,
     covered,
     position,
     online,
@@ -104,8 +100,6 @@ export function useDropList(
     setHandlers({ onLoginRequired, onOnboardingRequired, onGone });
   }, [setHandlers, onLoginRequired, onOnboardingRequired, onGone]);
 
-  useEffect(() => () => store.reset(), [store]);
-
   const state = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
@@ -113,7 +107,7 @@ export function useDropList(
   );
 
   // 一覧が見えているか。
-  const active = open && !covered;
+  const active = !covered;
 
   // 読み込みは、その時点の位置で行う（位置が変わるたびに effect を動かさないため）。
   const loadNow = useEffectEvent(() => store.load(position));
@@ -149,4 +143,16 @@ export function useDropList(
     extend: store.extend,
     drop: store.drop,
   };
+}
+
+// 部品が外れたら（ログインや A4 に移ったとき）、D1・D2 の一覧を消す。地図の上に常に付いている部品で使う。
+// 消さないと、ログインに戻ったときに前の人の一覧（中身の見出し）がメモリに残るため。
+export function useClearDropListsOnLeave(): void {
+  useEffect(
+    () => () => {
+      myDropsSource.store.reset();
+      pickedDropsSource.store.reset();
+    },
+    [],
+  );
 }

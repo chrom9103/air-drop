@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PostPreview, type PlaceStatus } from "@/components/post/post-preview";
 import { PostSheet } from "@/components/post/post-sheet";
 import { DropSheet } from "@/components/drop/drop-sheet";
-import { MineSheet } from "@/components/lists/mine-sheet";
+import { ListsSheet } from "@/components/lists/lists-sheet";
 import { DropTap } from "./drop-tap";
 import { MapMenu } from "./map-menu";
 import { O2TankGauge } from "./o2-tank";
@@ -194,8 +194,8 @@ export function MapOverlays({ onLoginRequired, onOnboardingRequired }: Props) {
         onOpen={(id) => overlay.openDrop(id)}
       />
       {/* 一覧から開いた B4 が上に出るよう、Drop のシートより先に置く。 */}
-      <MineSheet
-        open={mineOpen}
+      <ListsSheet
+        sheet={overlay.sheet}
         covered={overlay.dropId !== null}
         confirmOpen={overlay.confirm === "delete"}
         onClose={() => overlay.close("sheet")}
