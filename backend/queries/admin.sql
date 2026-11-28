@@ -30,3 +30,65 @@ join public.drops d on d.id = r.drop_id
 where sqlc.narg(status)::text is null
    or r.status = sqlc.narg(status)::text
 order by r.created_at desc, r.id desc;
+
+-- 通報に対応する（POST /v1/admin/reports/{id}/resolve）。internal/admin/admin.go の resolveReport が、
+-- 1つのトランザクションの中で GetReportDropID → LockDropForResolve → LockReportForResolve の順に呼んでから書き換える。
+-- Drop の行を通報の行より先にロックするのは、通報（reports.sql の LockReportableDrop → InsertReport）と順番をそろえ、
+-- デッドロックを避けるため。時刻は Go から渡す。
+
+-- name: GetReportDropID :one
+-- 通報された Drop の ID を返す。行がなければ、存在しない通報（404）。ロックはしない（次に Drop の行を先にロックするため）。
+select drop_id
+from public.reports
+where id = sqlc.arg(report_id);
+
+-- name: LockDropForResolve :one
+-- Drop の行を for update でロックし、状態を返す。寿命が残っているかは、表示に戻すとき（RestoreHiddenDrop）に確かめる。
+-- 通報と同時に hide されたとき、通報はこのロックを待ってから非表示の Drop として 404 になるので、非表示の Drop に未対応の通報が残らない。
+select status
+from public.drops
+where id = sqlc.arg(drop_id)
+for update;
+
+-- name: LockReportForResolve :one
+-- 通報の行を for update でロックし、状態を返す。2人の管理者が同時に対応しても、後の人はここで対応済みを見る（409）。
+select status
+from public.reports
+where id = sqlc.arg(report_id)
+for update;
+
+-- name: HideDropByAdmin :exec
+-- Drop を非表示にする。すでに非表示なら、hidden_at は最初の時刻のまま残す。地図の光の粒は、トリガーが消す（DB-05）。
+update public.drops
+set status = 'hidden',
+    hidden_at = case when status = 'active' then sqlc.arg(now)::timestamptz else hidden_at end
+where id = sqlc.arg(drop_id);
+
+-- name: RestoreHiddenDrop :exec
+-- 非表示の Drop を、寿命が残っていれば表示に戻す。寿命（expires_at）は延ばさない。過ぎていれば何もしない（定期の削除で消える）。
+-- 光の粒は、トリガーが作り直す（DB-13）。
+update public.drops
+set status = 'active',
+    hidden_at = null
+where id = sqlc.arg(drop_id)
+  and status = 'hidden'
+  and expires_at > sqlc.arg(now)::timestamptz;
+
+-- name: ResolveOpenReportsOfDrop :exec
+-- Drop への未対応（open）の通報をまとめて、状態 status（actioned・dismissed）にし、対応した管理者と時刻を記録する。
+-- 対応済みの通報は変えない（reviewed_by・reviewed_at も最初の対応のまま）。
+update public.reports
+set status = sqlc.arg(status),
+    reviewed_by = sqlc.arg(reviewed_by),
+    reviewed_at = sqlc.arg(now)::timestamptz
+where drop_id = sqlc.arg(drop_id)
+  and status = 'open';
+
+-- name: DismissReport :exec
+-- 1件の通報を問題なし（dismissed）にし、対応した管理者と時刻を記録する。未対応かは LockReportForResolve で確かめておく。
+update public.reports
+set status = 'dismissed',
+    reviewed_by = sqlc.arg(reviewed_by),
+    reviewed_at = sqlc.arg(now)::timestamptz
+where id = sqlc.arg(report_id)
+  and status = 'open';

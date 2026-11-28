@@ -87,7 +87,7 @@ func (f *reportsFixture) report(dropID uuid.UUID, status string, after time.Dura
 // list は、管理者として一覧（query はクエリ文字列。"?status=open" など）を読む。
 func (f *reportsFixture) list(signer *fakeSigner, query string) *httptest.ResponseRecorder {
 	f.t.Helper()
-	api := newTestAPIWith(f.t, f.tx, signer)
+	api := newTestAPIWith(f.t, f.tx, signer, nil)
 	return testutil.Send(f.t, api, testutil.Request{Method: http.MethodGet, Path: reportsPath + query})
 }
 

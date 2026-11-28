@@ -11,6 +11,64 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const dismissReport = `-- name: DismissReport :exec
+update public.reports
+set status = 'dismissed',
+    reviewed_by = $1,
+    reviewed_at = $2::timestamptz
+where id = $3
+  and status = 'open'
+`
+
+type DismissReportParams struct {
+	ReviewedBy pgtype.UUID
+	Now        pgtype.Timestamptz
+	ReportID   int64
+}
+
+// 1件の通報を問題なし（dismissed）にし、対応した管理者と時刻を記録する。未対応かは LockReportForResolve で確かめておく。
+func (q *Queries) DismissReport(ctx context.Context, arg DismissReportParams) error {
+	_, err := q.db.Exec(ctx, dismissReport, arg.ReviewedBy, arg.Now, arg.ReportID)
+	return err
+}
+
+const getReportDropID = `-- name: GetReportDropID :one
+
+select drop_id
+from public.reports
+where id = $1
+`
+
+// 通報に対応する（POST /v1/admin/reports/{id}/resolve）。internal/admin/admin.go の resolveReport が、
+// 1つのトランザクションの中で GetReportDropID → LockDropForResolve → LockReportForResolve の順に呼んでから書き換える。
+// Drop の行を通報の行より先にロックするのは、通報（reports.sql の LockReportableDrop → InsertReport）と順番をそろえ、
+// デッドロックを避けるため。時刻は Go から渡す。
+// 通報された Drop の ID を返す。行がなければ、存在しない通報（404）。ロックはしない（次に Drop の行を先にロックするため）。
+func (q *Queries) GetReportDropID(ctx context.Context, reportID int64) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getReportDropID, reportID)
+	var drop_id pgtype.UUID
+	err := row.Scan(&drop_id)
+	return drop_id, err
+}
+
+const hideDropByAdmin = `-- name: HideDropByAdmin :exec
+update public.drops
+set status = 'hidden',
+    hidden_at = case when status = 'active' then $1::timestamptz else hidden_at end
+where id = $2
+`
+
+type HideDropByAdminParams struct {
+	Now    pgtype.Timestamptz
+	DropID pgtype.UUID
+}
+
+// Drop を非表示にする。すでに非表示なら、hidden_at は最初の時刻のまま残す。地図の光の粒は、トリガーが消す（DB-05）。
+func (q *Queries) HideDropByAdmin(ctx context.Context, arg HideDropByAdminParams) error {
+	_, err := q.db.Exec(ctx, hideDropByAdmin, arg.Now, arg.DropID)
+	return err
+}
+
 const listReports = `-- name: ListReports :many
 
 select
@@ -89,4 +147,84 @@ func (q *Queries) ListReports(ctx context.Context, status pgtype.Text) ([]ListRe
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDropForResolve = `-- name: LockDropForResolve :one
+select status
+from public.drops
+where id = $1
+for update
+`
+
+// Drop の行を for update でロックし、状態を返す。寿命が残っているかは、表示に戻すとき（RestoreHiddenDrop）に確かめる。
+// 通報と同時に hide されたとき、通報はこのロックを待ってから非表示の Drop として 404 になるので、非表示の Drop に未対応の通報が残らない。
+func (q *Queries) LockDropForResolve(ctx context.Context, dropID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockDropForResolve, dropID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
+const lockReportForResolve = `-- name: LockReportForResolve :one
+select status
+from public.reports
+where id = $1
+for update
+`
+
+// 通報の行を for update でロックし、状態を返す。2人の管理者が同時に対応しても、後の人はここで対応済みを見る（409）。
+func (q *Queries) LockReportForResolve(ctx context.Context, reportID int64) (string, error) {
+	row := q.db.QueryRow(ctx, lockReportForResolve, reportID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
+const resolveOpenReportsOfDrop = `-- name: ResolveOpenReportsOfDrop :exec
+update public.reports
+set status = $1,
+    reviewed_by = $2,
+    reviewed_at = $3::timestamptz
+where drop_id = $4
+  and status = 'open'
+`
+
+type ResolveOpenReportsOfDropParams struct {
+	Status     string
+	ReviewedBy pgtype.UUID
+	Now        pgtype.Timestamptz
+	DropID     pgtype.UUID
+}
+
+// Drop への未対応（open）の通報をまとめて、状態 status（actioned・dismissed）にし、対応した管理者と時刻を記録する。
+// 対応済みの通報は変えない（reviewed_by・reviewed_at も最初の対応のまま）。
+func (q *Queries) ResolveOpenReportsOfDrop(ctx context.Context, arg ResolveOpenReportsOfDropParams) error {
+	_, err := q.db.Exec(ctx, resolveOpenReportsOfDrop,
+		arg.Status,
+		arg.ReviewedBy,
+		arg.Now,
+		arg.DropID,
+	)
+	return err
+}
+
+const restoreHiddenDrop = `-- name: RestoreHiddenDrop :exec
+update public.drops
+set status = 'active',
+    hidden_at = null
+where id = $1
+  and status = 'hidden'
+  and expires_at > $2::timestamptz
+`
+
+type RestoreHiddenDropParams struct {
+	DropID pgtype.UUID
+	Now    pgtype.Timestamptz
+}
+
+// 非表示の Drop を、寿命が残っていれば表示に戻す。寿命（expires_at）は延ばさない。過ぎていれば何もしない（定期の削除で消える）。
+// 光の粒は、トリガーが作り直す（DB-13）。
+func (q *Queries) RestoreHiddenDrop(ctx context.Context, arg RestoreHiddenDropParams) error {
+	_, err := q.db.Exec(ctx, restoreHiddenDrop, arg.DropID, arg.Now)
+	return err
 }

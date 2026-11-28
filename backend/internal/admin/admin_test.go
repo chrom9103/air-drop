@@ -22,16 +22,21 @@ import (
 // ここでは書かない（docs/backend.md）。
 func newTestAPI(t *testing.T) humatest.TestAPI {
 	t.Helper()
-	return newTestAPIWith(t, nil, nil)
+	return newTestAPIWith(t, nil, nil, nil)
 }
 
 // newTestAPIWith は、newTestAPI と同じく同意済みの管理者として、DB と署名付き URL の発行を渡した API を作る。
-func newTestAPIWith(t *testing.T, db database.DB, signer drop.ReadSigner) humatest.TestAPI {
+// change が nil でなければ、登録する前に Handler を書き換える（今の時刻を固定するなど）。
+func newTestAPIWith(t *testing.T, db database.DB, signer drop.ReadSigner, change func(*Handler)) humatest.TestAPI {
 	t.Helper()
 	p := testutil.AgreedProfile()
 	p.Role = profile.RoleAdmin
 	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(p))
-	New(db, signer).Register(api)
+	h := New(db, signer)
+	if change != nil {
+		change(h)
+	}
+	h.Register(api)
 	return api
 }
 
