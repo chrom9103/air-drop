@@ -4,8 +4,7 @@
 // 403 forbidden、ガイドラインに未同意なら 403 guidelines_required（BE-14）。
 // 投稿者の ID（author_id）と正確な位置（location）は、管理者に返すレスポンスにも含めない。
 //
-// API-09-0 で骨組み（入出力の型、登録、仮のハンドラー）を作り、処理は子Issueで書く。SQL は backend/queries/admin.sql に書く。
-//   - API-09-3（#181）：deleteDrop
+// SQL は backend/queries/admin.sql に書く。
 package admin
 
 import (
@@ -350,12 +349,32 @@ func (h *Handler) registerDeleteDrop(api huma.API) {
 	}, auth.Admin), h.deleteDrop)
 }
 
-// deleteDrop は、管理者として Drop を削除する（API-09-3 で書く）。
+// msgDropNotFound は、存在しない Drop のエラーの detail。Drop の ID は含めない。
+const msgDropNotFound = "drop not found"
+
+// deleteDrop は、管理者として Drop を削除する（docs/api/v1/admin.md）。
 //
-// TODO(API-09-3)：
-//   - drops の行を、状態（非表示）や寿命にかかわらず消す（#181）。拾った記録・O2・通報は連鎖で消え、画像・音声のパスは DB のトリガー
-//     （drops_enqueue_cleanup、DB-09）が storage_cleanup に入れるので、ここで Storage を呼ばなくてよい
-//   - 行がなければ 404 not_found
-func (h *Handler) deleteDrop(_ context.Context, _ *deleteDropInput) (*struct{}, error) {
-	return nil, huma.Error501NotImplemented("not implemented")
+//   - drops の行を、状態（非表示）や寿命にかかわらず消す。行がなければ 404 not_found
+//   - 拾った記録・O2・通報・光の粒は連鎖で消え、画像・音声のパスは DB のトリガー（drops_enqueue_cleanup、DB-09）が
+//     storage_cleanup に入れるので、ここで Storage は呼ばない
+//   - 1つの SQL（DeleteDropByAdmin）で済むので、トランザクションは張らない
+//   - 成功は 204 No Content（本文なし）
+func (h *Handler) deleteDrop(ctx context.Context, in *deleteDropInput) (*struct{}, error) {
+	dropID, err := uuid.Parse(in.ID)
+	if err != nil {
+		// Huma の検証（format:"uuid"）を通っているので、ここには来ない
+		return nil, problem.New(problem.InvalidRequest, "drop id is not a uuid")
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	n, err := sqlcgen.New(h.db).DeleteDropByAdmin(ctx, database.UUID(dropID))
+	if err != nil {
+		return nil, problem.OrInternal(err)
+	}
+	if n == 0 {
+		return nil, problem.New(problem.NotFound, msgDropNotFound)
+	}
+	// 本文のない出力を返す（Huma が DefaultStatus の 204 を書く）
+	return &struct{}{}, nil
 }
