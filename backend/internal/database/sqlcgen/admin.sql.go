@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteDropByAdmin = `-- name: DeleteDropByAdmin :execrows
+delete from public.drops
+where id = $1
+`
+
+// 管理者として Drop を消す（DELETE /v1/admin/drops/{id}）。状態（非表示）や寿命にかかわらず消す。消した行数を返す（0 なら 404）。
+// drops の行を消すと、drop_markers・catches・o2_events・reports は連鎖で消え、画像・音声のパスは
+// トリガー（drops_enqueue_cleanup、DB-09）が storage_cleanup に入れる。Storage は呼ばない。
+func (q *Queries) DeleteDropByAdmin(ctx context.Context, dropID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDropByAdmin, dropID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const dismissReport = `-- name: DismissReport :exec
 update public.reports
 set status = 'dismissed',

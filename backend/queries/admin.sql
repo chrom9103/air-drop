@@ -92,3 +92,10 @@ set status = 'dismissed',
     reviewed_at = sqlc.arg(now)::timestamptz
 where id = sqlc.arg(report_id)
   and status = 'open';
+
+-- name: DeleteDropByAdmin :execrows
+-- 管理者として Drop を消す（DELETE /v1/admin/drops/{id}）。状態（非表示）や寿命にかかわらず消す。消した行数を返す（0 なら 404）。
+-- drops の行を消すと、drop_markers・catches・o2_events・reports は連鎖で消え、画像・音声のパスは
+-- トリガー（drops_enqueue_cleanup、DB-09）が storage_cleanup に入れる。Storage は呼ばない。
+delete from public.drops
+where id = sqlc.arg(drop_id);
