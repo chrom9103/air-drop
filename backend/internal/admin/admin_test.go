@@ -9,6 +9,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
 
+	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/drop"
 	"github.com/chrom9103/air-drop/backend/internal/problem"
 	"github.com/chrom9103/air-drop/backend/internal/profile"
 	"github.com/chrom9103/air-drop/backend/internal/testutil"
@@ -20,10 +22,16 @@ import (
 // ここでは書かない（docs/backend.md）。
 func newTestAPI(t *testing.T) humatest.TestAPI {
 	t.Helper()
+	return newTestAPIWith(t, nil, nil)
+}
+
+// newTestAPIWith は、newTestAPI と同じく同意済みの管理者として、DB と署名付き URL の発行を渡した API を作る。
+func newTestAPIWith(t *testing.T, db database.DB, signer drop.ReadSigner) humatest.TestAPI {
+	t.Helper()
 	p := testutil.AgreedProfile()
 	p.Role = profile.RoleAdmin
 	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(p))
-	New(nil, nil).Register(api)
+	New(db, signer).Register(api)
 	return api
 }
 
