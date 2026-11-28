@@ -5,17 +5,18 @@
 // 投稿者の ID（author_id）と正確な位置（location）は、管理者に返すレスポンスにも含めない。
 //
 // API-09-0 で骨組み（入出力の型、登録、仮のハンドラー）を作り、処理は子Issueで書く。SQL は backend/queries/admin.sql に書く。
-//   - API-09-2（#180）：resolveReport
 //   - API-09-3（#181）：deleteDrop
 package admin
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
@@ -218,26 +219,112 @@ func (h *Handler) registerResolveReport(api huma.API) {
 	}, auth.Admin), h.resolveReport)
 }
 
-// resolveReport は、通報に対応する（API-09-2 で書く）。
+// 対応（resolveReportRequest.Action）の値。enum のタグと同じにする。
+const (
+	actionHide    = "hide"
+	actionDismiss = "dismiss"
+)
+
+// 通報と Drop の状態の値。DB の check 制約（reports.status、drops.status）と同じにする。
+const (
+	reportOpen      = "open"
+	reportDismissed = "dismissed"
+	reportActioned  = "actioned"
+	dropHidden      = "hidden"
+)
+
+// エラーの detail（利用者には見せない。docs/api/README.md §5）。通報の ID は含めない。
+const (
+	msgReportNotFound        = "report not found"
+	msgReportAlreadyResolved = "report is already resolved"
+)
+
+// resolveReport は、通報に対応する（docs/api/v1/admin.md）。
 //
-// TODO(API-09-2)：
-//   - 管理者の利用者 ID を auth.UserID で取り出し、reviewed_by に入れる。reviewed_at は h.now() を Go から渡す
-//   - 1つのトランザクション（database.InTx）で、次の順に行う。同時に操作されても、状態を確かめてから書き換えるまでの間に割り込まれない
-//     1. 通報の行から drop_id を読む（なければ 404）
-//     2. Drop の行を for update でロックする（通報（drop.reportDrop）と同じく Drop の行を先にロックする。順番をそろえてデッドロックを避ける）。
-//     hide と同時に来た通報は、このロックを待ってから非表示の Drop として 404 になるので、非表示の Drop に未対応の通報が残らない
-//     3. 通報の行を for update でロックし、未対応（open）かを確かめる
-//   - 2人の管理者が同じ通報に同時に対応しても、後の人は 3. で対応済みを見て 409 になる
+//   - 対応した管理者の利用者 ID を reviewed_by に、h.now() を reviewed_at に記録する
+//   - 状態を確かめてから書き換えるまでを、1つのトランザクションで行う（resolve）
 //   - 存在しない通報は 404 not_found。対応済み（dismissed・actioned）の通報は 409 already_resolved で、何も変えない
-//     （reviewed_by・reviewed_at も最初の対応のまま）
-//   - hide：Drop を非表示（status = hidden、hidden_at）にし、同じ Drop への未対応の通報をまとめて actioned にする。
-//     すでに非表示なら hidden_at は最初の時刻のまま残し、通報だけを actioned にする。地図の光の粒は DB のトリガーが消す
-//   - dismiss：その通報を dismissed にする。Drop が表示中なら、Drop は表示したまま
-//   - dismiss で Drop が非表示なら（通報で自動で非表示になったもの）、同じ Drop への未対応の通報もまとめて dismissed にし、
-//     寿命が残っていれば status = active・hidden_at = null に戻す。寿命は延ばさない。過ぎていれば戻さない（定期の削除で消える）。
-//     光の粒は DB のトリガーが作り直す（DB-13）
-func (h *Handler) resolveReport(_ context.Context, _ *resolveReportInput) (*struct{}, error) {
-	return nil, huma.Error501NotImplemented("not implemented")
+//   - 成功は 204 No Content（本文なし）
+func (h *Handler) resolveReport(ctx context.Context, in *resolveReportInput) (*struct{}, error) {
+	adminID, ok := auth.UserID(ctx)
+	if !ok {
+		// Require を付けているので、ここには来ない（ミドルウェアの付け忘れ）
+		return nil, problem.OrInternal(errors.New("admin: user id is not in context"))
+	}
+	err := database.InTx(ctx, h.db, dbTimeout, func(ctx context.Context, tx pgx.Tx) error {
+		return h.resolve(ctx, tx, adminID, in.ID, in.Body.Action)
+	})
+	if err != nil {
+		// 断ったとき（404、409）は problem のエラーなのでそのまま、DB の失敗は 500 にする
+		return nil, problem.OrInternal(err)
+	}
+	// 本文のない出力を返す（Huma が DefaultStatus の 204 を書く）
+	return &struct{}{}, nil
+}
+
+// resolve は、トランザクション tx の中で、通報 reportID に action で対応する。
+//
+// 次の順にロックしてから書き換える。同時に操作されても、状態を確かめてから書き換えるまでの間に割り込まれない。
+//  1. 通報の行から drop_id を読む（なければ 404）
+//  2. Drop の行を for update でロックする（通報（drop.reportDrop）と同じく Drop の行を先にロックし、デッドロックを避ける）
+//  3. 通報の行を for update でロックし、未対応（open）かを確かめる（対応済みなら 409）
+//
+// 書き換えは次のとおり。
+//   - hide：Drop を非表示にし（すでに非表示なら hidden_at は最初の時刻のまま）、同じ Drop への未対応の通報をまとめて actioned にする
+//   - dismiss で Drop が表示中：その通報だけを dismissed にする
+//   - dismiss で Drop が非表示（通報で自動で非表示になったもの）：同じ Drop への未対応の通報もまとめて dismissed にし、
+//     寿命が残っていれば表示に戻す（寿命は延ばさない）。光の粒は DB のトリガーが作り直す（DB-13）
+func (h *Handler) resolve(ctx context.Context, tx pgx.Tx, adminID uuid.UUID, reportID int64, action string) error {
+	q := sqlcgen.New(tx)
+	now := pgtype.Timestamptz{Time: h.now(), Valid: true}
+	reviewer := database.UUID(adminID)
+
+	dropID, err := q.GetReportDropID(ctx, reportID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return problem.New(problem.NotFound, msgReportNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	// 1. と 2. の間に Drop が消されたら（連鎖で通報も消える）、存在しない通報として扱う
+	dropStatus, err := q.LockDropForResolve(ctx, dropID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return problem.New(problem.NotFound, msgReportNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	reportStatus, err := q.LockReportForResolve(ctx, reportID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return problem.New(problem.NotFound, msgReportNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	if reportStatus != reportOpen {
+		return problem.New(problem.AlreadyResolved, msgReportAlreadyResolved)
+	}
+
+	switch {
+	case action == actionHide:
+		if err := q.HideDropByAdmin(ctx, sqlcgen.HideDropByAdminParams{Now: now, DropID: dropID}); err != nil {
+			return err
+		}
+		return q.ResolveOpenReportsOfDrop(ctx, sqlcgen.ResolveOpenReportsOfDropParams{
+			Status: reportActioned, ReviewedBy: reviewer, Now: now, DropID: dropID,
+		})
+	case action == actionDismiss && dropStatus == dropHidden:
+		if err := q.ResolveOpenReportsOfDrop(ctx, sqlcgen.ResolveOpenReportsOfDropParams{
+			Status: reportDismissed, ReviewedBy: reviewer, Now: now, DropID: dropID,
+		}); err != nil {
+			return err
+		}
+		return q.RestoreHiddenDrop(ctx, sqlcgen.RestoreHiddenDropParams{DropID: dropID, Now: now})
+	case action == actionDismiss:
+		return q.DismissReport(ctx, sqlcgen.DismissReportParams{ReviewedBy: reviewer, Now: now, ReportID: reportID})
+	}
+	// Huma の検証（enum）を通っているので、ここには来ない
+	return problem.New(problem.InvalidRequest, "unknown action")
 }
 
 // ---- DELETE /v1/admin/drops/{id}（API-09-3） ----
