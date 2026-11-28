@@ -54,11 +54,12 @@ func TestRegister_RejectsWithoutSecret(t *testing.T) {
 	}
 }
 
-// TestRegister_AcceptsSecret は、共有の秘密鍵があれば、認証を通ってハンドラーまで届くことを確かめる。
-// ハンドラーは骨組み（API-11-0）なので 501 を返す。処理を書く API-11-1 で、成功（仮で 204）を確かめるテストに書き換える。
+// TestRegister_AcceptsSecret は、共有の秘密鍵があれば、認証を通ってハンドラーまで届き、成功（仮で 204）を返すことを確かめる。
+// 削除待ちを空にした DB で動かすので、Storage は呼ばない（DATABASE_URL がなければ飛ばす）。
 func TestRegister_AcceptsSecret(t *testing.T) {
-	resp := newTestAPI(t).Post(Path, testutil.InternalBearer())
-	if resp.Code != http.StatusNotImplemented {
-		t.Errorf("status = %d, want %d", resp.Code, http.StatusNotImplemented)
-	}
+	tx := testutil.NewTx(t)
+	clearPending(t, tx)
+	api := testutil.NewHandlerAPI(t, testutil.FixedProfile(testutil.AgreedProfile()))
+	New(tx, noDeleter{t}).Register(api)
+	testutil.ExpectStatus(t, api.Post(Path, testutil.InternalBearer()), http.StatusNoContent)
 }
