@@ -4,8 +4,7 @@
 // 403 forbidden、ガイドラインに未同意なら 403 guidelines_required（BE-14）。
 // 投稿者の ID（author_id）と正確な位置（location）は、管理者に返すレスポンスにも含めない。
 //
-// API-09-0 は骨組み（入出力の型、登録、仮のハンドラー）だけ。処理は子Issueで書き、SQL は backend/queries/admin.sql に書く。
-//   - API-09-1（#179）：listReports
+// API-09-0 で骨組み（入出力の型、登録、仮のハンドラー）を作り、処理は子Issueで書く。SQL は backend/queries/admin.sql に書く。
 //   - API-09-2（#180）：resolveReport
 //   - API-09-3（#181）：deleteDrop
 package admin
@@ -16,10 +15,15 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chrom9103/air-drop/backend/internal/auth"
 	"github.com/chrom9103/air-drop/backend/internal/database"
+	"github.com/chrom9103/air-drop/backend/internal/database/sqlcgen"
 	"github.com/chrom9103/air-drop/backend/internal/drop"
+	"github.com/chrom9103/air-drop/backend/internal/problem"
+	"github.com/chrom9103/air-drop/backend/internal/storage"
 )
 
 // Handler は、/v1/admin のエンドポイントを持つ。
@@ -31,6 +35,9 @@ type Handler struct {
 	// now は、今の時刻（対応した時刻 reviewed_at に使う）。テストでは差し替えられる。
 	now func() time.Time
 }
+
+// dbTimeout は、1つのリクエストで DB（トランザクション全体）を待つ上限。drop パッケージと同じ値にする。
+const dbTimeout = 5 * time.Second
 
 // New は、依存を持つ Handler を返す。
 func New(db database.DB, signer drop.ReadSigner) *Handler {
@@ -93,15 +100,89 @@ func (h *Handler) registerListReports(api huma.API) {
 	}, auth.Admin), h.listReports)
 }
 
-// listReports は、通報の一覧を返す（API-09-1 で書く）。
+// listReports は、通報の一覧を返す（docs/api/v1/admin.md）。
 //
-// TODO(API-09-1)：
-//   - status を省略したら、すべての状態を返す。並びは created_at の新しい順。件数の上限は設けない（#179）
-//   - report_count は、その Drop への未対応（open）の通報の数（自動で非表示にするしきい値と同じ数え方。#179）
-//   - 画像・音声の署名付き URL は、DB のトランザクションの外でまとめて発行する（h.signer.SignReadMany。drop パッケージの view と同じ）
+//   - status を省略したら、すべての状態を返す。並びは通報された時刻の新しい順。件数の上限は設けない
+//   - report_count は、その Drop への未対応（open）の通報の数（自動で非表示にするしきい値と同じ数え方）
+//   - 読むだけなので、トランザクションは張らない。画像・音声の署名付き URL は、DB を読んだ後で1回の要求でまとめて発行する
 //   - 通報がなければ items は空の配列（null にしない）
-func (h *Handler) listReports(_ context.Context, _ *listReportsInput) (*listReportsOutput, error) {
-	return nil, huma.Error501NotImplemented("not implemented")
+func (h *Handler) listReports(ctx context.Context, in *listReportsInput) (*listReportsOutput, error) {
+	rows, err := h.reportRows(ctx, in.Status)
+	if err != nil {
+		return nil, problem.OrInternal(err)
+	}
+	var urls map[string]storage.SignedURL
+	if paths := mediaPaths(rows); len(paths) > 0 {
+		// 1つでも発行できなければ（ファイルがないなど）一覧ごと 500 にする（drop パッケージの view と同じ）。
+		// Storage の失敗は URL・パスを含まない
+		if urls, err = h.signer.SignReadMany(ctx, paths); err != nil {
+			return nil, problem.OrInternal(err)
+		}
+	}
+	items := make([]adminReportItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, reportItem(row, urls))
+	}
+	return &listReportsOutput{Body: adminReportList{Items: items}}, nil
+}
+
+// reportRows は、通報の一覧の行を読む。status が空なら、すべての状態を読む。
+func (h *Handler) reportRows(ctx context.Context, status string) ([]sqlcgen.ListReportsRow, error) {
+	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	return sqlcgen.New(h.db).ListReports(ctx, pgtype.Text{String: status, Valid: status != ""})
+}
+
+// mediaPaths は、一覧の行の画像・音声のパスを、重ねずに返す。同じ Drop への通報が複数あっても、1回だけ署名する。
+func mediaPaths(rows []sqlcgen.ListReportsRow) []string {
+	seen := map[string]bool{}
+	var paths []string
+	for _, row := range rows {
+		for _, p := range []pgtype.Text{row.ImagePath, row.AudioPath} {
+			if p.Valid && !seen[p.String] {
+				seen[p.String] = true
+				paths = append(paths, p.String)
+			}
+		}
+	}
+	return paths
+}
+
+// reportItem は、一覧の行と署名付き URL から項目を作る。
+func reportItem(row sqlcgen.ListReportsRow, urls map[string]storage.SignedURL) adminReportItem {
+	return adminReportItem{
+		ID:     row.ID,
+		Reason: row.Reason,
+		Detail: textPtr(row.Detail),
+		// 時刻は UTC で返す（docs/api/README.md §3.2）。pgx はローカルの時刻帯で読むので、ここで直す
+		CreatedAt: row.CreatedAt.Time.UTC(),
+		Drop: adminDrop{
+			ID:          uuid.UUID(row.DropID.Bytes).String(),
+			DisplayName: row.DisplayName,
+			BodyText:    textPtr(row.BodyText),
+			ImageURL:    signedURLPtr(urls, row.ImagePath),
+			AudioURL:    signedURLPtr(urls, row.AudioPath),
+			Status:      row.DropStatus,
+			ReportCount: row.ReportCount,
+		},
+	}
+}
+
+// textPtr は、NULL なら nil を返す（JSON では null になる）。
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
+}
+
+// signedURLPtr は、パスがあればその署名付き URL を、なければ nil を返す。
+func signedURLPtr(urls map[string]storage.SignedURL, path pgtype.Text) *string {
+	if !path.Valid {
+		return nil
+	}
+	u := urls[path.String].URL
+	return &u
 }
 
 // ---- POST /v1/admin/reports/{id}/resolve（API-09-2） ----
