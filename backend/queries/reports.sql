@@ -31,8 +31,9 @@ where drop_id = sqlc.arg(drop_id)
   and status = 'open';
 
 -- name: HideReportedDrop :exec
--- 通報が上限に達した Drop を非表示にする。地図の光の粒（drop_markers）は、トリガーが消す（DB-05）。
+-- 通報が上限に達した Drop を非表示にし、非表示にした時刻を記録する。地図の光の粒（drop_markers）は、トリガーが消す（DB-05）。
 update public.drops
-set status = 'hidden'
+set status = 'hidden',
+    hidden_at = sqlc.arg(now)::timestamptz
 where id = sqlc.arg(drop_id)
   and status = 'active';
