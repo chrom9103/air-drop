@@ -28,14 +28,20 @@ func (q *Queries) CountOpenReporters(ctx context.Context, dropID pgtype.UUID) (i
 
 const hideReportedDrop = `-- name: HideReportedDrop :exec
 update public.drops
-set status = 'hidden'
-where id = $1
+set status = 'hidden',
+    hidden_at = $1::timestamptz
+where id = $2
   and status = 'active'
 `
 
-// 通報が上限に達した Drop を非表示にする。地図の光の粒（drop_markers）は、トリガーが消す（DB-05）。
-func (q *Queries) HideReportedDrop(ctx context.Context, dropID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, hideReportedDrop, dropID)
+type HideReportedDropParams struct {
+	Now    pgtype.Timestamptz
+	DropID pgtype.UUID
+}
+
+// 通報が上限に達した Drop を非表示にし、非表示にした時刻を記録する。地図の光の粒（drop_markers）は、トリガーが消す（DB-05）。
+func (q *Queries) HideReportedDrop(ctx context.Context, arg HideReportedDropParams) error {
+	_, err := q.db.Exec(ctx, hideReportedDrop, arg.Now, arg.DropID)
 	return err
 }
 

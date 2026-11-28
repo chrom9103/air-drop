@@ -133,7 +133,10 @@ func (h *Handler) reportDropTx(ctx context.Context, tx pgx.Tx, userID, dropID uu
 		return err
 	}
 	if reporters >= reportHideThreshold {
-		return q.HideReportedDrop(ctx, did)
+		return q.HideReportedDrop(ctx, sqlcgen.HideReportedDropParams{
+			DropID: did,
+			Now:    now,
+		})
 	}
 	return nil
 }

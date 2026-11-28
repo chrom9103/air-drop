@@ -66,6 +66,15 @@ func (f *catchesFixture) dropStatus(id uuid.UUID) string {
 	return status
 }
 
+func (f *catchesFixture) dropHiddenAt(id uuid.UUID) *time.Time {
+	f.t.Helper()
+	var hiddenAt *time.Time
+	if err := f.tx.QueryRow(context.Background(), `select hidden_at from public.drops where id = $1`, id).Scan(&hiddenAt); err != nil {
+		f.t.Fatalf("select drops.hidden_at: %v", err)
+	}
+	return hiddenAt
+}
+
 // 拾った Drop を通報すると 204 で本文なし。送った理由と補足で、未対応（open）の行が入る。時刻は Go から渡す。
 func TestReportDrop(t *testing.T) {
 	f := newCatchesFixture(t)
@@ -153,7 +162,7 @@ func TestReportDrop_NotFound(t *testing.T) {
 	}
 }
 
-// 異なる利用者からの未対応の通報が 3 件に達したら、Drop を非表示にし、地図の光の粒も消える（トリガー）。
+// 異なる利用者からの未対応の通報が 3 件に達したら、Drop を非表示にし（hidden_at も入る）、地図の光の粒も消える（トリガー）。
 // 対応済み（dismissed）の通報は数えない。
 func TestReportDrop_Hide(t *testing.T) {
 	f := newCatchesFixture(t)
@@ -173,12 +182,27 @@ func TestReportDrop_Hide(t *testing.T) {
 
 	for i, u := range reporters[1:] {
 		testutil.ExpectStatus(t, f.report(u, id, nil), http.StatusNoContent)
+		hidden := i+1 >= reportHideThreshold
 		want := "active"
-		if i+1 >= reportHideThreshold {
+		if hidden {
 			want = "hidden"
 		}
 		if got := f.dropStatus(id); got != want {
 			t.Fatalf("未対応の通報 %d 件で status = %s, want %s", i+1, got, want)
+		}
+		hiddenAt := f.dropHiddenAt(id)
+		if !hidden {
+			if hiddenAt != nil {
+				t.Fatalf("未対応の通報 %d 件で hidden_at = %v, want nil", i+1, *hiddenAt)
+			}
+		} else {
+			if hiddenAt == nil {
+				t.Fatalf("未対応の通報 %d 件で hidden_at = nil, want %v", i+1, f.now)
+			}
+			// DB はマイクロ秒で持つので、丸めの差（1 マイクロ秒まで）は許す
+			if d := hiddenAt.Sub(f.now); d < -time.Microsecond || d > time.Microsecond {
+				t.Errorf("hidden_at = %v, want %v（Go から渡した時刻）", *hiddenAt, f.now)
+			}
 		}
 	}
 	if n := count(t, f.tx, `select count(*) from public.drop_markers where drop_id = $1`, id); n != 0 {
