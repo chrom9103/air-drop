@@ -77,7 +77,7 @@ func TestCatch(t *testing.T) {
 	body := testutil.DecodeJSON(t, rec)
 	want := map[string]any{
 		"id": id.String(), "body_text": testutil.DropBodyText, "display_name": testutil.DropDisplayName, "is_mine": false,
-		"image_url": nil, "audio_url": nil, "audio_duration_ms": nil,
+		"is_reported": false, "image_url": nil, "audio_url": nil, "audio_duration_ms": nil,
 	}
 	for k, v := range want {
 		if body[k] != v {
@@ -247,7 +247,7 @@ func TestGet(t *testing.T) {
 	body := testutil.DecodeJSON(t, rec)
 	want := map[string]any{
 		"id": id.String(), "body_text": testutil.DropBodyText, "display_name": testutil.DropDisplayName, "is_mine": false,
-		"image_url": nil, "audio_url": nil, "audio_duration_ms": nil,
+		"is_reported": false, "image_url": nil, "audio_url": nil, "audio_duration_ms": nil,
 	}
 	for k, v := range want {
 		if body[k] != v {
@@ -259,6 +259,54 @@ func TestGet(t *testing.T) {
 	}
 	if f.signer.calls != 0 {
 		t.Error("画像・音声がないのに、署名付き URL を頼んでいます")
+	}
+}
+
+// 自分が通報した Drop は is_reported が true。通報への対応の状態（status）は問わず、別の人の通報では true にしない（FE-19）。
+func TestGet_IsReported(t *testing.T) {
+	tests := []struct {
+		name   string
+		status string
+		mine   bool
+		want   bool
+	}{
+		{"自分の未対応の通報", "open", true, true},
+		{"自分の通報で問題なし", "dismissed", true, true},
+		{"別の人の通報だけ", "open", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newReadFixture(t)
+			id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: f.newUser()})
+			insertCatch(t, f.tx, f.user, id)
+			reporter := f.newUser().Bytes
+			if tt.mine {
+				reporter = f.user
+			}
+			insertReport(t, f.tx, reporter, id, tt.status)
+
+			rec := f.get(id)
+
+			testutil.ExpectStatus(t, rec, http.StatusOK)
+			if got := testutil.DecodeJSON(t, rec)["is_reported"]; got != tt.want {
+				t.Errorf("is_reported = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// 拾ったときの応答にも is_reported を返す（もう一度拾ったとき、通報済みなら true）。
+func TestCatch_IsReported(t *testing.T) {
+	f := newReadFixture(t)
+	id := testutil.CreateDrop(t, f.tx, testutil.DropSpec{Author: f.newUser()})
+	insertCatch(t, f.tx, f.user, id)
+	insertReport(t, f.tx, f.user, id, "open")
+
+	rec := f.catch(id, campusCenter)
+
+	testutil.ExpectStatus(t, rec, http.StatusOK)
+	if got := testutil.DecodeJSON(t, rec)["is_reported"]; got != true {
+		t.Errorf("is_reported = %v, want true", got)
 	}
 }
 

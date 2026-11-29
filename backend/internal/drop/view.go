@@ -27,6 +27,7 @@ type dropView struct {
 	ExpiresAt       time.Time `json:"expires_at" doc:"寿命が尽きる時刻"`
 	DisplayName     string    `json:"display_name" doc:"投稿時の表示名"`
 	IsMine          bool      `json:"is_mine" doc:"自分の Drop か"`
+	IsReported      bool      `json:"is_reported" doc:"自分がこの Drop を通報済みか（通報への対応の状態は問わない）"`
 }
 
 type dropOutput struct {
@@ -44,6 +45,7 @@ type dropContent struct {
 	AudioDurationMS pgtype.Int4
 	ExpiresAt       time.Time
 	IsMine          bool
+	IsReported      bool
 }
 
 // view は、Drop の中身からレスポンスを作る。画像・音声があれば、読み取り用の署名付き URL を1回の要求でまとめて発行する。
@@ -71,6 +73,7 @@ func (h *Handler) view(ctx context.Context, c dropContent) (dropView, error) {
 		ExpiresAt:   c.ExpiresAt.UTC(),
 		DisplayName: c.DisplayName,
 		IsMine:      c.IsMine,
+		IsReported:  c.IsReported,
 	}
 	if c.AudioDurationMS.Valid {
 		d := c.AudioDurationMS.Int32

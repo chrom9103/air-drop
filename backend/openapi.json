@@ -367,6 +367,10 @@
           "is_mine": {
             "description": "自分の Drop か",
             "type": "boolean"
+          },
+          "is_reported": {
+            "description": "自分がこの Drop を通報済みか（通報への対応の状態は問わない）",
+            "type": "boolean"
           }
         },
         "required": [
@@ -377,7 +381,8 @@
           "audio_duration_ms",
           "expires_at",
           "display_name",
-          "is_mine"
+          "is_mine",
+          "is_reported"
         ],
         "type": "object"
       },

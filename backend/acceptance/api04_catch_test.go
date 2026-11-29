@@ -26,7 +26,7 @@ var (
 )
 
 // dropViewKeys は、GET /v1/drops/{id} のレスポンスの項目。
-var dropViewKeys = []string{"id", "body_text", "image_url", "audio_url", "audio_duration_ms", "expires_at", "display_name", "is_mine"}
+var dropViewKeys = []string{"id", "body_text", "image_url", "audio_url", "audio_duration_ms", "expires_at", "display_name", "is_mine", "is_reported"}
 
 // assertDropView は、Drop の中身のレスポンスの形を確かめる。投稿者の ID、正確な位置、作成日時、O2 の回数は返さない。
 func assertDropView(t *testing.T, r response, id string, exact latLng) map[string]any {

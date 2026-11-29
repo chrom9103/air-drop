@@ -156,6 +156,7 @@ func (h *Handler) catch(ctx context.Context, tx pgx.Tx, userID, dropID uuid.UUID
 		AudioDurationMS: row.AudioDurationMs,
 		ExpiresAt:       row.ExpiresAt.Time,
 		IsMine:          row.IsMine,
+		IsReported:      row.IsReported,
 	}, nil
 }
 
@@ -213,5 +214,6 @@ func (h *Handler) readable(ctx context.Context, userID, dropID uuid.UUID) (dropC
 		AudioDurationMS: row.AudioDurationMs,
 		ExpiresAt:       row.ExpiresAt.Time,
 		IsMine:          row.IsMine,
+		IsReported:      row.IsReported,
 	}, nil
 }

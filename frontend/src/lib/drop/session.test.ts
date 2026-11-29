@@ -15,6 +15,7 @@ const drop: DropView = {
   expires_at: "2026-01-02T00:00:00Z",
   display_name: "なまえ",
   is_mine: false,
+  is_reported: false,
 };
 
 // 応答を、テストから好きな時に返せるようにする。

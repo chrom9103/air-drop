@@ -75,3 +75,13 @@ func insertCatch(t *testing.T, tx pgx.Tx, userID, dropID uuid.UUID) {
 		t.Fatalf("insert catches: %v", err)
 	}
 }
+
+// insertReport は、利用者 reporterID が Drop dropID を通報した行を、対応の状態 status で入れる。
+func insertReport(t *testing.T, tx pgx.Tx, reporterID, dropID uuid.UUID, status string) {
+	t.Helper()
+	if _, err := tx.Exec(context.Background(),
+		`insert into public.reports (drop_id, reporter_id, reason, status) values ($1, $2, 'spam', $3)`,
+		dropID, reporterID, status); err != nil {
+		t.Fatalf("insert reports: %v", err)
+	}
+}

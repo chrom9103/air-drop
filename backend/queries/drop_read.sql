@@ -2,6 +2,7 @@
 -- PostGIS の関数は extensions スキーマにあるので、スキーマを付けて書く。
 -- sqlc は PostGIS の関数の型を知らないので、引数と戻り値にキャストを付ける。
 -- 投稿者の ID（author_id）と正確な位置（location）は、列として返さない（レスポンスに含めないため）。
+-- is_reported は、その利用者が通報済みか（通報の status は問わない。同じ人は 2 回通報できないため。FE-19）。
 
 -- name: GetCatchableDrop :one
 -- 拾える状態（表示中で、寿命が残っている）の Drop の中身と、今の位置から拾える範囲にあるかを返す。
@@ -18,6 +19,10 @@ select
   audio_duration_ms,
   expires_at,
   (author_id = sqlc.arg(user_id))::bool as is_mine,
+  exists (
+    select 1 from public.reports r
+    where r.drop_id = sqlc.arg(drop_id) and r.reporter_id = sqlc.arg(user_id)
+  )::bool as is_reported,
   extensions.st_dwithin(
     location,
     extensions.st_setsrid(extensions.st_makepoint(sqlc.arg(lng)::float8, sqlc.arg(lat)::float8), 4326)::extensions.geography,
@@ -48,7 +53,11 @@ select
   d.audio_path,
   d.audio_duration_ms,
   d.expires_at,
-  (d.author_id = sqlc.arg(user_id))::bool as is_mine
+  (d.author_id = sqlc.arg(user_id))::bool as is_mine,
+  exists (
+    select 1 from public.reports r
+    where r.drop_id = sqlc.arg(drop_id) and r.reporter_id = sqlc.arg(user_id)
+  )::bool as is_reported
 from public.drops d
 where d.id = sqlc.arg(drop_id)
   and d.status = 'active'
