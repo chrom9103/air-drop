@@ -36,4 +36,6 @@ export interface DropView {
   image_url: string | null;
   /** 自分の Drop か */
   is_mine: boolean;
+  /** 自分がこの Drop を通報済みか（通報への対応の状態は問わない） */
+  is_reported: boolean;
 }

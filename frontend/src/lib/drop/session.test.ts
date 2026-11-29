@@ -15,6 +15,7 @@ const drop: DropView = {
   expires_at: "2026-01-02T00:00:00Z",
   display_name: "なまえ",
   is_mine: false,
+  is_reported: false,
 };
 
 // 応答を、テストから好きな時に返せるようにする。
@@ -240,6 +241,27 @@ describe("createDropSession", () => {
     expect(t.session.getSnapshot()?.phase).toEqual({
       kind: "content",
       drop,
+      justCaught: false,
+    });
+  });
+
+  it("通報したら、開いている中身を通報済みにする。別の Drop では書き換えない", async () => {
+    const t = setup();
+    t.session.start(A, { kind: "fetch", notCaught: "far" }, position);
+    t.session.markReported(A);
+    expect(t.session.getSnapshot()?.phase).toEqual({ kind: "checking" });
+    t.fetches[0].resolve({ ok: true, drop });
+    await flush();
+    t.session.markReported(B);
+    expect(t.session.getSnapshot()?.phase).toEqual({
+      kind: "content",
+      drop,
+      justCaught: false,
+    });
+    t.session.markReported(A);
+    expect(t.session.getSnapshot()?.phase).toEqual({
+      kind: "content",
+      drop: { ...drop, is_reported: true },
       justCaught: false,
     });
   });

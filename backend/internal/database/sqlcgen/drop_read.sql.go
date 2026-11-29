@@ -22,13 +22,17 @@ select
   audio_duration_ms,
   expires_at,
   (author_id = $1)::bool as is_mine,
+  exists (
+    select 1 from public.reports r
+    where r.drop_id = $2 and r.reporter_id = $1
+  )::bool as is_reported,
   extensions.st_dwithin(
     location,
-    extensions.st_setsrid(extensions.st_makepoint($2::float8, $3::float8), 4326)::extensions.geography,
-    25 + $4::float8
+    extensions.st_setsrid(extensions.st_makepoint($3::float8, $4::float8), 4326)::extensions.geography,
+    25 + $5::float8
   )::bool as in_range
 from public.drops
-where id = $5
+where id = $2
   and status = 'active'
   and expires_at > $6::timestamptz
 for share
@@ -36,10 +40,10 @@ for share
 
 type GetCatchableDropParams struct {
 	UserID    pgtype.UUID
+	DropID    pgtype.UUID
 	Lng       float64
 	Lat       float64
 	AccuracyM float64
-	DropID    pgtype.UUID
 	Now       pgtype.Timestamptz
 }
 
@@ -52,6 +56,7 @@ type GetCatchableDropRow struct {
 	AudioDurationMs pgtype.Int4
 	ExpiresAt       pgtype.Timestamptz
 	IsMine          bool
+	IsReported      bool
 	InRange         bool
 }
 
@@ -59,6 +64,7 @@ type GetCatchableDropRow struct {
 // PostGIS の関数は extensions スキーマにあるので、スキーマを付けて書く。
 // sqlc は PostGIS の関数の型を知らないので、引数と戻り値にキャストを付ける。
 // 投稿者の ID（author_id）と正確な位置（location）は、列として返さない（レスポンスに含めないため）。
+// is_reported は、その利用者が通報済みか（通報の status は問わない。同じ人は 2 回通報できないため。FE-19）。
 // 拾える状態（表示中で、寿命が残っている）の Drop の中身と、今の位置から拾える範囲にあるかを返す。
 // 行がなければ、寿命が尽きた・非表示・存在しない（区別しない）。
 // 範囲は、正確な位置（location）との距離が 25m ＋ 誤差 以内か（docs/db.md §4.1 の 4）。ぼかした位置では測らない。
@@ -67,10 +73,10 @@ type GetCatchableDropRow struct {
 func (q *Queries) GetCatchableDrop(ctx context.Context, arg GetCatchableDropParams) (GetCatchableDropRow, error) {
 	row := q.db.QueryRow(ctx, getCatchableDrop,
 		arg.UserID,
+		arg.DropID,
 		arg.Lng,
 		arg.Lat,
 		arg.AccuracyM,
-		arg.DropID,
 		arg.Now,
 	)
 	var i GetCatchableDropRow
@@ -83,6 +89,7 @@ func (q *Queries) GetCatchableDrop(ctx context.Context, arg GetCatchableDropPara
 		&i.AudioDurationMs,
 		&i.ExpiresAt,
 		&i.IsMine,
+		&i.IsReported,
 		&i.InRange,
 	)
 	return i, err
@@ -97,7 +104,11 @@ select
   d.audio_path,
   d.audio_duration_ms,
   d.expires_at,
-  (d.author_id = $1)::bool as is_mine
+  (d.author_id = $1)::bool as is_mine,
+  exists (
+    select 1 from public.reports r
+    where r.drop_id = $2 and r.reporter_id = $1
+  )::bool as is_reported
 from public.drops d
 where d.id = $2
   and d.status = 'active'
@@ -126,6 +137,7 @@ type GetReadableDropRow struct {
 	AudioDurationMs pgtype.Int4
 	ExpiresAt       pgtype.Timestamptz
 	IsMine          bool
+	IsReported      bool
 }
 
 // 読める Drop（拾った他人の Drop か、自分の Drop）の中身を返す。位置は使わない（一度拾えば、離れていても読める）。
@@ -144,6 +156,7 @@ func (q *Queries) GetReadableDrop(ctx context.Context, arg GetReadableDropParams
 		&i.AudioDurationMs,
 		&i.ExpiresAt,
 		&i.IsMine,
+		&i.IsReported,
 	)
 	return i, err
 }

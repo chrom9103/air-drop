@@ -60,6 +60,8 @@ export type DropSession = {
   expire: () => void;
   // O2 を送って寿命が延びた。id の中身を開いているときだけ書き換える。
   extend: (id: string, expiresAt: string) => void;
+  // 通報した（409 already_reported も）。id の中身を開いているときだけ、旗を塗りにする（is_reported）。
+  markReported: (id: string) => void;
   // 閉じた。通信を中断して、状態を消す。
   reset: () => void;
 };
@@ -242,6 +244,16 @@ export function createDropSession(deps: DropSessionDeps): DropSession {
         phase: {
           ...state.phase,
           drop: { ...state.phase.drop, expires_at: expiresAt },
+        },
+      });
+    },
+    markReported(id) {
+      if (!state || state.id !== id || state.phase.kind !== "content") return;
+      set({
+        id,
+        phase: {
+          ...state.phase,
+          drop: { ...state.phase.drop, is_reported: true },
         },
       });
     },

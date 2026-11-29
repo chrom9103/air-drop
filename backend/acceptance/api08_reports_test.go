@@ -60,6 +60,11 @@ func TestAPI08_Report(t *testing.T) {
 		t.Errorf("通報の行が送った値と違います（reason = %q、status = %q）", reason, status)
 	}
 
+	// 通報したあとは、GET /v1/drops/{id} の is_reported が true になる（FE-19。開き直しても旗を塗りのままにする）。
+	if body := h.as(reporter, http.MethodGet, dropPath(id), nil).object(t); body["is_reported"] != true {
+		t.Errorf("通報したあとの is_reported = %v, want true", body["is_reported"])
+	}
+
 	// 同じ人が同じ Drop を何度も通報することはできない（code は未定なので 4xx を確かめる）。
 	expect4xx(t, h.as(reporter, http.MethodPost, reportsPath(id), reportBody(nil)))
 	if n := h.count(`select count(*) from public.reports where drop_id = $1::uuid`, id); n != 1 {

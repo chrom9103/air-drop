@@ -536,6 +536,7 @@ describe("getErrorMessage", () => {
     ["forbidden", "この操作はできません"],
     ["not_found", "このDropは空気に溶けました"],
     ["tank_not_full", "タンクが満タンになると送れます"],
+    ["already_reported", "このDropはもう通報しています"],
     ["low_accuracy", "位置がはっきりしません。窓際か屋外で試してください"],
     ["out_of_campus", "相模原キャンパスの中で使えます"],
     ["out_of_range", "近くに行くと送れます／近くに行くと拾えます"],
