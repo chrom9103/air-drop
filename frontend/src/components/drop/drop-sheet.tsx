@@ -1,14 +1,17 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useMapContext } from "@/components/map/map-context";
 import { Button } from "@/components/ui/button";
+import { FlagIcon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
+import { Toast } from "@/components/ui/toast";
 import { useGeolocation } from "@/hooks/use-geolocation";
 import { useNow } from "@/hooks/use-now";
 import { useOnline } from "@/hooks/use-online";
+import { useTimedMessage } from "@/hooks/use-timed-message";
 import { catchDropAt, fetchDrop } from "@/lib/drop/api";
 import {
   type NotCaughtLive,
@@ -17,6 +20,7 @@ import {
 } from "@/lib/drop/not-caught";
 import { planOpen } from "@/lib/drop/open";
 import { remainingLabel } from "@/lib/drop/remaining";
+import { REPORTED_NOTICE_MS } from "@/lib/drop/report";
 import { createDropSession, type DropPhase } from "@/lib/drop/session";
 import type { GeoPosition } from "@/lib/geolocation/state";
 import {
@@ -38,6 +42,7 @@ import { displayedPosition } from "@/lib/map/location";
 import type { DropMarker } from "@/lib/map/markers";
 import { DropContent } from "./drop-content";
 import { O2Button } from "./o2-button";
+import { ReportSheet } from "./report-sheet";
 
 // 401・403 のときの呼び出し先。シートが開くたびに、最新のものに差し替える。
 const handlers = {
@@ -61,6 +66,11 @@ type Props = {
   // 開いている粒（?drop=<id>）。閉じていれば null。
   id: string | null;
   onClose: () => void;
+  // 通報のシート（?confirm=report）を開いているか。
+  reportOpen: boolean;
+  onOpenReport: () => void;
+  // 通報のシートを閉じる（?confirm=report を閉じる）。
+  onCloseReport: () => void;
   onLoginRequired: () => void;
   onOnboardingRequired: () => void;
 };
@@ -74,6 +84,9 @@ type Props = {
 export function DropSheet({
   id,
   onClose,
+  reportOpen,
+  onOpenReport,
+  onCloseReport,
   onLoginRequired,
   onOnboardingRequired,
 }: Props) {
@@ -129,46 +142,99 @@ export function DropSheet({
 
   const marker = markers?.find((m) => m.id === id) ?? null;
 
+  // 通報のシートは、通報できる中身（他人の、まだ通報していない Drop）を開いているときだけ出す（FE-19）。
+  const reportable =
+    phase.kind === "content" && !phase.drop.is_mine && !phase.drop.is_reported;
+  const [reportNotice, showReportNotice] = useTimedMessage(REPORTED_NOTICE_MS);
+
+  // 通報できない状態で ?confirm=report が開いていたら（溶けた・通報済み・進むボタンなど）、閉じる。
+  // 中身を読み終えるまでは待つ。
+  const reportStale =
+    reportOpen &&
+    phase.kind !== "checking" &&
+    phase.kind !== "catching" &&
+    !reportable;
+  // 閉じるのは、通報できなくなったときに 1 回だけ（呼び出し側の関数が描くたびに変わっても、重ねて閉じない）。
+  const closeReportRef = useRef(onCloseReport);
+  useEffect(() => {
+    closeReportRef.current = onCloseReport;
+  }, [onCloseReport]);
+  useEffect(() => {
+    if (reportStale) closeReportRef.current();
+  }, [reportStale]);
+
   return (
-    <Sheet
-      open={id !== null}
-      onClose={onClose}
-      title={titleOf(phase, notCaughtView(marker, position, block))}
-      description={
-        phase.kind === "content"
-          ? (remainingLabel(Date.parse(phase.drop.expires_at), now) ??
-            undefined)
-          : undefined
-      }
-    >
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={phase.kind === "content" ? "content" : phase.kind}
-          initial={
-            phase.kind === "content" && phase.justCaught
-              ? { opacity: 0, scale: 0.96 }
-              : { opacity: 0 }
+    <>
+      <Sheet
+        open={id !== null}
+        onClose={onClose}
+        title={titleOf(phase, notCaughtView(marker, position, block))}
+        description={
+          phase.kind === "content"
+            ? (remainingLabel(Date.parse(phase.drop.expires_at), now) ??
+              undefined)
+            : undefined
+        }
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={phase.kind === "content" ? "content" : phase.kind}
+            initial={
+              phase.kind === "content" && phase.justCaught
+                ? { opacity: 0, scale: 0.96 }
+                : { opacity: 0 }
+            }
+            animate={{ opacity: 1, scale: 1 }}
+            exit={
+              phase.kind === "catching"
+                ? { opacity: 0, scale: 1.6 }
+                : { opacity: 0 }
+            }
+            transition={{ duration: 0.2 }}
+            className="flex flex-col gap-4"
+          >
+            <PhaseBody
+              phase={phase}
+              marker={marker}
+              position={position}
+              block={block}
+              onOpenReport={onOpenReport}
+              onLoginRequired={onLoginRequired}
+              onOnboardingRequired={onOnboardingRequired}
+            />
+          </motion.div>
+        </AnimatePresence>
+      </Sheet>
+      <ReportSheet
+        open={id !== null && reportOpen && reportable}
+        dropId={phase.kind === "content" ? phase.drop.id : null}
+        onClose={onCloseReport}
+        onResult={(result) => {
+          switch (result.kind) {
+            case "reported":
+              // 成功と 409 already_reported。シートを閉じて B4 に戻り、旗を塗りにする。
+              if (phase.kind === "content") session.markReported(phase.drop.id);
+              onCloseReport();
+              showReportNotice(result.message);
+              return;
+            case "gone":
+              onCloseReport();
+              session.expire();
+              return;
+            case "login":
+              session.reset();
+              onLoginRequired();
+              return;
+            case "onboarding":
+              session.reset();
+              onOnboardingRequired();
+              return;
           }
-          animate={{ opacity: 1, scale: 1 }}
-          exit={
-            phase.kind === "catching"
-              ? { opacity: 0, scale: 1.6 }
-              : { opacity: 0 }
-          }
-          transition={{ duration: 0.2 }}
-          className="flex flex-col gap-4"
-        >
-          <PhaseBody
-            phase={phase}
-            marker={marker}
-            position={position}
-            block={block}
-            onLoginRequired={onLoginRequired}
-            onOnboardingRequired={onOnboardingRequired}
-          />
-        </motion.div>
-      </AnimatePresence>
-    </Sheet>
+        }}
+      />
+      {/* 通報の知らせは、B4 の下の O2 ボタンと旗を隠さないよう、画面の上に出す。 */}
+      <Toast message={reportNotice} placement="top" />
+    </>
   );
 }
 
@@ -190,6 +256,7 @@ function PhaseBody({
   marker,
   position,
   block,
+  onOpenReport,
   onLoginRequired,
   onOnboardingRequired,
 }: {
@@ -197,6 +264,7 @@ function PhaseBody({
   marker: DropMarker | null;
   position: GeoPosition | null;
   block: ActionBlock | null;
+  onOpenReport: () => void;
   onLoginRequired: () => void;
   onOnboardingRequired: () => void;
 }) {
@@ -213,8 +281,17 @@ function PhaseBody({
             drop={phase.drop}
             onMediaError={() => session.refresh()}
           />
-          {/* O2 ボタン（FE-10）。25m 以内かは、光の粒の位置（ぼかした位置）で見る。最終的な判定はサーバー。 */}
+          {/* O2 ボタン（FE-10）。25m 以内かは、光の粒の位置（ぼかした位置）で見る。最終的な判定はサーバー。
+              同じ行の右に通報の旗（FE-19）。自分の Drop には出さない。 */}
           <O2Button
+            trailing={
+              phase.drop.is_mine ? null : (
+                <ReportFlag
+                  reported={phase.drop.is_reported}
+                  onClick={onOpenReport}
+                />
+              )
+            }
             key={`o2-${phase.drop.id}`}
             dropId={phase.drop.id}
             position={position}
@@ -365,6 +442,32 @@ function Catching() {
         拾っています…
       </p>
     </div>
+  );
+}
+
+// 通報の旗のボタン（デザインキャンバス「通報の状態とエラー」）。直径 48px の丸で、文字は出さない。
+// 通報済みなら塗りの旗にして押せなくする（押せないボタンの 40% にはせず、塗りで通報済みと分かるようにする）。
+function ReportFlag({
+  reported,
+  onClick,
+}: {
+  reported: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={reported}
+      aria-label={reported ? "通報済み" : "このDropを通報する"}
+      onClick={onClick}
+      className={
+        reported
+          ? "flex size-12 shrink-0 items-center justify-center rounded-full border border-line bg-muted text-ink-sub"
+          : "flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-white text-ink-sub focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      }
+    >
+      <FlagIcon filled={reported} />
+    </button>
   );
 }
 

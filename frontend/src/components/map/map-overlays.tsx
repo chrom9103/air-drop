@@ -239,6 +239,9 @@ export function MapOverlays({
       <DropSheet
         id={overlay.dropId}
         onClose={() => overlay.close("drop")}
+        reportOpen={overlay.confirm === "report"}
+        onOpenReport={() => overlay.openConfirm("report")}
+        onCloseReport={() => overlay.close("confirm")}
         onLoginRequired={onLoginRequired}
         onOnboardingRequired={onOnboardingRequired}
       />

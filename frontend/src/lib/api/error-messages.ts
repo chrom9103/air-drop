@@ -11,6 +11,7 @@ const MESSAGES = new Map<string, string>([
   ["forbidden", "この操作はできません"],
   ["not_found", "このDropは空気に溶けました"],
   ["tank_not_full", "タンクが満タンになると送れます"],
+  ["already_reported", "このDropはもう通報しています"],
   // 「あと○分」の表示は、残り時間を算出する仕様が決まってから追加する（docs/api/README.md §5）。
   ["low_accuracy", "位置がはっきりしません。窓際か屋外で試してください"],
   ["out_of_campus", "相模原キャンパスの中で使えます"],

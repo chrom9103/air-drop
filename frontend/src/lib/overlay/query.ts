@@ -16,11 +16,13 @@ export type SheetName = (typeof SHEETS)[number];
 
 // delete：削除の確認（D1）。place：長押しの代わりに、Drop を置く前に確かめる（C1）。
 // nickname：ニックネームを変える（D3）。delete-account：アカウント削除の確かめ（D3）。
+// report：通報のシート（B4 の上。FE-19）。
 export const CONFIRMS = [
   "delete",
   "place",
   "nickname",
   "delete-account",
+  "report",
 ] as const;
 export type ConfirmName = (typeof CONFIRMS)[number];
 

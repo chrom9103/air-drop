@@ -28,6 +28,7 @@
   --color-tank-empty: #f4f8fa; /* タンクの中の空の部分 */
   --color-card: #f3fafc; /* 設定（D3）の名前のカードの面 */
   --color-card-line: #e3f1f5; /* 設定（D3）の名前のカードの線 */
+  --color-muted: #f7f8fa; /* 押せない丸ボタンの面（B4 の通報済みの旗） */
   --color-discord: #5865f2; /* Discord のロゴ（D3）。文字には使わない */
 
   /* 状態の色（2.1）。成功の色は持たない */

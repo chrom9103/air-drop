@@ -277,3 +277,16 @@ export function DiscordIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+// 通報する（旗の形。デザインキャンバス「B4 O2 と通報の旗を 1 行に」）。filled なら塗りの旗（通報済み）。
+export function FlagIcon({
+  filled,
+  ...props
+}: IconProps & { filled?: boolean }) {
+  return (
+    <Svg {...props}>
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" fill={filled ? "currentColor" : "none"} />
+    </Svg>
+  );
+}

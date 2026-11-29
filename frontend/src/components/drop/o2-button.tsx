@@ -146,8 +146,8 @@ type ButtonProps = {
   sender: O2Sender;
   // 理由を出す要素の ID（aria-describedby で結ぶ）。
   reasonId: string;
-  // small：一覧の行の中に置く高さ 36px の形。
-  size?: "default" | "small";
+  // small：一覧の行の中に置く高さ 36px の形。inline：幅を文字に合わせる形（最小 168px。B4 の下の行）。
+  size?: "default" | "small" | "inline";
 };
 
 // O2 を送るボタン。理由は別に O2Reason で出す（置き場所は呼ぶ側が決める）。
@@ -162,7 +162,9 @@ export function O2SendButton({
       className={
         size === "small"
           ? buttonClassName("primary-small", "shrink-0")
-          : buttonClassName("primary", "w-full")
+          : size === "inline"
+            ? buttonClassName("primary", "min-w-[168px] px-7")
+            : buttonClassName("primary", "w-full")
       }
       disabled={sender.disabled}
       aria-busy={sender.busy || undefined}
@@ -192,18 +194,26 @@ export function O2Reason({
   );
 }
 
-// O2 ボタン（visual-design.md 2.5・2.6）。幅いっぱいのボタンの下に理由を書く。Drop の中身のシートで使う。
+// O2 ボタン（visual-design.md 2.5・2.6）。Drop の中身のシートで使う。
+// 左に幅を文字に合わせたボタン（最小 168px）、右に trailing（通報の旗）を置き、理由は行の下に左寄せで書く
+// （デザインキャンバス「B4 O2 と通報の旗を 1 行に」）。
 // 理由の有無で形を変えない（変えると、押した直後にボタンが作り直されてフォーカスが外れる）。
-export function O2Button(props: O2SendOptions) {
+export function O2Button({
+  trailing,
+  ...props
+}: O2SendOptions & { trailing?: ReactNode }) {
   const sender = useO2Sender(props);
   const reasonId = useId();
   return (
     <div className="flex w-full flex-col gap-2">
-      <O2SendButton sender={sender} reasonId={reasonId} />
+      <div className="flex items-center justify-between gap-3">
+        <O2SendButton sender={sender} reasonId={reasonId} size="inline" />
+        {trailing}
+      </div>
       <O2Reason
         sender={sender}
         id={reasonId}
-        className="m-0 text-center text-xs text-ink-sub"
+        className="m-0 text-xs leading-[1.6] text-ink-sub"
       />
     </div>
   );
