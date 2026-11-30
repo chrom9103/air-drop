@@ -8,7 +8,13 @@ import { readDiscordName } from "@/lib/settings/discord";
 export type SettingsState =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; nickname: string | null; discordName: string | null };
+  | {
+      phase: "ready";
+      nickname: string | null;
+      discordName: string | null;
+      // 運営か（profiles.role = 'admin'）。運営なら「管理画面」の行を出す（FE-20）。
+      isAdmin: boolean;
+    };
 
 export type SettingsControls = {
   state: SettingsState;
@@ -36,7 +42,12 @@ export function useSettings(
       ([r, discordName]) => {
         if (!active) return;
         if (r.ok) {
-          setState({ phase: "ready", nickname: r.me.nickname, discordName });
+          setState({
+            phase: "ready",
+            nickname: r.me.nickname,
+            discordName,
+            isAdmin: r.me.role === "admin",
+          });
           return;
         }
         if (r.code === "unauthorized") {
