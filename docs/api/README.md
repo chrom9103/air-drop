@@ -104,7 +104,7 @@
 
 - 画面に出す文言は、`code` をもとにフロントが決める（[§5](#5-エラーコードと画面表示)）。`detail` は開発者向けで、利用者には見せない。
 - エラーレスポンスに Huma の `ErrorDetail` や `errors` 配列は含めない。入力値や検証メッセージを返さない。
-- **投稿者のIDと正確な位置は、どのレスポンスにも含めない**。画面に出す名前は、Dropごとの `display_name` だけを返す。
+- **投稿者のIDと正確な位置は、どのレスポンスにも含めない**。画面に出す名前は、Dropごとの `display_name` だけを返す。レスポンスの型に `author_id`・`reporter_id`・`reviewed_by`・`user_id`・`location`・`display_location`・`accuracy_m`・`image_path`・`audio_path`（Storage のパスは投稿者の ID を含む）と、利用者の位置の型（`Position`）が載っていないことは、CI の `backend/internal/server/response_leak_test.go` で確かめる（QA-03）。実際の応答は、各 API の受け入れテスト（`assertNoLeak`）で確かめる。
 - エラーレスポンスに含めてよい情報は [logging-and-errors.md](../logging-and-errors.md) に従う。
 
 ### 3.3. レート制限

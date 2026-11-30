@@ -1,7 +1,7 @@
 # 管理 API 仕様 (`/v1/admin`)
 
 本ドキュメントは、運営が通報に対応し、Dropを削除するための API 仕様です（F1）。
-`profiles.role = 'admin'` の利用者だけが使えます。それ以外は403 `forbidden` を返します。
+`profiles.role = 'admin'` の利用者だけが使えます。それ以外は403 `forbidden` を返します。`/v1/admin/` の下のすべての操作に管理者の条件が付いていて、一般の利用者を403で断ることは、CI の `backend/internal/server/admin_only_test.go` で確かめます（QA-03）。
 
 ---
 

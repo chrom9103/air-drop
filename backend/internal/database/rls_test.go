@@ -22,7 +22,8 @@ import (
 const testPoint = `st_setsrid(st_makepoint(139.39, 35.57), 4326)::geography`
 
 // serverOnlyTables は、クライアントからは読めず、Go だけが読み書きするテーブル（docs/db.md §3）。
-var serverOnlyTables = []string{"drops", "catches", "o2_events", "reports", "user_last_positions"}
+// storage_cleanup の path は <user_id>/<uuid>.<拡張子> で、投稿者の ID を含む（DB-09）。
+var serverOnlyTables = []string{"drops", "catches", "o2_events", "reports", "user_last_positions", "storage_cleanup"}
 
 // asRole は、セーブポイントの中で role（anon か authenticated）に切り替えて fn を呼ぶ。
 // userID が Valid なら、auth.uid() がその ID を返すようにする（ログインした利用者のトークンの代わり）。
@@ -141,6 +142,7 @@ func TestRLS_ServerOnlyTablesAreHidden(t *testing.T) {
 		{`insert into public.reports (reporter_id, drop_id, reason) values ($1, $2, 'other')`, []any{user, drop}},
 		{`insert into public.user_last_positions (user_id, location, accuracy_m, recorded_at)
 		  values ($1, ` + testPoint + `, 10, now())`, []any{user}},
+		{`insert into public.storage_cleanup (path) values ($1::text || '/rls-test.webp')`, []any{user}},
 	}
 	for _, s := range setup {
 		if _, err := tx.Exec(ctx, s.sql, s.args...); err != nil {
