@@ -215,7 +215,7 @@ alter publication supabase_realtime add table drop_markers;
 
 - Goはサービス権限で接続してRLSを素通りするので、「自分のDropだけ削除できる」などの権限チェックは必ずGo側で行う。
 - `drop_markers` の削除（非表示や期限切れ）もRealtimeで届くので、フロントは受け取ったら光の粒を消す。寿命が尽きたときに削除が届くまでの数分の遅れは、フロントが `expires_at` を見て先に消すことで補う。
-- ログイン前・ログイン後の利用者から `drops` などが読めないことは、CIの自動テストで確かめる（DB-11）。
+- ログイン前・ログイン後の利用者から `drops` などが読めないことは、CIの自動テストで確かめる（DB-11。`backend/internal/database/rls_test.go`）。あわせて、バケット `drops` が非公開で `storage.objects` にポリシーがないこと、Realtime で配信するのが `drop_markers` だけなこと、`public` にクライアントが RPC で呼べる関数（トリガー関数を除く）とビューがないことも確かめる（QA-03。`exposure_test.go`）。
 
 ---
 
