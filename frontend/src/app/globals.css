@@ -30,6 +30,8 @@
   --color-card-line: #e3f1f5; /* 設定（D3）の名前のカードの線 */
   --color-muted: #f7f8fa; /* 押せない丸ボタンの面（B4 の通報済みの旗） */
   --color-discord: #5865f2; /* Discord のロゴ（D3）。文字には使わない */
+  --color-segment: #e8ebf0; /* 管理画面（F1）の状態の切り替えの面 */
+  --color-selected: #e3f1f5; /* 管理画面（F1）の選んでいる行の面。左に primary の 3px の線を添える */
 
   /* 状態の色（2.1）。成功の色は持たない */
   --color-error: #b91c1c;

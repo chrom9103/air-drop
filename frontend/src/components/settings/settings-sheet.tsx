@@ -7,6 +7,7 @@ import {
   DocumentIcon,
   LogoutIcon,
   PencilIcon,
+  ShieldIcon,
 } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
@@ -42,7 +43,7 @@ type Props = {
 
 // 設定（D3。デザインキャンバス「D3 設定（案B 名前のカード）」）。docs/pages/lists.md。
 // 上に名前のカード（ニックネーム・Discord でログインしていること・「ニックネームを変える」）、
-// その下にガイドライン・ログアウトの行、アカウント削除は下に離して置く。
+// その下にガイドライン・（運営なら）管理画面・ログアウトの行、アカウント削除は下に離して置く。
 // 一覧（D1・D2）と同じく、地図の上 56px だけを残して高さを固定する。
 // 「ニックネームを変えました」の知らせはシートの外に出す（閉じても残し、シートより前に重ねる）。
 export function SettingsSheet({
@@ -81,6 +82,20 @@ export function SettingsSheet({
             <span>ガイドライン</span>
             <ChevronRightIcon className="text-ink-sub" />
           </a>
+          {/* 運営にだけ出す（デザインキャンバス「D3 設定（運営のとき）」）。運営でなければ /admin は proxy が止める。 */}
+          {ready?.isAdmin && (
+            <a
+              href="/admin"
+              className={`${ROW_CLASS} grid-cols-[24px_minmax(0,1fr)_auto_16px] no-underline`}
+            >
+              <ShieldIcon className="text-ink-sub" />
+              <span>管理画面</span>
+              <span className="rounded-[10px] bg-placeholder px-2 py-0.5 text-xs font-bold text-ink-sub">
+                運営向け
+              </span>
+              <ChevronRightIcon className="text-ink-sub" />
+            </a>
+          )}
           <button
             type="button"
             onClick={onSignOut}
