@@ -90,14 +90,16 @@ func TestExposure_RealtimeOnlyDropMarkers(t *testing.T) {
 
 // TestExposure_NoCallableFunctions は、public の関数のうち、クライアントが PostgREST の RPC（/rest/v1/rpc/...）で
 // 呼べるものがないことを確かめる。security definer の関数を呼べると、RLS を通さずに drops などに触れられるため。
-// トリガー関数は RPC で呼べないので除く。
+// トリガー関数とイベントトリガー関数は、直接呼ぶと PostgreSQL がエラーにする（RPC で呼べない）ので除く。
+// 開発用 Supabase には、マイグレーションにない rls_auto_enable（新しいテーブルの RLS を自動で有効にする、
+// Supabase のイベントトリガー関数と推定）があり、anon・authenticated に実行の権限が付いているため。
 func TestExposure_NoCallableFunctions(t *testing.T) {
 	tx := testutil.NewTx(t)
 	rows, err := tx.Query(context.Background(), `
 		select p.proname from pg_proc p
 		join pg_namespace n on n.oid = p.pronamespace
 		where n.nspname = 'public'
-		  and p.prorettype <> 'pg_catalog.trigger'::regtype
+		  and p.prorettype not in ('pg_catalog.trigger'::regtype, 'pg_catalog.event_trigger'::regtype)
 		  and (has_function_privilege('anon', p.oid, 'execute')
 		       or has_function_privilege('authenticated', p.oid, 'execute'))
 		order by 1`)
