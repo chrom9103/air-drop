@@ -1,0 +1,109 @@
+name: Scheduled Jobs
+
+# 定期実行タスク（OPS-04）。
+# 1. Supabase Free の停止防止 ping（7日間アクティビティがないと一時停止されるため）
+# 2. 削除待ちの Storage ファイルの掃除（POST /internal/storage-cleanup、API-11）
+#
+# 手動で動作確認するときは Actions の workflow_dispatch から実行する。
+on:
+  schedule:
+    # 毎日 午前4:15 JST（19:15 UTC）に定期実行（00分ちょうどの混雑を避ける）
+    - cron: '15 19 * * *'
+  workflow_dispatch:
+
+# 途中で止めないよう、実行中のものは取り消さずに順番に処理する
+concurrency:
+  group: scheduled-jobs
+  cancel-in-progress: false
+
+# リポジトリを読む必要がないため、権限は与えない
+permissions: {}
+
+jobs:
+  # ==========================================
+  # Supabase の停止防止 ping
+  # ==========================================
+  supabase-ping:
+    name: Supabase Keep-Alive Ping
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase REST API
+        env:
+          SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_URL と NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY を設定してください"
+            exit 1
+          fi
+
+          # publishable key（sb_publishable_...）は JWT ではないため、
+          # Authorization ヘッダーは付けず apikey ヘッダーだけを送る。
+          # campus テーブルは authenticated のみ参照可（RLS）なので、
+          # 0件（[]）が返るが PostgREST 経由で DB クエリが走りアクティビティになる。
+          escaped_key="${SUPABASE_PUBLISHABLE_KEY//\\/\\\\}"
+          escaped_key="${escaped_key//\"/\\\"}"
+
+          status=$(
+            printf 'header = "apikey: %s"\n' "$escaped_key" \
+              | curl --silent --show-error \
+                  --max-time 30 \
+                  --retry 2 --retry-delay 5 \
+                  --config - \
+                  --output /dev/null \
+                  --write-out '%{http_code}' \
+                  "${SUPABASE_URL%/}/rest/v1/campus?select=id&limit=1"
+          )
+
+          echo "Supabase ping HTTP status: ${status}"
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "::error::Supabase ping failed with HTTP status ${status}"
+            exit 1
+          fi
+
+  # ==========================================
+  # 削除待ち Storage ファイルの掃除（API-11）
+  # ==========================================
+  storage-cleanup:
+    name: Storage Cleanup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call POST /internal/storage-cleanup
+        env:
+          API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          INTERNAL_API_SECRET: ${{ secrets.INTERNAL_API_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$API_URL" ] || [ -z "$INTERNAL_API_SECRET" ]; then
+            echo "::error::NEXT_PUBLIC_API_URL と INTERNAL_API_SECRET を設定してください"
+            exit 1
+          fi
+
+          # 秘密鍵をコマンドライン引数に出さないよう、標準入力（--config -）で渡す。
+          # Cloud Run のコールドスタートと最大1000件の削除を見込み、タイムアウトは60秒にする。
+          # 成功時は現在 204 No Content（仮）だが、2xx であれば成功とみなす。
+          escaped_secret="${INTERNAL_API_SECRET//\\/\\\\}"
+          escaped_secret="${escaped_secret//\"/\\\"}"
+
+          status=$(
+            printf 'header = "Authorization: Bearer %s"\n' "$escaped_secret" \
+              | curl --silent --show-error \
+                  --request POST \
+                  --max-time 60 \
+                  --retry 2 --retry-delay 5 \
+                  --config - \
+                  --output /dev/null \
+                  --write-out '%{http_code}' \
+                  "${API_URL%/}/internal/storage-cleanup"
+          )
+
+          echo "Storage cleanup HTTP status: ${status}"
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "::error::Storage cleanup failed with HTTP status ${status}"
+            exit 1
+          fi
