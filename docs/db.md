@@ -53,35 +53,35 @@ erDiagram
 
 ### profiles（利用者）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `id` | uuid | PK。`auth.users(id)` を参照し、削除時は連鎖削除 |
-| `role` | text | `user` または `admin`。既定値 `user` |
-| `nickname` | text | ニックネーム。前後の空白を除いて1〜16字。他の人と同じ名前も許す。NULL＝未設定 |
-| `o2_last_used_at` | timestamptz | 最後にO2を送った時刻。NULL＝未使用（満タン） |
-| `guidelines_agreed_at` | timestamptz | A4でガイドラインに同意した時刻。NULLならA4を表示する |
-| `suspended_at` | timestamptz | 投稿停止にした時刻（F2、第2段階）。NULL＝通常 |
-| `created_at` | timestamptz | 既定値 `now()` |
+| 列                     | 型          | 制約・説明                                                                    |
+| :--------------------- | :---------- | :---------------------------------------------------------------------------- |
+| `id`                   | uuid        | PK。`auth.users(id)` を参照し、削除時は連鎖削除                               |
+| `role`                 | text        | `user` または `admin`。既定値 `user`                                          |
+| `nickname`             | text        | ニックネーム。前後の空白を除いて1〜16字。他の人と同じ名前も許す。NULL＝未設定 |
+| `o2_last_used_at`      | timestamptz | 最後にO2を送った時刻。NULL＝未使用（満タン）                                  |
+| `guidelines_agreed_at` | timestamptz | A4でガイドラインに同意した時刻。NULLならA4を表示する                          |
+| `suspended_at`         | timestamptz | 投稿停止にした時刻（F2、第2段階）。NULL＝通常                                 |
+| `created_at`           | timestamptz | 既定値 `now()`                                                                |
 
 タンクの水位は `LEAST(1, (now() - o2_last_used_at) / 1時間)` で計算し、100%のときだけ送れます。ログイン時に行がなければ、Goが作成します。作成直後のニックネームは空で、A4で設定するまではDropを置けません。
 
 ### drops（Drop本体。Goだけが読み書き）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `id` | uuid | PK。既定値 `gen_random_uuid()` |
-| `author_id` | uuid | `profiles(id)` を参照。NOT NULL。削除時は連鎖削除。**APIの応答には出さない** |
-| `display_name` | text | 画面に出す表示名。投稿時にハンドルネームが入力されていればそれを、なければその時点の `profiles.nickname` を写す。NOT NULL。後からニックネームを変えても書き換えない |
-| `location` | geography(Point, 4326) | 正確な位置。NOT NULL。GiSTインデックス |
-| `display_location` | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する（[§4.6](#46-ぼかした位置の計算go側)）。NOT NULL |
-| `body_text` | text | 140字以内（`char_length(body_text) <= 140`） |
-| `image_path` | text | Storage上の画像のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`） |
-| `audio_path` | text | Storage上の音声のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`） |
-| `audio_duration_ms` | integer | 15000以下。`audio_path` があるときは必須 |
-| `status` | text | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active`。NOT NULL |
-| `hidden_at` | timestamptz | 非表示にした時刻 |
-| `created_at` | timestamptz | 既定値 `now()`。NOT NULL |
-| `expires_at` | timestamptz | 寿命が尽きる時刻。既定値 `now() + 24時間`。NOT NULL |
+| 列                  | 型                     | 制約・説明                                                                                                                                                          |
+| :------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                | uuid                   | PK。既定値 `gen_random_uuid()`                                                                                                                                      |
+| `author_id`         | uuid                   | `profiles(id)` を参照。NOT NULL。削除時は連鎖削除。**APIの応答には出さない**                                                                                        |
+| `display_name`      | text                   | 画面に出す表示名。投稿時にハンドルネームが入力されていればそれを、なければその時点の `profiles.nickname` を写す。NOT NULL。後からニックネームを変えても書き換えない |
+| `location`          | geography(Point, 4326) | 正確な位置。NOT NULL。GiSTインデックス                                                                                                                              |
+| `display_location`  | geography(Point, 4326) | 地図に出すぼかした位置。投稿時にGoが計算する（[§4.6](#46-ぼかした位置の計算go側)）。NOT NULL                                                                        |
+| `body_text`         | text                   | 140字以内（`char_length(body_text) <= 140`）                                                                                                                        |
+| `image_path`        | text                   | Storage上の画像のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`）                                                                                          |
+| `audio_path`        | text                   | Storage上の音声のパス（バケット `drops` 内の `<user_id>/<uuid>.<拡張子>`）                                                                                          |
+| `audio_duration_ms` | integer                | 15000以下。`audio_path` があるときは必須                                                                                                                            |
+| `status`            | text                   | `active`、`hidden`（通報などで非表示）のどちらか。既定値 `active`。NOT NULL                                                                                         |
+| `hidden_at`         | timestamptz            | 非表示にした時刻                                                                                                                                                    |
+| `created_at`        | timestamptz            | 既定値 `now()`。NOT NULL                                                                                                                                            |
+| `expires_at`        | timestamptz            | 寿命が尽きる時刻。既定値 `now() + 24時間`。NOT NULL                                                                                                                 |
 
 - 制約：`body_text`、`image_path`、`audio_path` はNULLでない場合に空文字を許さない（`body_text` は空白だけの文字列も許さない）。
 - インデックス：`location`（GiST）、`author_id`、`expires_at`。
@@ -89,83 +89,83 @@ erDiagram
 
 ### drop\_markers（地図の光の粒。Realtimeで配信）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `drop_id` | uuid | PK。`drops(id)` を参照し、削除時は連鎖削除 |
-| `lat` | double precision | ぼかした位置の緯度 |
-| `lng` | double precision | ぼかした位置の経度 |
-| `expires_at` | timestamptz | 光の粒の大きさを決めるために使う |
+| 列           | 型               | 制約・説明                                 |
+| :----------- | :--------------- | :----------------------------------------- |
+| `drop_id`    | uuid             | PK。`drops(id)` を参照し、削除時は連鎖削除 |
+| `lat`        | double precision | ぼかした位置の緯度                         |
+| `lng`        | double precision | ぼかした位置の経度                         |
+| `expires_at` | timestamptz      | 光の粒の大きさを決めるために使う           |
 
 - `drops` のトリガーで管理する。投稿時に追加、O2で `expires_at` が変わったら更新、`hidden` になったら削除する。
 - リアルタイム配信を素直にするため、位置は `geography` ではなく数値で持つ。
 
 ### catches（拾った記録。D2の元）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `user_id` | uuid | `profiles(id)` を参照。連鎖削除 |
-| `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
-| `caught_at` | timestamptz | 既定値 `now()` |
+| 列          | 型          | 制約・説明                      |
+| :---------- | :---------- | :------------------------------ |
+| `user_id`   | uuid        | `profiles(id)` を参照。連鎖削除 |
+| `drop_id`   | uuid        | `drops(id)` を参照。連鎖削除    |
+| `caught_at` | timestamptz | 既定値 `now()`                  |
 
 - PKは `(user_id, drop_id)`。同じDropを何度拾っても1件だけ。
 - Dropが削除されると拾った記録も消えるので、D2から自動で消える。
 
 ### o2\_events（O2を送った記録）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `id` | bigint | PK（identity） |
-| `user_id` | uuid | `profiles(id)` を参照。連鎖削除 |
-| `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
-| `added_seconds` | integer | 実際に延びた秒数。7日の上限で切り捨てたときは10800未満になる |
-| `sent_at` | timestamptz | 既定値 `now()` |
+| 列              | 型          | 制約・説明                                                   |
+| :-------------- | :---------- | :----------------------------------------------------------- |
+| `id`            | bigint      | PK（identity）                                               |
+| `user_id`       | uuid        | `profiles(id)` を参照。連鎖削除                              |
+| `drop_id`       | uuid        | `drops(id)` を参照。連鎖削除                                 |
+| `added_seconds` | integer     | 実際に延びた秒数。7日の上限で切り捨てたときは10800未満になる |
+| `sent_at`       | timestamptz | 既定値 `now()`                                               |
 
 画面には使いません。不正の調査や利用状況の分析のために残します。同じDropに何度送ってもよいので、一意制約は付けません。
 
 ### reports（通報）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `id` | bigint | PK（identity） |
-| `drop_id` | uuid | `drops(id)` を参照。連鎖削除 |
-| `reporter_id` | uuid | `profiles(id)` を参照。連鎖削除 |
-| `reason` | text | 理由の選択肢：`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`（DEC-07。`check` 制約 `reports_reason_valid` で限る。API-08-0。Go側の検証と合わせる） |
-| `detail` | text | 任意の補足。500字以内 |
-| `status` | text | `open`、`dismissed`（問題なし）、`actioned`（非表示にした）。既定値 `open` |
-| `reviewed_by` | uuid | 対応した運営メンバー。`profiles(id)` を参照 |
-| `reviewed_at` | timestamptz | 対応した時刻 |
-| `created_at` | timestamptz | 既定値 `now()` |
+| 列            | 型          | 制約・説明                                                                                                                                                                                             |
+| :------------ | :---------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | bigint      | PK（identity）                                                                                                                                                                                         |
+| `drop_id`     | uuid        | `drops(id)` を参照。連鎖削除                                                                                                                                                                           |
+| `reporter_id` | uuid        | `profiles(id)` を参照。連鎖削除                                                                                                                                                                        |
+| `reason`      | text        | 理由の選択肢：`targets_person`・`personal_info`・`inappropriate_content`・`copyright_violation`・`spam`・`other`（DEC-07。`check` 制約 `reports_reason_valid` で限る。API-08-0。Go側の検証と合わせる） |
+| `detail`      | text        | 任意の補足。500字以内                                                                                                                                                                                  |
+| `status`      | text        | `open`、`dismissed`（問題なし）、`actioned`（非表示にした）。既定値 `open`                                                                                                                             |
+| `reviewed_by` | uuid        | 対応した運営メンバー。`profiles(id)` を参照                                                                                                                                                            |
+| `reviewed_at` | timestamptz | 対応した時刻                                                                                                                                                                                           |
+| `created_at`  | timestamptz | 既定値 `now()`                                                                                                                                                                                         |
 
 `(drop_id, reporter_id)` に一意制約を付け、同じ人が同じDropを何度も通報できないようにします。
 
 ### user\_last\_positions（直前の位置。偽装の検知用）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `user_id` | uuid | PK。`profiles(id)` を参照。連鎖削除 |
-| `location` | geography(Point, 4326) | 直前に置く・拾う・O2を送った位置 |
-| `accuracy_m` | real | そのときの位置の誤差（m） |
-| `recorded_at` | timestamptz | 記録した時刻 |
+| 列            | 型                     | 制約・説明                          |
+| :------------ | :--------------------- | :---------------------------------- |
+| `user_id`     | uuid                   | PK。`profiles(id)` を参照。連鎖削除 |
+| `location`    | geography(Point, 4326) | 直前に置く・拾う・O2を送った位置    |
+| `accuracy_m`  | real                   | そのときの位置の誤差（m）           |
+| `recorded_at` | timestamptz            | 記録した時刻                        |
 
 1人1行だけで、履歴は残しません（行動の追跡に使われないようにするため）。前回との距離と時間から移動速度を計算し、不自然に速いときは操作を断ります。
 
 ### campus（キャンパスの範囲）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `id` | smallint | PK |
-| `name` | text | 例：青山学院大学 相模原キャンパス |
+| 列         | 型                            | 制約・説明                                                                                                                      |
+| :--------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
+| `id`       | smallint                      | PK                                                                                                                              |
+| `name`     | text                          | 例：青山学院大学 相模原キャンパス                                                                                               |
 | `boundary` | geography(MultiPolygon, 4326) | キャンパスの境界。データは `supabase/data/campus-boundary.geojson`（OpenStreetMapのway 72302039を、余白を付けずにそのまま使う） |
 
 1行だけ登録します。置く・拾う・O2を送る前に、利用者の位置がこの範囲内かを `ST_Covers()` で確認します。
 
 ### storage\_cleanup（削除待ちのファイル）
 
-| 列 | 型 | 制約・説明 |
-| :--- | :--- | :--- |
-| `id` | bigint | PK（identity） |
-| `path` | text | Storage上のパス(バケット名を含まない)。NOT NULL |
-| `enqueued_at` | timestamptz | 既定値 `now()。NOT NULL` |
+| 列            | 型          | 制約・説明                                      |
+| :------------ | :---------- | :---------------------------------------------- |
+| `id`          | bigint      | PK（identity）                                  |
+| `path`        | text        | Storage上のパス(バケット名を含まない)。NOT NULL |
+| `enqueued_at` | timestamptz | 既定値 `now()。NOT NULL`                        |
 
 DBの行を消してもStorageのファイルは残るため、`drops` を削除するときにトリガーで画像と音声のパスをここに入れます。GoのバッチがStorage APIでファイルを消し、行を削除します。
 
@@ -183,15 +183,15 @@ DBの行を消してもStorageのファイルは残るため、`drops` を削除
 
 すべてのテーブルでRLSを有効にし、クライアント（supabase-js）から読めるのは3つのテーブルだけにします。それ以外はポリシーを作らず、Goだけがサービス権限で読み書きします。
 
-| テーブル | クライアントからの参照 | 書き込み | Realtime |
-| :--- | :--- | :--- | :--- |
-| `drop_markers` | ログイン済みなら全件（`expires_at > now()`） | 不可（トリガーのみ） | 配信する |
-| `profiles` | 自分の行だけ（タンクの表示用） | 不可（Goのみ） | 配信しない |
-| `campus` | 全件（境界の表示用） | 不可 | 配信しない |
-| `drops` | **不可** | Goのみ | 配信しない |
-| `catches`、`o2_events`、`reports` | 不可 | Goのみ | 配信しない |
-| `user_last_positions`、`storage_cleanup` | 不可 | Goのみ | 配信しない |
-| Storage（`storage.objects`） | 不可（ポリシーなし。署名付きURLのみ） | 不可（署名付きURLのみ） | — |
+| テーブル                                 | クライアントからの参照                       | 書き込み                | Realtime   |
+| :--------------------------------------- | :------------------------------------------- | :---------------------- | :--------- |
+| `drop_markers`                           | ログイン済みなら全件（`expires_at > now()`） | 不可（トリガーのみ）    | 配信する   |
+| `profiles`                               | 自分の行だけ（タンクの表示用）               | 不可（Goのみ）          | 配信しない |
+| `campus`                                 | 全件（境界の表示用）                         | 不可                    | 配信しない |
+| `drops`                                  | **不可**                                     | Goのみ                  | 配信しない |
+| `catches`、`o2_events`、`reports`        | 不可                                         | Goのみ                  | 配信しない |
+| `user_last_positions`、`storage_cleanup` | 不可                                         | Goのみ                  | 配信しない |
+| Storage（`storage.objects`）             | 不可（ポリシーなし。署名付きURLのみ）        | 不可（署名付きURLのみ） | —          |
 
 ```sql
 -- drops はRLSを有効にするだけでポリシーは作らない（＝クライアントからは全件拒否）
@@ -393,6 +393,8 @@ select cron.schedule('expire-drops', '*/5 * * * *',
   $$delete from drops where expires_at <= now()$$);
 ```
 
+非表示（`hidden`）のDropも、寿命が尽きれば同じように削除します。その通報の記録も連鎖で消え、運営の記録として写しは残しません（FE-20 で決定）。
+
 アカウント削除（`DELETE /v1/me`）では、Supabase Auth が自分のロール（`supabase_auth_admin`）で `auth.users` を消し、その連鎖で `drops` が消えます。トリガー関数は呼んだロールの権限で動くので、`storage_cleanup` や `drop_markers` に書く関数（`enqueue_storage_cleanup`・`sync_drop_marker`）は `security definer` にし、`search_path` を空にして名前をスキーマ付きで書きます（DB-14。`drops` にトリガーを足すときも同じ。付け忘れは `backend/internal/database/trigger_test.go` が見つけます）。期限切れの削除（pg_cron）と Go からの削除は持ち主のロールで動きます。
 
 `storage_cleanup` の処理はGoの管理用エンドポイント（`POST /internal/storage-cleanup`）で行います。Cloud Runは最小インスタンス数0で常駐しないため、GitHub Actionsの定期実行から呼び出します（Supabaseの停止防止pingと同じ仕組み）。
@@ -433,7 +435,7 @@ select cron.schedule('expire-drops', '*/5 * * * *',
 - [x] 地図への表示を遅らせるか（遅らせない。MVP。リスクは [requirements.md](./requirements.md#62-リスク)）
 - [ ] 位置の誤差の上限値（案：50m）と、移動速度のしきい値（案：秒速10m）。BE-08で仮の値のまま設定値にした。値はDEC-06で決める
 - [x] 通報の理由の選択肢（`reports.reason`）と、自動で非表示にする件数（6種類の理由コードと未対応通報3件での自動非表示に確定。DEC-07。[requirements.md](./requirements.md#61-主な決定の経緯)）
-- [ ] 非表示のDropも期限切れで削除してよいか。今の設計だと、通報の記録も連鎖で消える。運営の記録として残すなら、`reports` に中身の写しを持たせるなどの対応が必要
+- [x] 非表示のDropも期限切れで削除してよいか（削除してよい。通報の記録も連鎖で消え、写しは持たない。[§4.5](#45-期限切れの削除)）
 - [ ] 投稿者が自分のDropを削除したとき、拾った人のD2からも消えてよいか（今の設計では消える）
 - [x] 拾っていないDropにもO2を送れるか（送れない。拾った他人のDropと自分のDropだけ。[api/v1/drops.md](./api/v1/drops.md#post-v1dropsido2)）
 - [x] Storageのバケット構成（非公開バケット `drops`、パスは `<user_id>/<uuid>.<拡張子>`。DB-10）

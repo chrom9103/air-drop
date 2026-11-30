@@ -12,3 +12,6 @@ export const PULL_REFRESH_RESISTANCE = 0.5;
 
 // 一覧を下げる最大の距離（px。仮の値）。
 export const PULL_REFRESH_MAX_PX = 96;
+
+// 操作のあとの知らせを出しておく時間（ミリ秒。仮の値。D1・D2 の知らせと同じ 3 秒）。
+export const ADMIN_NOTICE_MS = 3000;
