@@ -18,6 +18,10 @@ export type AdminReportsState = {
 
 export type AdminReportsControls = AdminReportsState & {
   reload: () => void;
+  // 操作のあとに、読み直さずに一覧を書き換える（行を外す・数を減らす）。
+  updateItems: (
+    update: (items: AdminReportItem[]) => AdminReportItem[],
+  ) => void;
 };
 
 // 通報の一覧（GET /v1/admin/reports）を、選んでいるタブの状態で読む。
@@ -74,5 +78,14 @@ export function useAdminReports(
     setLoadCount((n) => n + 1);
   }, []);
 
-  return { ...state, reload };
+  const updateItems = useCallback(
+    (update: (items: AdminReportItem[]) => AdminReportItem[]) => {
+      setState((s) =>
+        s.items === null ? s : { ...s, items: update(s.items) },
+      );
+    },
+    [],
+  );
+
+  return { ...state, reload, updateItems };
 }

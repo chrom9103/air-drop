@@ -2,16 +2,26 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useCallback, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { joinClassNames } from "@/components/ui/class-names";
 import { ChevronLeftIcon, MapIcon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/notice";
+import { Toast } from "@/components/ui/toast";
 import {
   type AdminReportsControls,
   useAdminReports,
 } from "@/hooks/use-admin-reports";
-import { ADMIN_WIDE_MIN_WIDTH_PX } from "@/lib/admin/config";
+import { useTimedMessage } from "@/hooks/use-timed-message";
+import type { AdminReportItem } from "@/lib/admin/api";
+import type { AdminAction } from "@/lib/admin/actions";
+import { ADMIN_NOTICE_MS, ADMIN_WIDE_MIN_WIDTH_PX } from "@/lib/admin/config";
 import {
   DEFAULT_TAB,
   emptyMessage,
@@ -22,11 +32,14 @@ import {
   type ReportTab,
   reportsOfSameDrop,
 } from "@/lib/admin/view";
+import { DeleteDropDialog } from "./delete-drop-dialog";
 import { AdminLogo, FOCUS_RING } from "./parts";
+import { ReportActions } from "./report-actions";
 import { ReportDetail } from "./report-detail";
 import { ReportRows } from "./report-rows";
 import { ReportTable } from "./report-table";
 import { ReportTabs } from "./report-tabs";
+import { useAdminActions } from "./use-admin-actions";
 import { usePullRefresh } from "./use-pull-refresh";
 
 // 運営でない・ログインが切れたときは、アプリの地図へ戻す（ふつうは proxy が /admin に入る前に止める）。
@@ -34,10 +47,22 @@ function leaveAdmin() {
   window.location.replace("/");
 }
 
-function adminUrl(tab: ReportTab, reportId: number | null): string {
+// 削除の確かめ（モーダル）を開いているときのクエリ（?confirm=delete）。
+const CONFIRM_DELETE = "delete";
+
+function isWide(): boolean {
+  return window.matchMedia(`(min-width: ${ADMIN_WIDE_MIN_WIDTH_PX}px)`).matches;
+}
+
+function adminUrl(
+  tab: ReportTab,
+  reportId: number | null,
+  confirmDelete = false,
+): string {
   const params = new URLSearchParams();
   if (tab !== DEFAULT_TAB) params.set("status", tab);
   if (reportId !== null) params.set("report", String(reportId));
+  if (confirmDelete) params.set("confirm", CONFIRM_DELETE);
   const search = params.toString();
   return search ? `/admin?${search}` : "/admin";
 }
@@ -46,6 +71,9 @@ function adminUrl(tab: ReportTab, reportId: number | null): string {
 // 幅 960px 以上では表と右の詳細パネル（FA）、それより狭ければ一覧 → 詳細の 2 画面（FAm1〜3）。
 // 状態のタブ（?status=）と選んでいる通報（?report=）は URL に持つ。スマホでは詳細を開くと履歴を積み、
 // 戻るボタンで一覧に戻る。PC では選び直しても履歴を積まない。
+// 操作（非表示にする・問題なし・このDropを削除）を終えたら、外した行が選んでいたものなら一覧に戻り、知らせを出す。
+// 削除の確かめは ?confirm=delete で開き（戻るボタンで閉じる）、確かめる通報はメモリにだけ持つ
+// （リロードではモーダルを開き直さない）。
 // useSearchParams を使うので、呼び出し側を <Suspense> で包む。
 export function AdminScreen() {
   const router = useRouter();
@@ -55,6 +83,12 @@ export function AdminScreen() {
   const reports = useAdminReports(tab, leaveAdmin);
   // この画面の中で詳細を開いて履歴を積んだか（積んでいなければ、戻るときに履歴を戻らない）。
   const pushedDetail = useRef(false);
+  // 削除を確かめている通報。
+  const [deleteTarget, setDeleteTarget] = useState<AdminReportItem | null>(
+    null,
+  );
+  const [notice, showNotice] = useTimedMessage(ADMIN_NOTICE_MS);
+  const confirmInUrl = params.get("confirm") === CONFIRM_DELETE;
 
   const items = reports.items;
   const index = items?.findIndex((i) => i.id === reportId) ?? -1;
@@ -62,10 +96,7 @@ export function AdminScreen() {
 
   const selectReport = useCallback(
     (id: number) => {
-      const wide = window.matchMedia(
-        `(min-width: ${ADMIN_WIDE_MIN_WIDTH_PX}px)`,
-      ).matches;
-      if (wide) {
+      if (isWide()) {
         router.replace(adminUrl(tab, id), { scroll: false });
       } else {
         pushedDetail.current = true;
@@ -90,6 +121,55 @@ export function AdminScreen() {
     },
     [router],
   );
+
+  // リロードや URL を直接開いたときに、確かめる通報が分からないモーダルのクエリを消す。
+  useEffect(() => {
+    if (confirmInUrl && deleteTarget === null) {
+      router.replace(adminUrl(tab, reportId), { scroll: false });
+    }
+  }, [confirmInUrl, deleteTarget, router, tab, reportId]);
+
+  // 操作を終えたら、モーダルを閉じ、外した行を選んでいたスマホでは詳細から一覧に戻る（履歴を戻る）。
+  const handleSettled = useCallback((removedIds: ReadonlySet<number>) => {
+    const search = new URLSearchParams(window.location.search);
+    let steps = 0;
+    if (search.get("confirm") === CONFIRM_DELETE) steps += 1;
+    const current = parseReportId(search.get("report"));
+    if (
+      current !== null &&
+      removedIds.has(current) &&
+      !isWide() &&
+      pushedDetail.current
+    ) {
+      pushedDetail.current = false;
+      steps += 1;
+    }
+    // 確かめる通報（deleteTarget）は消さない。消すと、戻り終える前にクエリを消す処理（上の effect）が
+    // 走って、履歴を二重に動かすため。モーダルは、クエリが消えるか行が外れると閉じる。
+    if (steps > 0) window.history.go(-steps);
+  }, []);
+
+  const actions = useAdminActions({
+    reports,
+    notify: showNotice,
+    onLeave: leaveAdmin,
+    onSettled: handleSettled,
+  });
+
+  const handleAction = (action: AdminAction) => {
+    if (!selected) return;
+    if (action === "delete") {
+      setDeleteTarget(selected);
+      router.push(adminUrl(tab, selected.id, true), { scroll: false });
+      return;
+    }
+    void actions.run(action, selected);
+  };
+
+  const deleteOpen =
+    confirmInUrl && deleteTarget !== null && deleteTarget.id === selected?.id;
+  const deleteBusy =
+    deleteTarget !== null && actions.busyOf(deleteTarget.drop.id) === "delete";
 
   const count = openCount(tab, items);
   const loadedLabel =
@@ -196,11 +276,11 @@ export function AdminScreen() {
         <aside
           aria-label="選んだ通報"
           className={joinClassNames(
-            "h-full min-w-0 flex-col overflow-y-auto min-[960px]:flex min-[960px]:rounded-xl min-[960px]:border min-[960px]:border-divider min-[960px]:bg-white",
+            "h-full min-w-0 flex-col min-[960px]:flex min-[960px]:rounded-xl min-[960px]:border min-[960px]:border-divider min-[960px]:bg-white",
             selected ? "flex" : "hidden",
           )}
         >
-          <div className="p-4 min-[960px]:p-5">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 min-[960px]:p-5">
             {selected && items ? (
               <ReportDetail
                 key={selected.id}
@@ -215,8 +295,30 @@ export function AdminScreen() {
               </p>
             )}
           </div>
+          {selected && (
+            // スマホでは画面の下に固定し、PC ではパネルの下に置く。
+            <div className="flex-none border-t border-divider bg-white px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] min-[960px]:border-0 min-[960px]:px-5 min-[960px]:pt-0 min-[960px]:pb-5">
+              <ReportActions
+                item={selected}
+                canResolve={tab === "open"}
+                busy={actions.busyOf(selected.drop.id)}
+                error={actions.errorOf(selected.drop.id)}
+                onAction={handleAction}
+              />
+            </div>
+          )}
         </aside>
       </div>
+      <DeleteDropDialog
+        open={deleteOpen}
+        target={deleteTarget}
+        busy={deleteBusy}
+        onCancel={() => router.back()}
+        onDelete={() => {
+          if (deleteTarget) void actions.run("delete", deleteTarget);
+        }}
+      />
+      <Toast message={notice} />
     </div>
   );
 }

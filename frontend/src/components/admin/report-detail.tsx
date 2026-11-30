@@ -21,7 +21,7 @@ type Props = {
 
 // 選んだ通報の詳細（PC の右パネル FA・スマホの詳細 FAm2・FAm3 で共通）。
 // Drop の中身と、同じDropへの通報をまとめて出し、選んでいる 1 件を色で示す。
-// 残り寿命は一覧の API が返さないので出さない。操作（非表示・問題なし・削除）は FE-20 の 2 本目の PR で足す。
+// 残り寿命は一覧の API が返さないので出さない。操作（非表示・問題なし・削除）は下の ReportActions。
 export function ReportDetail({ item, related, tab, onMediaError }: Props) {
   const { drop } = item;
   return (
