@@ -300,3 +300,15 @@ echo "GCP_SERVICE_ACCOUNT=${DEPLOYER}"
 ```
 
 続けて、GitHub の Variables・Secrets を登録します（[environment-variables.md](./environment-variables.md#3-github-に登録するもの)）。
+
+---
+
+## 6. 定期実行（GitHub Actions）
+
+Cloud Run は最小インスタンス数 0 で常駐せず、Supabase Free は 7 日間アクティビティがないと一時停止されるため、定期実行は GitHub Actions（`.github/workflows/scheduled.yaml`、OPS-04）で行います。
+
+- **スケジュール**：毎日 午前 4:15 JST（`15 19 * * *` UTC）。手動実行（`workflow_dispatch`）にも対応しています。
+- **ジョブ構成**（2 つは独立して実行され、片方が失敗してももう片方は止まりません）：
+  - `supabase-ping`：`NEXT_PUBLIC_SUPABASE_URL` の `/rest/v1/campus?select=id&limit=1` に `apikey` ヘッダー（`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`）を付けて GET します。publishable key（`sb_publishable_…`）は JWT ではないため、`Authorization` ヘッダーは付けません。`campus` は RLS でログイン済みのみ参照可のため 0 件（`[]`）が返りますが、PostgREST 経由で DB クエリが走り Supabase の停止防止になります。
+  - `storage-cleanup`：`NEXT_PUBLIC_API_URL` の `POST /internal/storage-cleanup`（API-11）を `Authorization: Bearer <INTERNAL_API_SECRET>` で呼び出し、削除待ちの Storage ファイルを掃除します。秘密鍵がコマンドライン引数に出ないよう、`curl --config -`（標準入力）経由でヘッダーを渡します。
+- **ログとセキュリティ**：リポジトリを読む必要がないため `permissions: {}` とし、レスポンス本文は破棄して HTTP ステータスコード（2xx で成功）のみをログに出します。

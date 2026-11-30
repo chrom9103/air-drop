@@ -13,7 +13,7 @@
   ```http
   Authorization: Bearer <共有の秘密鍵>
   ```
-* **呼び出し元**: GitHub Actionsの定期実行（OPS-04）。Cloud Runは最小インスタンス数0で常駐しないため、Supabaseの停止防止pingと同じ仕組みで呼び出す。
+* **呼び出し元**: GitHub Actionsの定期実行（`.github/workflows/scheduled.yaml`、OPS-04）。Cloud Runは最小インスタンス数0で常駐しないため、Supabaseの停止防止pingと同じ仕組みで呼び出す。
 * **レスポンス**: 未定（仮で `204 No Content`。本文なし。API-11-0）
 * **エラー**: 秘密鍵がない・違う・利用者のJWTのときは `401 unauthorized`
 * 1回に扱うのは、古い順に最大1000件（Storageの1回の削除の上限に合わせた）。残りは次の回に消す。DBの呼び出しの期限は5秒。
