@@ -262,6 +262,35 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
+// 前の画面に戻る（管理画面の詳細から一覧へ。デザインキャンバス「F1 案A スマホ：詳細」）。
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M15 5l-7 7 7 7" />
+    </Svg>
+  );
+}
+
+// 管理画面（盾の形。デザインキャンバス「D3 設定（運営のとき）」）。
+export function ShieldIcon(props: IconProps) {
+  return (
+    <Svg strokeWidth={1.8} {...props}>
+      <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </Svg>
+  );
+}
+
+// アプリの地図に戻る（折った地図の形。デザインキャンバス「F1 案A スマホ：一覧」）。
+export function MapIcon(props: IconProps) {
+  return (
+    <Svg size={22} strokeWidth={1.8} {...props}>
+      <path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z" />
+      <path d="M9 4v13.5M15 6.5V20" />
+    </Svg>
+  );
+}
+
 // Discord のロゴ（D3 で、Discord でログインしていることを示す）。塗りの形なので Svg を使わない。
 export function DiscordIcon({ size = 16, className }: IconProps) {
   return (
